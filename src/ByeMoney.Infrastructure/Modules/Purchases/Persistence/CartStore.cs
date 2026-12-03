@@ -11,6 +11,7 @@ using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet.TopUps;
 using ByeMoney.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -35,33 +36,75 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == id && x.BuyerId == new UserId(buyerId), ct));
 
+    public Task<Cart?> FindActiveAsync(Guid buyerId, string scopeId, CancellationToken ct) =>
+        Run((_, db) => db.Set<Cart>()
+            .AsNoTracking()
+            .Where(x =>
+                x.BuyerId == new UserId(buyerId) &&
+                x.ScopeId == scopeId &&
+                x.CreatedByAdminUserId == null &&
+                (x.Status == CartStatus.Preparing ||
+                 x.Status == CartStatus.Ready ||
+                 x.Status == CartStatus.AwaitingTopUp))
+            .OrderByDescending(x => x.UpdatedAtUtc)
+            .FirstOrDefaultAsync(ct));
+
     public Task<Cart?> FindByTopUpAsync(Guid topUpId, Guid buyerId, CancellationToken ct) =>
         Run((_, db) => db.Set<Cart>()
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.BuyerId == new UserId(buyerId) &&
                 db.Set<TopUpRequest>().Any(t => t.Id == new TopUpRequestId(topUpId) && t.CartId == x.Id), ct));
 
-    public Task<Result<Cart>> CreateAsync(Cart cart, CancellationToken ct) => Run(async (_, db) =>
+    public async Task<IAsyncDisposable> AcquireBuyerPrepareLockAsync(Guid buyerId, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await Lock(db, cart.Id, ct);
-
-        var existing = await db.Set<Cart>().FindAsync([cart.Id], ct);
-        if (existing is not null)
+        var scope = scopes.CreateScope();
+        try
         {
-            return existing.BuyerId == cart.BuyerId &&
-                   existing.Matches(cart.RequestedItemSignatures, cart.CouponCode) &&
-                   existing.HasSameAdminOrder(cart)
-                ? Result<Cart>.Success(existing)
-                : Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var tx = await db.Database.BeginTransactionAsync(ct);
+            await PurchaseAdvisoryLocks.LockBuyerPrepareAsync(db, buyerId, ct);
+            return new BuyerPrepareLockLease(scope, tx);
         }
+        catch
+        {
+            scope.Dispose();
+            throw;
+        }
+    }
 
-        db.Add(cart);
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+    public async Task<Result<Cart>> CreateAsync(Cart cart, CancellationToken ct)
+    {
+        try
+        {
+            return await Run(async (_, db) =>
+            {
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                await LockBuyer(db, cart.BuyerId.Value, ct);
+                await Lock(db, cart.Id, ct);
 
-        return Result<Cart>.Success(cart);
-    });
+                var existing = await db.Set<Cart>().FindAsync([cart.Id], ct);
+                if (existing is not null)
+                {
+                    return existing.BuyerId == cart.BuyerId &&
+                           existing.ScopeId == cart.ScopeId &&
+                           existing.Matches(cart.RequestedItemSignatures, cart.CouponCode) &&
+                           existing.HasSameAdminOrder(cart)
+                        ? Result<Cart>.Success(existing)
+                        : Conflict();
+                }
+
+                db.Add(cart);
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+
+                return Result<Cart>.Success(cart);
+            });
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return Conflict();
+        }
+    }
 
     public Task<Result<Cart>> CancelAsync(Guid id, Guid buyerId, CancellationToken ct) => Run(async (_, db) =>
     {
@@ -84,38 +127,87 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
         return Result<Cart>.Success(cart);
     });
 
-    public Task<Result<Cart>> ReopenAsync(Guid id, Guid buyerId, Guid reservationId, CancellationToken ct) => Run(async (_, db) =>
+    public Task<Result<Cart>> CloseReplacedCartAsync(
+        Guid id,
+        Guid buyerId,
+        Guid reservationId,
+        bool expired,
+        CancellationToken ct) => Run(async (_, db) =>
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockBuyer(db, buyerId, ct);
         await Lock(db, id, ct);
 
-        var cart = await db.Set<Cart>().SingleAsync(x => x.Id == id && x.BuyerId == new UserId(buyerId), ct);
-        if (cart.ReservationId != reservationId)
+        var cart = await db.Set<Cart>().SingleOrDefaultAsync(x => x.Id == id && x.BuyerId == new UserId(buyerId), ct);
+        if (cart is null)
+        {
+            return Result<Cart>.NotFound(CartErrors.NotFound, CartErrorCodes.NotFound);
+        }
+
+        // سبد پرداخت‌شده یا بسته‌شده هرگز به Failed بازنویسی نمی‌شود؛ به‌عنوان غیرفعال تلقی می‌گردد.
+        if (cart.Status is CartStatus.Paid or CartStatus.Failed or CartStatus.Expired)
         {
             return Result<Cart>.Success(cart);
         }
 
-        if (cart.Status is not (CartStatus.Failed or CartStatus.Expired) || !cart.Synchronized)
+        if (cart.CreatedByAdminUserId.HasValue || cart.ReservationId != reservationId)
         {
             return Conflict();
         }
 
-        if (cart.TopUpRequestId is Guid topUpId)
-        {
-            var topUp = await db.Set<TopUpRequest>().FindAsync([new TopUpRequestId(topUpId)], ct);
-            if (topUp?.Status is not (TopUpStatus.Pending or TopUpStatus.UnderReview or TopUpStatus.Rejected or TopUpStatus.Confirmed or TopUpStatus.Unresolved or TopUpStatus.ManuallyRefunded))
-            {
-                return Conflict();
-            }
-        }
+        var shouldExpire = expired &&
+            cart.Status is CartStatus.Preparing or CartStatus.Ready &&
+            cart.ExpiresAtUtc <= DateTime.UtcNow;
+        cart.Fail(shouldExpire);
+        cart.RecordSynchronization(true, null);
 
-        cart.Reopen();
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-
         return Result<Cart>.Success(cart);
     });
+
+    public async Task<Result<Cart>> ReopenAsync(Guid id, Guid buyerId, Guid reservationId, CancellationToken ct)
+    {
+        try
+        {
+            return await Run(async (_, db) =>
+            {
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                await LockBuyer(db, buyerId, ct);
+                await Lock(db, id, ct);
+
+                var cart = await db.Set<Cart>().SingleAsync(x => x.Id == id && x.BuyerId == new UserId(buyerId), ct);
+                if (cart.ReservationId != reservationId)
+                {
+                    return Result<Cart>.Success(cart);
+                }
+
+                if (cart.Status is not (CartStatus.Failed or CartStatus.Expired) || !cart.Synchronized)
+                {
+                    return Conflict();
+                }
+
+                if (cart.TopUpRequestId is Guid topUpId)
+                {
+                    var topUp = await db.Set<TopUpRequest>().FindAsync([new TopUpRequestId(topUpId)], ct);
+                    if (topUp?.Status is not (TopUpStatus.Pending or TopUpStatus.UnderReview or TopUpStatus.Rejected or TopUpStatus.Confirmed or TopUpStatus.Unresolved or TopUpStatus.ManuallyRefunded))
+                    {
+                        return Conflict();
+                    }
+                }
+
+                cart.Reopen();
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+
+                return Result<Cart>.Success(cart);
+            });
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return Conflict();
+        }
+    }
 
     public Task<Cart> SetQuoteAsync(Guid id, Guid buyerId, IReadOnlyList<CartQuoteItem> items, Guid reservationId, CancellationToken ct) =>
         SetQuoteAsync(id, buyerId, items, 0m, null, null, null, null, null, reservationId, ct);
@@ -391,5 +483,14 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
 
         return await query.Take(100).AsNoTracking().ToListAsync(ct);
     });
+
+    private sealed class BuyerPrepareLockLease(IServiceScope scope, IDbContextTransaction tx) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await tx.DisposeAsync();
+            scope.Dispose();
+        }
+    }
 }
 

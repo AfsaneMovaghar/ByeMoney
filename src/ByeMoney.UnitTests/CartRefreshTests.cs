@@ -119,6 +119,20 @@ public sealed class CartRefreshTests
     }
 
     [Fact]
+    public async Task FailedReleaseOnReadyCartDoesNotCallStoreCancelOrFail()
+    {
+        var cart = Ready();
+        _pricing.Setup(x => x.TransitionAsync(It.IsAny<CartTransitionRequest>(), "release", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Failure(CartErrors.Unavailable, CartErrorCodes.Unavailable));
+
+        var result = await Service().CancelAsync(_buyer.Id.Value, cart.Id, default);
+
+        result.ErrorCode.Should().Be(CartErrorCodes.Unavailable);
+        cart.Status.Should().Be(CartStatus.Ready);
+        _store.Verify(x => x.CancelAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task CartAwaitingTopUp_WithUnknownResultAndReviewCase_ExposesUnderReviewStatus()
     {
         var topUp = TopUpRequest.CreateGateway(new UserId(_buyer.Id.Value), 105m, 137m, FinancialScope.TarheElahi);

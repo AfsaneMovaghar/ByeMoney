@@ -6,6 +6,7 @@ using ByeMoney.Application.Modules.Purchases.Commands.CancelCart;
 using ByeMoney.Application.Modules.Purchases.Commands.CreateCartTopUp;
 using ByeMoney.Application.Modules.Purchases.Commands.PrepareCart;
 using ByeMoney.Application.Modules.Purchases.Commands.PurchaseCart;
+using ByeMoney.Application.Modules.Purchases.Queries.GetActiveCart;
 using ByeMoney.Application.Modules.Purchases.Queries.GetCart;
 using ByeMoney.Domain.Common.Generic;
 using ByeMoney.Application.Modules.Wallet.Commands.CreateTopUpRequest;
@@ -31,6 +32,15 @@ public sealed class CartsController(ISender sender) : ControllerBase
         var command = new PrepareCartCommand(request.CartId, request.Items, request.CouponCode);
         var result = await sender.Send(command, ct);
         return Respond(result);
+    }
+
+    [HttpGet("active")]
+    [ProducesResponseType(typeof(CartResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> GetActive(CancellationToken ct)
+    {
+        var active = await sender.Send(new GetActiveCartQuery(), ct);
+        return active is null ? NoContent() : Ok(active);
     }
 
     [HttpGet("{cartId:guid}")]

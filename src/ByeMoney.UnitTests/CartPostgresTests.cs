@@ -159,12 +159,17 @@ public sealed class CartPostgresTests : IAsyncLifetime
         }
 
         var first = await ChapterCart();
-        var second = await ChapterCart();
-        var results = await Task.WhenAll(
-            Store.PayAsync(first.Id, _buyer.Id.Value, first.ReservationId, default),
-            Store.PayAsync(second.Id, _buyer.Id.Value, second.ReservationId, default));
+        var duplicateActive = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, [chapterId], null, FinancialScope.TarheElahi);
+        var secondCreate = await Store.CreateAsync(duplicateActive, default);
+        secondCreate.IsFailure.Should().BeTrue();
+        secondCreate.ErrorCode.Should().Be(CartErrorCodes.Conflict);
 
-        results.Count(result => result.IsSuccess).Should().Be(1);
+        var firstPay = await Store.PayAsync(first.Id, _buyer.Id.Value, first.ReservationId, default);
+        firstPay.IsSuccess.Should().BeTrue();
+
+        var second = await ChapterCart();
+        var secondPay = await Store.PayAsync(second.Id, _buyer.Id.Value, second.ReservationId, default);
+        secondPay.IsSuccess.Should().BeFalse();
         (await Financials()).Should().Be((900m, 1, 100m, 0m));
 
         using var scope = _provider.CreateScope();
@@ -596,9 +601,16 @@ public sealed class CartPostgresTests : IAsyncLifetime
     [CartPostgresFact]
     public async Task OverlappingConcurrentCartsCannotPurchaseSameCourseTwice()
     {
-        var first = await Ready(["a", "b"]); var second = await Ready(["a", "c"]);
-        var results = await Task.WhenAll(Store.PayAsync(first.Id, _buyer.Id.Value, first.ReservationId, default), Store.PayAsync(second.Id, _buyer.Id.Value, second.ReservationId, default));
-        results.Count(x => x.IsSuccess).Should().Be(1);
+        var first = await Ready(["a", "b"]);
+        var blocked = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, ["a", "c"], "OFF", FinancialScope.TarheElahi);
+        var blockedCreate = await Store.CreateAsync(blocked, default);
+        blockedCreate.IsFailure.Should().BeTrue();
+        blockedCreate.ErrorCode.Should().Be(CartErrorCodes.Conflict);
+
+        (await Store.PayAsync(first.Id, _buyer.Id.Value, first.ReservationId, default)).IsSuccess.Should().BeTrue();
+
+        var second = await Ready(["a", "c"]);
+        (await Store.PayAsync(second.Id, _buyer.Id.Value, second.ReservationId, default)).IsSuccess.Should().BeFalse();
         (await Financials()).Should().Be((811m, 2, 189m, 0m));
     }
     [CartPostgresFact]
@@ -1175,5 +1187,408 @@ public sealed class CartPostgresTests : IAsyncLifetime
         // پرداخت دیرهنگام برای شارژ با مرجع بازپرداخت دستی نامعتبر است و نباید پذیرفته شود
         oldTopUp.RecordGatewayResult("evt-late-refund", "SEP", GatewayResultKinds.Verified, "late-ref", "late-rrn", "0", 10000, 10000, DateTime.UtcNow)
             .IsFailure.Should().BeTrue();
+    }
+
+    [CartPostgresFact]
+    public async Task TwoConcurrentStoreCreatesForSameBuyer_EnforcesUniqueIndexWithCartConflict()
+    {
+        var first = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, ["a"], null, FinancialScope.TarheElahi);
+        var second = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, ["b"], null, FinancialScope.TarheElahi);
+
+        var results = await Task.WhenAll(Store.CreateAsync(first, default), Store.CreateAsync(second, default));
+
+        results.Count(x => x.IsSuccess).Should().Be(1);
+        results.Count(x => x.IsFailure && x.ErrorCode == CartErrorCodes.Conflict).Should().Be(1);
+
+        using var scope = _provider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var activeCount = await db.Set<Cart>()
+            .CountAsync(x => x.BuyerId == _buyer.Id && x.ScopeId == FinancialScope.TarheElahi &&
+                (x.Status == CartStatus.Preparing || x.Status == CartStatus.Ready || x.Status == CartStatus.AwaitingTopUp));
+        activeCount.Should().Be(1);
+    }
+
+    [CartPostgresFact]
+    public async Task TwoConcurrentPrepareAsyncCallsWithDifferentCartIds_LeaveSingleActiveCart()
+    {
+        _pricing.Setup(x => x.PrepareAsync(It.IsAny<CartQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .Returns<CartQuoteRequest, CancellationToken>(async (req, ct) =>
+            {
+                await Task.Delay(50, ct);
+                return Result<CartQuote>.Success(new(
+                    req.CartId,
+                    req.BuyerExternalUserId,
+                    req.CouponCode,
+                    req.Items.Select(i => new CartQuoteItem(i.ExternalId, "دوره", 100, 0, 0, 100)).ToArray()));
+            });
+
+        var id1 = Guid.NewGuid();
+        var id2 = Guid.NewGuid();
+
+        var results = await Task.WhenAll(
+            Task.Run(async () =>
+            {
+                using var s = _provider.CreateScope();
+                return await s.ServiceProvider.GetRequiredService<CartService>().PrepareAsync(_buyer.Id.Value, id1, ["a"], null, default);
+            }),
+            Task.Run(async () =>
+            {
+                using var s = _provider.CreateScope();
+                return await s.ServiceProvider.GetRequiredService<CartService>().PrepareAsync(_buyer.Id.Value, id2, ["b"], null, default);
+            }));
+
+        results.Should().OnlyContain(r => r.IsSuccess);
+
+        using var verifyScope = _provider.CreateScope();
+        var db = verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var activeCarts = await db.Set<Cart>()
+            .Where(x => x.BuyerId == _buyer.Id &&
+                (x.Status == CartStatus.Preparing || x.Status == CartStatus.Ready || x.Status == CartStatus.AwaitingTopUp))
+            .ToListAsync();
+        activeCarts.Should().ContainSingle();
+        var inactiveCart = await db.Set<Cart>().SingleAsync(x => x.Id != activeCarts[0].Id);
+        inactiveCart.Status.Should().Be(CartStatus.Failed);
+        inactiveCart.Synchronized.Should().BeTrue();
+    }
+
+    [CartPostgresFact]
+    public async Task PrepareWithNewCartId_WhenStrapiReleaseFails_Returns503AndKeepsOldCartActive()
+    {
+        var oldCart = await Ready(["a"]);
+
+        _pricing.Setup(x => x.TransitionAsync(
+                It.Is<CartTransitionRequest>(r => r.CartId == oldCart.ReservationId),
+                "release",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Failure(CartErrors.Unavailable, CartErrorCodes.Unavailable));
+
+        using var scope = _provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<CartService>();
+        var newId = Guid.NewGuid();
+
+        var failedReplace = await service.PrepareAsync(_buyer.Id.Value, newId, ["b"], null, default);
+        failedReplace.IsFailure.Should().BeTrue();
+        failedReplace.ErrorCode.Should().Be(CartErrorCodes.Unavailable);
+
+        var stillActive = (await Store.FindAsync(oldCart.Id, _buyer.Id.Value, default))!;
+        stillActive.Status.Should().Be(CartStatus.Ready);
+        (await Store.FindAsync(newId, _buyer.Id.Value, default)).Should().BeNull();
+        _pricing.Verify(x => x.PrepareAsync(It.IsAny<CartQuoteRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        // بازیابی استرپی: تلاش مجدد آزادسازی را انجام داده و سبد تازه را آماده می‌کند
+        _pricing.Setup(x => x.TransitionAsync(
+                It.Is<CartTransitionRequest>(r => r.CartId == oldCart.ReservationId),
+                "release",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Success());
+        _pricing.Setup(x => x.PrepareAsync(It.IsAny<CartQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CartQuoteRequest req, CancellationToken _) => Result<CartQuote>.Success(
+                new(req.CartId, req.BuyerExternalUserId, req.CouponCode, [new("b", "ب", 100, 0, 0, 100)])));
+
+        var retryReplace = await service.PrepareAsync(_buyer.Id.Value, newId, ["b"], null, default);
+        retryReplace.IsSuccess.Should().BeTrue();
+        (await Store.FindAsync(oldCart.Id, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.Failed);
+        (await Store.FindAsync(newId, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.Ready);
+    }
+
+    [CartPostgresFact]
+    public async Task CancelReadyCart_WhenStrapiReleaseFails_KeepsCartActiveSoNextPrepareRetriesRelease()
+    {
+        var cart = await Ready(["a"]);
+
+        _pricing.Setup(x => x.TransitionAsync(
+                It.Is<CartTransitionRequest>(r => r.CartId == cart.ReservationId),
+                "release",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Failure(CartErrors.Unavailable, CartErrorCodes.Unavailable));
+
+        using var scope = _provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<CartService>();
+
+        var cancelResult = await service.CancelAsync(_buyer.Id.Value, cart.Id, default);
+        cancelResult.IsFailure.Should().BeTrue();
+        cancelResult.ErrorCode.Should().Be(CartErrorCodes.Unavailable);
+
+        var stillActive = (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!;
+        stillActive.Status.Should().Be(CartStatus.Ready);
+
+        // تلاش مجدد آماده‌سازی سبد تازه با بازیابی استرپی باید رزرو قبلی را آزاد کند
+        _pricing.Setup(x => x.TransitionAsync(
+                It.Is<CartTransitionRequest>(r => r.CartId == cart.ReservationId),
+                "release",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Success());
+        _pricing.Setup(x => x.PrepareAsync(It.IsAny<CartQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CartQuoteRequest req, CancellationToken _) => Result<CartQuote>.Success(
+                new(req.CartId, req.BuyerExternalUserId, req.CouponCode, [new("b", "ب", 100, 0, 0, 100)])));
+
+        var nextId = Guid.NewGuid();
+        var nextPrepare = await service.PrepareAsync(_buyer.Id.Value, nextId, ["b"], null, default);
+        nextPrepare.IsSuccess.Should().BeTrue();
+        (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.Failed);
+        _pricing.Verify(x => x.TransitionAsync(
+            It.Is<CartTransitionRequest>(r => r.CartId == cart.ReservationId),
+            "release",
+            It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [CartPostgresFact]
+    public async Task PrepareWithNewCartId_WhenExpiredReadyCartExists_ReleasesAndMarksOldExpiredFirst()
+    {
+        var stale = await Ready(["a"]);
+        using (var dbScope = _provider.CreateScope())
+        {
+            var db = dbScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var past = DateTime.UtcNow.AddMinutes(-45);
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE \"Carts\" SET \"ExpiresAtUtc\" = {past} WHERE \"Id\" = {stale.Id}");
+        }
+
+        _pricing.Setup(x => x.PrepareAsync(It.IsAny<CartQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CartQuoteRequest req, CancellationToken _) => Result<CartQuote>.Success(
+                new(req.CartId, req.BuyerExternalUserId, req.CouponCode, [new("b", "ب", 100, 0, 0, 100)])));
+
+        using var scope = _provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<CartService>();
+        var nextId = Guid.NewGuid();
+        var result = await service.PrepareAsync(_buyer.Id.Value, nextId, ["b"], null, default);
+
+        result.IsSuccess.Should().BeTrue();
+        var oldAfter = (await Store.FindAsync(stale.Id, _buyer.Id.Value, default))!;
+        oldAfter.Status.Should().Be(CartStatus.Expired);
+        oldAfter.Synchronized.Should().BeTrue();
+        _pricing.Verify(x => x.TransitionAsync(
+            It.Is<CartTransitionRequest>(r => r.CartId == stale.ReservationId),
+            "release",
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [CartPostgresFact]
+    public async Task ReopeningFailedCart_WhileAnotherActiveCartExists_ClosesOtherCartOrConflictsOnDirectStoreReopen()
+    {
+        var failed = await Ready(["a"]);
+        await Store.FailAsync(failed.Id, _buyer.Id.Value, false, failed.ReservationId, default);
+        await Store.RecordSynchronizationAsync(failed.Id, _buyer.Id.Value, true, null, failed.ReservationId, default);
+
+        var active = await Ready(["b"]);
+
+        // فراخوانی مستقیم Store.ReopenAsync بدون پاک‌سازی سبد فعال دیگر به 23505 -> CART_CONFLICT می‌خورد
+        var directReopen = await Store.ReopenAsync(failed.Id, _buyer.Id.Value, failed.ReservationId, default);
+        directReopen.IsFailure.Should().BeTrue();
+        directReopen.ErrorCode.Should().Be(CartErrorCodes.Conflict);
+
+        // از طریق CartService.PrepareAsync ابتدا active آزاد و بسته شده و failed بازگشایی می‌شود
+        _pricing.Setup(x => x.PrepareAsync(It.IsAny<CartQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CartQuoteRequest req, CancellationToken _) => Result<CartQuote>.Success(
+                new(req.CartId, req.BuyerExternalUserId, req.CouponCode, [new("a", "الف", 100, 0, 0, 100)])));
+
+        using var scope = _provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<CartService>();
+        var reopened = await service.PrepareAsync(_buyer.Id.Value, failed.Id, ["a"], "OFF", default);
+
+        reopened.IsSuccess.Should().BeTrue();
+        reopened.Value.Status.Should().Be("Ready");
+        (await Store.FindAsync(active.Id, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.Failed);
+        (await Store.FindAsync(failed.Id, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.Ready);
+    }
+
+    [CartPostgresFact]
+    public async Task PrepareWithNewCartId_WhenActiveCartHasConfirmedTopUp_BlocksWithCartConflictAndFinalizesOldCart()
+    {
+        var cart = await AwaitingTopUp();
+        await ConfirmTopUp(cart);
+
+        using var scope = _provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<CartService>();
+        var newId = Guid.NewGuid();
+
+        var blocked = await service.PrepareAsync(_buyer.Id.Value, newId, ["c"], null, default);
+        blocked.IsFailure.Should().BeTrue();
+        blocked.ErrorCode.Should().Be(CartErrorCodes.Conflict);
+
+        var oldAfter = (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!;
+        oldAfter.Status.Should().Be(CartStatus.AwaitingTopUp);
+        _pricing.Verify(x => x.TransitionAsync(It.IsAny<CartTransitionRequest>(), "release", It.IsAny<CancellationToken>()), Times.Never);
+
+        await service.ProcessAsync(oldAfter, default);
+        (await service.GetAsync(_buyer.Id.Value, cart.Id, default)).Value.Status.Should().Be("Paid");
+    }
+
+    [CartPostgresFact]
+    public Task PrepareWithNewCartId_WhenActiveCartTopUpIsPending_ClosesOldCartAndLateConfirmOnlyCreditsWallet() =>
+        AssertAwaitingTopUpSwitchAsync("Pending");
+
+    [CartPostgresFact]
+    public Task PrepareWithNewCartId_WhenActiveCartTopUpIsUnderReview_ClosesOldCartAndLateConfirmOnlyCreditsWallet() =>
+        AssertAwaitingTopUpSwitchAsync("UnderReview");
+
+    [CartPostgresFact]
+    public Task PrepareWithNewCartId_WhenActiveCartTopUpIsRejected_ClosesOldCartAndPreparesNewCart() =>
+        AssertAwaitingTopUpSwitchAsync("Rejected");
+
+    private async Task AssertAwaitingTopUpSwitchAsync(string topUpCase)
+    {
+        var oldCart = await AwaitingTopUp();
+        var oldTopUpId = oldCart.TopUpRequestId!.Value;
+
+        if (topUpCase != "Pending")
+        {
+            using var setupScope = _provider.CreateScope();
+            var db = setupScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var topUp = await db.Set<TopUpRequest>().FindAsync(new TopUpRequestId(oldTopUpId));
+            if (topUpCase == "UnderReview")
+            {
+                topUp!.RecordGatewayResult("evt-switch-ur", "SEP", GatewayResultKinds.Unknown, "ref-u", "rrn-u", "-2", 10000, 10000, DateTime.UtcNow);
+            }
+            else if (topUpCase == "Rejected")
+            {
+                topUp!.CancelGateway("SEP", "لغو قطعی درگاه");
+            }
+            await db.SaveChangesAsync();
+        }
+
+        _pricing.Setup(x => x.PrepareAsync(It.IsAny<CartQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CartQuoteRequest req, CancellationToken _) => Result<CartQuote>.Success(
+                new(req.CartId, req.BuyerExternalUserId, req.CouponCode, [new("new-course", "دوره جدید", 50, 0, 0, 50)])));
+
+        using var scope = _provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<CartService>();
+        var newId = Guid.NewGuid();
+        var prepared = await service.PrepareAsync(_buyer.Id.Value, newId, ["new-course"], null, default);
+
+        prepared.IsSuccess.Should().BeTrue();
+        prepared.Value.CartId.Should().Be(newId);
+        var closedOld = (await Store.FindAsync(oldCart.Id, _buyer.Id.Value, default))!;
+        closedOld.Status.Should().Be(CartStatus.Failed);
+        closedOld.Synchronized.Should().BeTrue();
+
+        _pricing.Verify(x => x.TransitionAsync(
+            It.Is<CartTransitionRequest>(r => r.CartId == oldCart.ReservationId),
+            "release",
+            It.IsAny<CancellationToken>()), Times.Once);
+
+        // تأیید دیرهنگام شارژ قدیمی در حالت Pending/UnderReview فقط موجودی کیف پول را شارژ می‌کند
+        if (topUpCase is "Pending" or "UnderReview")
+        {
+            var before = await Financials();
+            using (var lateScope = _provider.CreateScope())
+            {
+                var db = lateScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var oldTopUp = await db.Set<TopUpRequest>().FindAsync(new TopUpRequestId(oldTopUpId));
+                oldTopUp!.ConfirmGateway($"late-bank-{topUpCase}", $"late-rrn-{topUpCase}", "SEP").IsSuccess.Should().BeTrue();
+                await lateScope.ServiceProvider.GetRequiredService<ITopUpSettlementService>().SettleAsync(oldTopUp);
+            }
+
+            await service.ProcessAsync(closedOld, default);
+            var after = await Financials();
+            after.Purchases.Should().Be(before.Purchases);
+            after.Debit.Should().Be(before.Debit);
+            after.Balance.Should().Be(before.Balance + 169m);
+            (await Store.FindAsync(oldCart.Id, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.Failed);
+        }
+    }
+
+    [CartPostgresFact]
+    public async Task CloseReplacedCartAsync_NeverOverwritesPaidCartToFailed()
+    {
+        var cart = await Ready(["a"]);
+        (await Store.PayAsync(cart.Id, _buyer.Id.Value, cart.ReservationId, default)).IsSuccess.Should().BeTrue();
+
+        var result = await Store.CloseReplacedCartAsync(cart.Id, _buyer.Id.Value, cart.ReservationId, expired: false, default);
+        result.IsSuccess.Should().BeTrue();
+        (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.Paid);
+    }
+
+    [CartPostgresFact]
+    public async Task GetActiveAsync_IsStrictlyReadOnly_ExposesAddressVersionAndExcludesAdminOrders()
+    {
+        using var scope = _provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<CartService>();
+
+        (await service.GetActiveAsync(_buyer.Id.Value, default)).Should().BeNull();
+
+        // سفارش دستی ادمین در سبد فعال خریدار برنمی‌گردد
+        var adminCart = Cart.CreateAdminOrder(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, [new CartItemInput("admin-c", ProductItemType.Course, 1)], Guid.NewGuid(), null, FinancialScope.TarheElahi);
+        (await Store.CreateAsync(adminCart, default)).IsSuccess.Should().BeTrue();
+        (await service.GetActiveAsync(_buyer.Id.Value, default)).Should().BeNull();
+
+        var buyerCart = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, [new CartItemInput("book", ProductItemType.Product, 1)], null, FinancialScope.TarheElahi);
+        (await Store.CreateAsync(buyerCart, default)).IsSuccess.Should().BeTrue();
+        var address = new ShippingAddress("sha-addr-v1", "ProvinceA", "CityA", null, "StreetA 1000", "RecipientA", "09120000001", "city-a");
+        buyerCart = await Store.SetQuoteAsync(buyerCart.Id, _buyer.Id.Value,
+            [new("book", "Book", 50, 0, 0, 50, ProductItemType.Product, null, 1)],
+            0m, null, address, "ramsar", "رامسر", null, buyerCart.ReservationId, default);
+
+        // منقضی شدن زمان سبد نباید توسط GET تغییر داده شود
+        using (var dbScope = _provider.CreateScope())
+        {
+            var db = dbScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var past = DateTime.UtcNow.AddMinutes(-10);
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE \"Carts\" SET \"ExpiresAtUtc\" = {past} WHERE \"Id\" = {buyerCart.Id}");
+        }
+
+        var active = await service.GetActiveAsync(_buyer.Id.Value, default);
+        active.Should().NotBeNull();
+        active!.CartId.Should().Be(buyerCart.Id);
+        active.Status.Should().Be("Ready");
+        active.AddressVersion.Should().Be("sha-addr-v1");
+        (await Store.FindAsync(buyerCart.Id, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.Ready);
+        _pricing.VerifyNoOtherCalls();
+    }
+
+    [CartPostgresFact]
+    public async Task SingleActiveCartMigration_CleansUpDuplicatesWithAwaitingTopUpPriorityAndCreatesUniqueIndex()
+    {
+        const string previousMigration = "20261128093417_AddPhysicalProductPurchaseReferenceRateSnapshot";
+        using var scope = _provider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var migrator = db.GetService<IMigrator>();
+
+        await migrator.MigrateAsync(previousMigration);
+
+        var readyNewer = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, ["r"], null, FinancialScope.TarheElahi);
+        readyNewer.SetQuote([new("r", "Ready", 100, 0, 0, 100)]);
+        var expiredPreparing = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, ["p"], null, FinancialScope.TarheElahi);
+        var awaitingOlder = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, ["a"], null, FinancialScope.TarheElahi);
+        awaitingOlder.SetQuote([new("a", "Awaiting", 100, 0, 0, 100)]);
+        var confirmedTopUp = TopUpRequest.CreateGateway(_buyer.Id, 100, 1000, FinancialScope.TarheElahi);
+        confirmedTopUp.AttachToCart(awaitingOlder.Id);
+        confirmedTopUp.ConfirmGateway("mig-tx-1", "mig-rrn-1", "SEP").IsSuccess.Should().BeTrue();
+        awaitingOlder.AwaitTopUp(confirmedTopUp.Id.Value);
+
+        var adminReady = Cart.CreateAdminOrder(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, [new CartItemInput("adm", ProductItemType.Course, 1)], Guid.NewGuid(), null, FinancialScope.TarheElahi);
+        adminReady.SetQuote([new("adm", "Admin", 50, 0, 0, 50)]);
+
+        db.AddRange(readyNewer, expiredPreparing, awaitingOlder, confirmedTopUp, adminReady);
+        await db.SaveChangesAsync();
+
+        var past = DateTime.UtcNow.AddMinutes(-45);
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE \"Carts\" SET \"ExpiresAtUtc\" = {past} WHERE \"Id\" = {expiredPreparing.Id}");
+
+        await migrator.MigrateAsync();
+
+        var afterAwaiting = await db.Set<Cart>().AsNoTracking().SingleAsync(x => x.Id == awaitingOlder.Id);
+        var afterReady = await db.Set<Cart>().AsNoTracking().SingleAsync(x => x.Id == readyNewer.Id);
+        var afterExpired = await db.Set<Cart>().AsNoTracking().SingleAsync(x => x.Id == expiredPreparing.Id);
+        var afterAdmin = await db.Set<Cart>().AsNoTracking().SingleAsync(x => x.Id == adminReady.Id);
+
+        afterAwaiting.Status.Should().Be(CartStatus.AwaitingTopUp);
+        afterReady.Status.Should().Be(CartStatus.Failed);
+        afterExpired.Status.Should().Be(CartStatus.Expired);
+        afterAdmin.Status.Should().Be(CartStatus.Ready);
+
+        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (connection.State != System.Data.ConnectionState.Open)
+        {
+            await connection.OpenAsync();
+        }
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'Carts' AND indexname = 'IX_Carts_Active_BuyerId_ScopeId';";
+        var indexDef = (string?)await cmd.ExecuteScalarAsync();
+        indexDef.Should().NotBeNull();
+        indexDef.Should().Contain("UNIQUE INDEX");
+        indexDef.Should().Contain("\"CreatedByAdminUserId\" IS NULL");
     }
 }

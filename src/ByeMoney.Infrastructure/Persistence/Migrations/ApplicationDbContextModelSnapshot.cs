@@ -386,6 +386,11 @@ namespace ByeMoney.Infrastructure.Migrations
                     b.HasIndex("TopUpRequestId")
                         .IsUnique();
 
+                    b.HasIndex("BuyerId", "ScopeId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Carts_Active_BuyerId_ScopeId")
+                        .HasFilter("\"Status\" IN ('Preparing', 'Ready', 'AwaitingTopUp') AND \"CreatedByAdminUserId\" IS NULL");
+
                     b.HasIndex("Synchronized", "UpdatedAtUtc");
 
                     b.ToTable("Carts", null, t =>

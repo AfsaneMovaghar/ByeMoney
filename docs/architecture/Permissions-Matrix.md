@@ -61,6 +61,7 @@
 | Auth | `POST` | `/api/auth/sync` | احراز هویت شده (JWT) | — |
 | Carts | `POST` | `/api/carts/{cartId:guid}/cancel` | احراز هویت شده (JWT) | — |
 | Carts | `GET` | `/api/carts/{cartId:guid}` | احراز هویت شده (JWT) | — |
+| Carts | `GET` | `/api/carts/active` | احراز هویت شده (JWT) | — |
 | Carts | `POST` | `/api/carts/checkout` | احراز هویت شده (JWT) | — |
 | Carts | `POST` | `/api/carts/{cartId:guid}/purchase` | احراز هویت شده (JWT) | — |
 | Carts | `POST` | `/api/carts/{cartId:guid}/topup` | احراز هویت شده (JWT) | — |

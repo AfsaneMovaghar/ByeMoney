@@ -48,6 +48,7 @@ public sealed class CartService(
             id,
             items,
             user => Cart.Create(id, buyerId, user.ExternalUserId, items, code, FinancialScope.TarheElahi),
+            enforceSingleActiveBuyerCart: true,
             ct);
 
     /// <summary>
@@ -74,6 +75,7 @@ public sealed class CartService(
             id,
             items,
             user => Cart.CreateAdminOrder(id, buyerId, user.ExternalUserId, items, adminUserId, freeReason, FinancialScope.TarheElahi),
+            enforceSingleActiveBuyerCart: false,
             ct);
 
         // درخواست هم‌زمان یکسان ممکن است میان دو چک همین سبد را پرداخت کرده باشد؛ آن را تکرار موفق بدان.
@@ -114,6 +116,7 @@ public sealed class CartService(
         Guid id,
         CartItemInput[] items,
         Func<User, Cart> createCart,
+        bool enforceSingleActiveBuyerCart,
         CancellationToken ct)
     {
         var user = await users.GetByIdAsync(new UserId(buyerId), ct);
@@ -138,6 +141,19 @@ public sealed class CartService(
             return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
         }
 
+        await using var buyerLock = enforceSingleActiveBuyerCart
+            ? await store.AcquireBuyerPrepareLockAsync(buyerId, ct)
+            : null;
+
+        if (enforceSingleActiveBuyerCart)
+        {
+            var replaced = await ReleaseAndCloseOtherActiveCartAsync(buyerId, id, ct);
+            if (replaced.IsFailure)
+            {
+                return Copy<CartResponse>(replaced);
+            }
+        }
+
         var created = await store.CreateAsync(createCart(user), ct);
         if (created.IsFailure)
         {
@@ -148,16 +164,39 @@ public sealed class CartService(
         if (cart.Status == CartStatus.AwaitingTopUp && cart.TopUpRequestId is Guid previousTopUpId)
         {
             var previousTopUp = await topUps.GetByIdAsync(new TopUpRequestId(previousTopUpId), ct);
-            if (previousTopUp?.Status is TopUpStatus.Pending or TopUpStatus.UnderReview or TopUpStatus.Rejected or TopUpStatus.Unresolved or TopUpStatus.ManuallyRefunded)
+            var canReopenAwaitingTopUp = previousTopUp is not null &&
+                (previousTopUp.IsExceptionalConfirmation ||
+                 previousTopUp.Status is TopUpStatus.Pending or TopUpStatus.UnderReview or TopUpStatus.Rejected or TopUpStatus.Unresolved or TopUpStatus.ManuallyRefunded);
+            if (canReopenAwaitingTopUp)
             {
+                var release = await pricing.TransitionAsync(
+                    new(cart.ReservationId, cart.BuyerExternalUserId),
+                    "release",
+                    ct);
+                if (release.IsFailure)
+                {
+                    return Copy<CartResponse>(release);
+                }
+
                 await store.FailAsync(id, buyerId, false, cart.ReservationId, ct);
+                await store.RecordSynchronizationAsync(id, buyerId, true, null, cart.ReservationId, ct);
                 cart = (await FindVisibleAsync(id, buyerId, ct))!;
             }
         }
 
         if (cart.Status is CartStatus.Preparing or CartStatus.Ready && cart.ExpiresAtUtc <= DateTime.UtcNow)
         {
+            var release = await pricing.TransitionAsync(
+                new(cart.ReservationId, cart.BuyerExternalUserId),
+                "release",
+                ct);
+            if (release.IsFailure)
+            {
+                return Copy<CartResponse>(release);
+            }
+
             await store.FailAsync(id, buyerId, true, cart.ReservationId, ct);
+            await store.RecordSynchronizationAsync(id, buyerId, true, null, cart.ReservationId, ct);
             cart = (await FindVisibleAsync(id, buyerId, ct))!;
         }
 
@@ -221,6 +260,13 @@ public sealed class CartService(
             if (quote.Value.ShippingOriginCityId is int quotedCityId &&
                 originCities?.GetCityId(quote.Value.ShippingOriginId) != quotedCityId)
             {
+                var release = await pricing.TransitionAsync(new(cart.ReservationId, cart.BuyerExternalUserId), "release", ct);
+                if (release?.IsSuccess == true)
+                {
+                    await store.FailAsync(id, buyerId, false, cart.ReservationId, ct);
+                    await store.RecordSynchronizationAsync(id, buyerId, true, null, cart.ReservationId, ct);
+                }
+
                 return Result<CartResponse>.Conflict(CartErrors.OriginCityMismatch, CartErrorCodes.Conflict);
             }
 
@@ -264,12 +310,103 @@ public sealed class CartService(
         return Result<CartResponse>.Success(await ResponseAsync(cart, ct));
     }
 
+    private async Task<Result> ReleaseAndCloseOtherActiveCartAsync(
+        Guid buyerId,
+        Guid requestedCartId,
+        CancellationToken ct)
+    {
+        var active = await store.FindActiveAsync(buyerId, FinancialScope.TarheElahi, ct);
+        if (active is null || active.Id == requestedCartId)
+        {
+            return Result.Success();
+        }
+
+        if (active.Status == CartStatus.AwaitingTopUp)
+        {
+            if (active.TopUpRequestId is not Guid activeTopUpId)
+            {
+                return Result.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+            }
+
+            var topUp = await topUps.GetByIdAsync(new TopUpRequestId(activeTopUpId), ct);
+            if (topUp is null)
+            {
+                return Result.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+            }
+
+            if (topUp.Status == TopUpStatus.Confirmed && !topUp.IsExceptionalConfirmation)
+            {
+                return Result.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+            }
+        }
+        else if (active.Status is not (CartStatus.Preparing or CartStatus.Ready))
+        {
+            return Result.Success();
+        }
+
+        var released = await pricing.TransitionAsync(
+            new(active.ReservationId, active.BuyerExternalUserId),
+            "release",
+            ct);
+        if (released.IsFailure)
+        {
+            return released;
+        }
+
+        var expired = active.Status is CartStatus.Preparing or CartStatus.Ready &&
+            active.ExpiresAtUtc <= DateTime.UtcNow;
+        var closed = await store.CloseReplacedCartAsync(active.Id, buyerId, active.ReservationId, expired, ct);
+        return closed.IsFailure
+            ? Result.Conflict(closed.ErrorMessage ?? CartErrors.Conflict, closed.ErrorCode ?? CartErrorCodes.Conflict)
+            : Result.Success();
+    }
+
     public async Task<Result<CartResponse>> CancelAsync(Guid buyerId, Guid id, CancellationToken ct)
     {
-        var result = await store.CancelAsync(id, buyerId, ct);
-        if (result.IsFailure)
+        await using var buyerLock = await store.AcquireBuyerPrepareLockAsync(buyerId, ct);
+
+        var existing = await FindVisibleAsync(id, buyerId, ct);
+        if (existing is null)
         {
-            return Copy<CartResponse, Cart>(result);
+            return Result<CartResponse>.NotFound(CartErrors.NotFound, CartErrorCodes.NotFound);
+        }
+
+        if (existing.Status is CartStatus.AwaitingTopUp or CartStatus.Paid)
+        {
+            return Result<CartResponse>.Success(await ResponseAsync(existing, ct));
+        }
+
+        if (existing.Status is CartStatus.Preparing or CartStatus.Ready)
+        {
+            // آزادسازی رزرو استرپی باید پیش از بستن سبد قطعی شود تا در خطای ۵۰۳ سبد فعال بماند.
+            var released = await pricing.TransitionAsync(
+                new(existing.ReservationId, existing.BuyerExternalUserId),
+                "release",
+                ct);
+            if (released.IsFailure)
+            {
+                var latest = await FindVisibleAsync(id, buyerId, ct);
+                if (latest is { Status: CartStatus.AwaitingTopUp or CartStatus.Paid })
+                {
+                    return Result<CartResponse>.Success(await ResponseAsync(latest, ct));
+                }
+
+                return Copy<CartResponse>(released);
+            }
+
+            var result = await store.CancelAsync(id, buyerId, ct);
+            if (result.IsFailure)
+            {
+                return Copy<CartResponse, Cart>(result);
+            }
+
+            if (result.Value.Status is CartStatus.Failed or CartStatus.Expired)
+            {
+                await store.RecordSynchronizationAsync(id, buyerId, true, null, result.Value.ReservationId, ct);
+            }
+
+            var updated = await FindVisibleAsync(id, buyerId, ct) ?? result.Value;
+            return Result<CartResponse>.Success(await ResponseAsync(updated, ct));
         }
 
         await SynchronizeAsync(id, buyerId, ct);
@@ -282,6 +419,12 @@ public sealed class CartService(
         }
 
         return Result<CartResponse>.Success(await ResponseAsync(cart!, ct));
+    }
+
+    public async Task<CartResponse?> GetActiveAsync(Guid buyerId, CancellationToken ct)
+    {
+        var cart = await store.FindActiveAsync(buyerId, FinancialScope.TarheElahi, ct);
+        return cart is null ? null : await ResponseAsync(cart, ct);
     }
 
     public async Task<Result<CartResponse>> GetAsync(Guid buyerId, Guid id, CancellationToken ct)
@@ -498,7 +641,8 @@ public sealed class CartService(
             topUp?.ReviewReasonCode,
             topUp?.GatewayResultKind,
             MapShippingOrigin(cart),
-            MapShippingAddress(cart));
+            MapShippingAddress(cart),
+            cart.ShippingAddress?.Version);
     }
 
     private static ShippingOriginView? MapShippingOrigin(Cart cart)

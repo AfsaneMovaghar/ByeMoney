@@ -83,6 +83,10 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
         b.HasIndex(x => new { x.Synchronized, x.UpdatedAtUtc });
         b.HasIndex(x => x.TopUpRequestId).IsUnique();
         b.HasIndex(x => x.BuyerId);
+        b.HasIndex(x => new { x.BuyerId, x.ScopeId })
+            .HasDatabaseName("IX_Carts_Active_BuyerId_ScopeId")
+            .IsUnique()
+            .HasFilter("\"Status\" IN ('Preparing', 'Ready', 'AwaitingTopUp') AND \"CreatedByAdminUserId\" IS NULL");
         b.HasOne<User>()
             .WithMany()
             .HasForeignKey(x => x.BuyerId)

@@ -308,10 +308,11 @@ public sealed class PhysicalCancellationPostgresTests : IAsyncLifetime
     [CartPostgresFact]
     public async Task UnpaidOperationId_ReplaysAndConflictsAcrossReasonsCartsAndPaidPaths()
     {
-        var unpaidCart = await ReadyCartAsync([new Line("book", "کتاب فیزیکی", 60m, 0m, 1)], shipping: 0m, coupon: null);
-        var otherUnpaid = await ReadyCartAsync([new Line("pen", "خودکار", 30m, 0m, 1)], shipping: 0m, coupon: null);
         var paidCart = await PaidCartAsync([new Line("bag", "کیف", 80m, 0m, 1)], shipping: 0m, coupon: null);
         var paidPurchase = await PurchaseAsync(paidCart.Id, "bag");
+        var paidCart2 = await PaidCartAsync([new Line("note", "دفتر", 20m, 0m, 1)], shipping: 0m, coupon: null);
+        var paidPurchase2 = await PurchaseAsync(paidCart2.Id, "note");
+        var unpaidCart = await ReadyCartAsync([new Line("book", "کتاب فیزیکی", 60m, 0m, 1)], shipping: 0m, coupon: null);
 
         var unpaidOp = Guid.NewGuid();
         var first = await SendAsync(_buyer.Id.Value,
@@ -319,6 +320,8 @@ public sealed class PhysicalCancellationPostgresTests : IAsyncLifetime
         first.IsSuccess.Should().BeTrue();
         first.Value.Outcome.Should().Be(nameof(PhysicalCancellationOutcome.ReservationReleased));
         (await ReservationCancellationRowsAsync()).Should().Be(1);
+
+        var otherUnpaid = await ReadyCartAsync([new Line("pen", "خودکار", 30m, 0m, 1)], shipping: 0m, coupon: null);
 
         var replay = await SendAsync(_buyer.Id.Value,
             new CancelMyPhysicalOrderCommand(unpaidCart.Id, unpaidOp, Reason));
@@ -354,8 +357,6 @@ public sealed class PhysicalCancellationPostgresTests : IAsyncLifetime
         paidBuyerToUnpaid.Status.Should().Be(ResultStatus.Conflict);
         paidBuyerToUnpaid.ErrorCode.Should().Be(PhysicalCancellationErrorCodes.Conflict);
 
-        var paidCart2 = await PaidCartAsync([new Line("note", "دفتر", 20m, 0m, 1)], shipping: 0m, coupon: null);
-        var paidPurchase2 = await PurchaseAsync(paidCart2.Id, "note");
         var paidAdminOp = Guid.NewGuid();
         (await SendAsync(_admin.Id.Value, new AdminCancelPhysicalPurchaseCommand(paidPurchase2.Id.Value, 1, paidAdminOp, Reason))).IsSuccess.Should().BeTrue();
         var paidAdminToUnpaid = await SendAsync(_buyer.Id.Value,
@@ -459,12 +460,21 @@ public sealed class PhysicalCancellationPostgresTests : IAsyncLifetime
     public async Task ConcurrentUnpaidCancellations_SameOperationIdAcrossCartsConflictsViaUniqueIndex()
     {
         var cart1 = await ReadyCartAsync([new Line("book", "کتاب فیزیکی", 60m, 0m, 1)], shipping: 0m, coupon: null);
-        var cart2 = await ReadyCartAsync([new Line("pen", "خودکار", 30m, 0m, 1)], shipping: 0m, coupon: null);
+        var otherBuyer = User.CreateInitial("other-cancel-" + Guid.NewGuid().ToString("N"));
+        using (var scope = _provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Add(otherBuyer);
+            await db.SaveChangesAsync();
+        }
+        var cart2 = Cart.Create(Guid.NewGuid(), otherBuyer.Id.Value, otherBuyer.ExternalUserId, [new CartItemInput("pen", ProductItemType.Product, 1)], null, FinancialScope.TarheElahi);
+        (await Store.CreateAsync(cart2, default)).IsSuccess.Should().BeTrue();
+        cart2 = await Store.SetQuoteAsync(cart2.Id, otherBuyer.Id.Value, [new("pen", "خودکار", 30m, 0m, 0m, 30m, ProductItemType.Product, null, 1)], 0m, null, null, cart2.ReservationId, default);
         var op = Guid.NewGuid();
 
         var results = await Task.WhenAll(
             SendAsync(_buyer.Id.Value, new CancelMyPhysicalOrderCommand(cart1.Id, op, Reason)),
-            SendAsync(_buyer.Id.Value, new CancelMyPhysicalOrderCommand(cart2.Id, op, Reason)));
+            SendAsync(otherBuyer.Id.Value, new CancelMyPhysicalOrderCommand(cart2.Id, op, Reason)));
 
         results.Count(x => x.IsSuccess).Should().Be(1);
         var failed = results.Single(x => x.IsFailure);

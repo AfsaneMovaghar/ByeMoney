@@ -24,5 +24,6 @@ public sealed record CartResponse(
     string? ReviewReasonCode = null,
     string? GatewayResultKind = null,
     ShippingOriginView? ShippingOrigin = null,
-    MyOrderShippingAddress? ShippingAddress = null);
+    MyOrderShippingAddress? ShippingAddress = null,
+    string? AddressVersion = null);
 

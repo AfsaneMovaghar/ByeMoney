@@ -289,6 +289,46 @@ public sealed class AdminCartOrderHttpPostgresTests : IAsyncLifetime
         after.Should().Be(before with { Carts = before.Carts + 1 });
     }
 
+    [CartPostgresFact]
+    public async Task AdminManualOrder_SucceedsWhileBuyerHasActiveCart_AndGetActiveCartReturnsBuyerCartOnly()
+    {
+        var seed = await SeedAsync();
+        await using var app = await StartAppAsync();
+        using var client = Client(app);
+
+        // پیش از داشتن سبد فعال: 204 No Content
+        var emptyActive = await SendAsync(client, HttpMethod.Get, "/api/carts/active", Token(seed.Beneficiary));
+        emptyActive.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // خریدار سبد فعال Ready می‌سازد
+        var buyerCartId = Guid.NewGuid();
+        var buyerPrepare = await SendAsync(client, HttpMethod.Post, "/api/carts/checkout", Token(seed.Beneficiary), new
+        {
+            cartId = buyerCartId,
+            items = new[] { new { externalId = "parent-x", type = "course", quantity = 1 } },
+            couponCode = (string?)null
+        });
+        buyerPrepare.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // ادمین سفارش دستی برای همان خریدار ثبت می‌کند؛ سبد خریدار نباید لغو یا تغییر داده شود
+        var adminCartId = Guid.NewGuid();
+        var adminOrder = await SendAsync(client, HttpMethod.Post, Url, Token(seed.CoursesManageAdmin),
+            Body(adminCartId, seed.Beneficiary, ["course-a"]));
+        adminOrder.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await StatusOf(adminOrder)).Should().Be(nameof(CartStatus.Paid));
+
+        var activeResponse = await SendAsync(client, HttpMethod.Get, "/api/carts/active", Token(seed.Beneficiary));
+        activeResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var activeJson = JsonDocument.Parse(await activeResponse.Content.ReadAsStringAsync());
+        activeJson.RootElement.GetProperty("cartId").GetGuid().Should().Be(buyerCartId);
+        activeJson.RootElement.GetProperty("status").GetString().Should().Be(nameof(CartStatus.Ready));
+
+        await using var db = new ApplicationDbContext(_options);
+        var buyerCart = await db.Set<Cart>().AsNoTracking().SingleAsync(x => x.Id == buyerCartId);
+        buyerCart.Status.Should().Be(CartStatus.Ready);
+        buyerCart.CreatedByAdminUserId.Should().BeNull();
+    }
+
     private static object Body(
         Guid cartId,
         string beneficiary,
