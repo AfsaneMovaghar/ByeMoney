@@ -296,6 +296,35 @@ public sealed class CartPricingClientTests
         response.Code.Should().Be(CartErrorCodes.Conflict);
         response.Error.Should().Be(message);
         response.LineError.Should().BeNull();
+        response.Reason.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ConflictWithReasonForwardsReasonThroughCopyAndHttpResult()
+    {
+        const string message = "این دوره در سبد موجود است.";
+        const string reason = "CHAPTER_PARENT_COURSE_IN_CART";
+        const string body = """{"code":"CART_CONFLICT","error":"این دوره در سبد موجود است.","reason":"CHAPTER_PARENT_COURSE_IN_CART"}""";
+        var client = Client(new CapturingHandler(body, HttpStatusCode.Conflict));
+
+        var result = await client.PrepareAsync(
+            new CartQuoteRequest(CartId, "buyer", null, [new CartItemInput("ch-1")]), default);
+
+        result.Status.Should().Be(ResultStatus.Conflict);
+        result.ErrorCode.Should().Be(CartErrorCodes.Conflict);
+        result.ErrorMessage.Should().Be(message);
+        result.Should().NotBeAssignableTo<ICartConflictLineFailure>();
+        ((ICartConflictReasonFailure)result).Reason.Should().Be(reason);
+
+        var copied = CartFailureCopy.Copy<CartResponse>(result);
+        var http = CartHttpResults.From(copied);
+        var objectResult = http.Should().BeOfType<ObjectResult>().Subject;
+        objectResult.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        var response = objectResult.Value.Should().BeOfType<CartErrorResponse>().Subject;
+        response.Code.Should().Be(CartErrorCodes.Conflict);
+        response.Error.Should().Be(message);
+        response.LineError.Should().BeNull();
+        response.Reason.Should().Be(reason);
     }
 
     [Fact]

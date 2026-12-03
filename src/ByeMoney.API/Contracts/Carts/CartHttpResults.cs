@@ -29,10 +29,12 @@ public static class CartHttpResults
                 _ => StatusCodes.Status400BadRequest
             };
 
+        var reason = (result as ICartConflictReasonFailure)?.Reason;
         var body = new CartErrorResponse(
             result.ErrorCode ?? CartErrorCodes.Invalid,
             result.ErrorMessage!,
-            (result as ICartStockFailure)?.LineError ?? (result as ICartConflictLineFailure)?.LineError);
+            (result as ICartStockFailure)?.LineError ?? (result as ICartConflictLineFailure)?.LineError,
+            string.IsNullOrWhiteSpace(reason) ? null : reason);
 
         return new ObjectResult(body) { StatusCode = statusCode };
     }

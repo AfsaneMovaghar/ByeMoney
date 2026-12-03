@@ -225,18 +225,22 @@ public sealed class CartPricingClient(HttpClient http) : ICartPricingClient
                 return CartStockFailure<T>.Create(stock);
             }
 
+            var reason = string.IsNullOrWhiteSpace(body?.Reason) ? null : body.Reason.Trim();
+
             var parcel = ParcelGapLine(body?.LineError);
             if (parcel is not null && !string.IsNullOrWhiteSpace(body?.Error))
             {
-                return CartConflictLineFailure<T>.Create(body!.Error!.Trim(), parcel);
+                return CartConflictLineFailure<T>.Create(body!.Error!.Trim(), parcel, reason);
             }
 
             if (!string.IsNullOrWhiteSpace(body?.Error))
             {
                 var line = ConflictLine(body!.LineError);
                 return line is not null
-                    ? CartConflictLineFailure<T>.Create(body.Error!.Trim(), line)
-                    : Result<T>.Conflict(body.Error!.Trim(), CartErrorCodes.Conflict);
+                    ? CartConflictLineFailure<T>.Create(body.Error!.Trim(), line, reason)
+                    : reason is not null
+                        ? CartConflictReasonFailure<T>.Create(body.Error!.Trim(), reason)
+                        : Result<T>.Conflict(body.Error!.Trim(), CartErrorCodes.Conflict);
             }
         }
 

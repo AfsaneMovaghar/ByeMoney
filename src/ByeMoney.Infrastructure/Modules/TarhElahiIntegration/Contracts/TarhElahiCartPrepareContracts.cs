@@ -57,7 +57,8 @@ internal sealed record TarhElahiCartAddressSnapshot(
 internal sealed record TarhElahiCartErrorResponse(
     string? Code,
     string? Error,
-    TarhElahiCartLineError? LineError);
+    TarhElahiCartLineError? LineError,
+    string? Reason = null);
 
 internal sealed record TarhElahiCartLineError(
     string? ExternalId,

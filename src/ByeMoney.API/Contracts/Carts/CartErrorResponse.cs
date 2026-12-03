@@ -7,4 +7,6 @@ public sealed record CartErrorResponse(
     string Code,
     string Error,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    CartLineError? LineError = null);
+    CartLineError? LineError = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Reason = null);
