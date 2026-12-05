@@ -24,7 +24,9 @@ public sealed class GetAdminOrdersQueryHandler(IOrderReader reader, ICurrentUser
             OrderMapping.Build(snapshot, includeAdminResolutionDetails: true),
             request.Filter.ToFilter(),
             request.Filter.AwaitingShipment,
-            request.Filter.NeedsCarrierAction);
+            request.Filter.NeedsCarrierAction,
+            request.Filter.InTransit,
+            request.Filter.OrderSearch);
         var refundsByCart = OrderRefunds.ByCart(snapshot);
         var items = page.Items.Select(row =>
         {
@@ -34,12 +36,13 @@ public sealed class GetAdminOrdersQueryHandler(IOrderReader reader, ICurrentUser
             var carrierReturnStatus = OrderCarrierReturnStatus.For(order);
             var carrierAlertStatus = OrderCarrierAlertStatus.For(order);
             var closedParcelRefundStatus = OrderClosedParcelRefundStatus.For(order);
+            var needsShipment = OrderPaging.AwaitsShipment(order);
 
             return new AdminOrderListItem(order.OrderId, order.SourceType, order.CartId,
                 order.CreatedAtUtc, order.UpdatedAtUtc, order.FinancialStatus, order.DeliveryStatus,
                 order.FinalAmountInNoor, order.ItemCount, order.TopUps.Count, buyer.ExternalUserId,
                 string.IsNullOrWhiteSpace(buyer.DisplayName) ? null : buyer.DisplayName, refunded,
-                carrierReturnStatus, carrierAlertStatus, closedParcelRefundStatus);
+                carrierReturnStatus, carrierAlertStatus, closedParcelRefundStatus, needsShipment);
         }).ToArray();
         return new PurchasePage<AdminOrderListItem>(items, page.Page, page.PageSize, page.TotalCount);
     }

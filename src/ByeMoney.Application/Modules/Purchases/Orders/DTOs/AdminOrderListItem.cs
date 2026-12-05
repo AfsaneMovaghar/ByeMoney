@@ -7,4 +7,5 @@ public sealed record AdminOrderListItem(
     decimal RefundedAmountInNoor,
     string CarrierReturnStatus = "None",
     string CarrierAlertStatus = "None",
-    string ClosedParcelRefundStatus = "None");
+    string ClosedParcelRefundStatus = "None",
+    bool NeedsShipment = false);

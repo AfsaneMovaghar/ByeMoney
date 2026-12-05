@@ -17,6 +17,8 @@ public sealed class GetAdminOrdersQueryValidator : AbstractValidator<GetAdminOrd
                     .Must(value => value is null || !string.IsNullOrWhiteSpace(value))
                     .WithMessage(PurchaseHistoryErrors.InvalidBuyer)
                     .MaximumLength(100).WithMessage(PurchaseHistoryErrors.InvalidBuyer);
+                RuleFor(query => query.Filter.OrderSearch)
+                    .MaximumLength(100).WithMessage(PurchaseHistoryErrors.InvalidFilter);
             });
     }
 }
