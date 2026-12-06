@@ -35,6 +35,7 @@
 | AdminNoorWithdrawals | `GET` | `/api/admin/noor-withdrawals/{withdrawalId:guid}/receipt` | نیازمند پالیسی `RequireNoorWithdraw` | `Noor.Withdraw` |
 | AdminNoorWithdrawals | `GET` | `/api/admin/noor-withdrawals/refundable-topups` | نیازمند پالیسی `RequireNoorWithdraw` | `Noor.Withdraw` |
 | AdminNoorWithdrawals | `POST` | `/api/admin/noor-withdrawals/{withdrawalId:guid}/reverse` | نیازمند پالیسی `RequireNoorWithdraw` | `Noor.Withdraw` |
+| AdminOrders | `GET` | `/api/admin/orders/counts` | نیازمند پالیسی `RequirePurchasesView` | `Purchases.View` |
 | AdminOrders | `GET` | `/api/admin/orders/{orderId}` | نیازمند پالیسی `RequirePurchasesView` | `Purchases.View` |
 | AdminOrders | `GET` | `/api/admin/orders` | نیازمند پالیسی `RequirePurchasesView` | `Purchases.View` |
 | AdminOrders | `GET` | `/api/admin/orders/{orderId}/receipt` | نیازمند پالیسی `RequirePurchasesView` | `Purchases.View` |

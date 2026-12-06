@@ -21,41 +21,57 @@ public static class OrderPaging
         bool awaitingShipment = false,
         bool needsCarrierAction = false,
         bool inTransit = false,
-        string? orderSearch = null)
+        string? orderSearch = null,
+        string? search = null,
+        IReadOnlyDictionary<Guid, OrderBuyer>? buyers = null)
     {
-        var (normalizedSearch, allowPrefixMatch) = NormalizeOrderSearch(orderSearch);
+        var classified = OrderSearchNormalization.Classify(search, orderSearch);
+        var legacyOrder = !string.IsNullOrWhiteSpace(search) && !string.IsNullOrWhiteSpace(orderSearch)
+            ? OrderSearchNormalization.ClassifyLegacyOrderSearch(orderSearch)
+            : null;
+
         var filtered = rows.Where(row =>
-            (!filter.FromUtc.HasValue || row.Details.CreatedAtUtc >= filter.FromUtc.Value.UtcDateTime) &&
-            (!filter.ToUtc.HasValue || row.Details.CreatedAtUtc < filter.ToUtc.Value.UtcDateTime) &&
-            (filter.FinancialStatus is null || row.Details.FinancialStatus == filter.FinancialStatus) &&
-            (filter.DeliveryStatus is null || row.Details.DeliveryStatus == filter.DeliveryStatus) &&
-            (filter.SourceType is null || row.Details.SourceType == filter.SourceType) &&
+            MatchesBaseFilters(row.Details, filter) &&
             (!awaitingShipment || AwaitsShipment(row.Details)) &&
             (!needsCarrierAction || NeedsCarrierAction(row.Details)) &&
             (!inTransit || IsInTransit(row.Details)) &&
-            (normalizedSearch is null || MatchesOrderSearch(row.Details.OrderId, normalizedSearch, allowPrefixMatch))).ToArray();
+            MatchesClassifiedSearch(row, classified, buyers) &&
+            (legacyOrder is null || MatchesClassifiedSearch(row, legacyOrder, buyers))).ToArray();
         var items = filtered.OrderByDescending(row => row.Details.CreatedAtUtc)
             .ThenByDescending(row => row.Details.OrderId, StringComparer.Ordinal)
             .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize).ToArray();
         return new PurchasePage<OrderReadRow>(items, filter.Page, filter.PageSize, filtered.Length);
     }
 
-    private static (string? Normalized, bool AllowPrefixMatch) NormalizeOrderSearch(string? orderSearch)
+    public static bool MatchesBaseFilters(OrderDetails details, OrderFilter filter) =>
+        (!filter.FromUtc.HasValue || details.CreatedAtUtc >= filter.FromUtc.Value.UtcDateTime) &&
+        (!filter.ToUtc.HasValue || details.CreatedAtUtc < filter.ToUtc.Value.UtcDateTime) &&
+        (filter.FinancialStatus is null || details.FinancialStatus == filter.FinancialStatus) &&
+        (filter.DeliveryStatus is null || details.DeliveryStatus == filter.DeliveryStatus) &&
+        (filter.SourceType is null || details.SourceType == filter.SourceType);
+
+    public static bool MatchesClassifiedSearch(
+        OrderReadRow row,
+        ClassifiedOrderSearch classified,
+        IReadOnlyDictionary<Guid, OrderBuyer>? buyers = null)
     {
-        if (string.IsNullOrWhiteSpace(orderSearch))
+        switch (classified.Kind)
         {
-            return (null, false);
+            case OrderSearchKind.None:
+                return true;
+            case OrderSearchKind.OrderId:
+                return MatchesOrderSearch(row.Details.OrderId, classified.NormalizedTerm, classified.AllowOrderPrefixMatch);
+            case OrderSearchKind.Phone:
+                return buyers is not null &&
+                    buyers.TryGetValue(row.BuyerId, out var phoneBuyer) &&
+                    OrderSearchNormalization.MatchesPhone(phoneBuyer.Phone, classified.PhoneVariants);
+            case OrderSearchKind.BuyerName:
+                return buyers is not null &&
+                    buyers.TryGetValue(row.BuyerId, out var nameBuyer) &&
+                    OrderSearchNormalization.MatchesBuyerName(nameBuyer.DisplayName, classified.NormalizedTerm);
+            default:
+                return true;
         }
-
-        var normalized = orderSearch.Trim();
-        if (normalized.StartsWith('#'))
-        {
-            normalized = normalized[1..];
-        }
-
-        normalized = normalized.ToLowerInvariant();
-        var allowPrefixMatch = normalized.Length >= 4 && normalized.All(c => char.IsAsciiHexDigit(c) || c == '-');
-        return (normalized, allowPrefixMatch);
     }
 
     private static bool MatchesOrderSearch(string orderId, string normalizedSearch, bool allowPrefixMatch)
@@ -84,12 +100,12 @@ public static class OrderPaging
             item.PhysicalDeliveryStatus is not (nameof(PhysicalDeliveryStatus.Shipped) or
                 nameof(PhysicalDeliveryStatus.Delivered)));
 
-    private static bool NeedsCarrierAction(OrderDetails order) =>
+    public static bool NeedsCarrierAction(OrderDetails order) =>
         OrderCarrierReturnStatus.For(order) == OrderCarrierReturnStatus.PendingReview ||
         OrderCarrierAlertStatus.For(order) == OrderCarrierAlertStatus.PendingReview ||
         OrderClosedParcelRefundStatus.For(order) == ClosedParcelRefundStatuses.NotRefunded;
 
-    private static bool IsInTransit(OrderDetails order) =>
+    public static bool IsInTransit(OrderDetails order) =>
         order.FinancialStatus == OrderFinancialStatus.Paid.ToString() &&
         !AwaitsShipment(order) &&
         order.Items.Any(item =>

@@ -18,7 +18,10 @@ public sealed class GetAdminOrdersQueryHandler(IOrderReader reader, ICurrentUser
     public async Task<PurchasePage<AdminOrderListItem>> Handle(GetAdminOrdersQuery request, CancellationToken ct)
     {
         _ = BuyerId;
-        var snapshot = await reader.ReadAsync(null, request.Filter.BuyerExternalUserId, FinancialScope.TarheElahi, ct);
+        var classified = OrderSearchNormalization.Classify(request.Filter.Search, request.Filter.OrderSearch);
+        var snapshot = classified.Kind == OrderSearchKind.None
+            ? await reader.ReadAsync(null, request.Filter.BuyerExternalUserId, FinancialScope.TarheElahi, ct)
+            : await reader.ReadAsync(null, request.Filter.BuyerExternalUserId, FinancialScope.TarheElahi, classified, ct);
         var buyers = snapshot.Buyers.ToDictionary(buyer => buyer.Id);
         var page = OrderPaging.Page(
             OrderMapping.Build(snapshot, includeAdminResolutionDetails: true),
@@ -26,7 +29,9 @@ public sealed class GetAdminOrdersQueryHandler(IOrderReader reader, ICurrentUser
             request.Filter.AwaitingShipment,
             request.Filter.NeedsCarrierAction,
             request.Filter.InTransit,
-            request.Filter.OrderSearch);
+            request.Filter.OrderSearch,
+            request.Filter.Search,
+            buyers);
         var refundsByCart = OrderRefunds.ByCart(snapshot);
         var items = page.Items.Select(row =>
         {
