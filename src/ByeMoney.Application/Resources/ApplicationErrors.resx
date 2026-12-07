@@ -253,4 +253,8 @@
   <data name="Gift_UserInactive" xml:space="preserve"><value>کاربر غیرفعال است.</value></data>
   <data name="Gift_HasInvalidUsers" xml:space="preserve"><value>به‌دلیل وجود کاربران نامعتبر یا مسدود، هیچ هدیه‌ای ثبت نشد.</value></data>
   <data name="Gift_WelcomeBonusReason" xml:space="preserve"><value>هدیه خوش‌آمدگویی</value></data>
+  <data name="Wallet_InvalidUserExternalId" xml:space="preserve"><value>شناسه خارجی کاربر نامعتبر است.</value></data>
+  <data name="Wallet_InvalidTransactionType" xml:space="preserve"><value>نوع تراکنش نامعتبر است.</value></data>
+  <data name="Wallet_InvalidTransactionDirection" xml:space="preserve"><value>جهت تراکنش باید Credit یا Debit باشد.</value></data>
+  <data name="Wallet_InvalidTransactionDateRange" xml:space="preserve"><value>بازه زمانی نامعتبر است؛ تاریخ شروع باید کوچک‌تر از تاریخ پایان باشد.</value></data>
 </root>

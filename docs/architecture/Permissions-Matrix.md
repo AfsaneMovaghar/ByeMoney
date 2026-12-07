@@ -28,6 +28,7 @@
 | AdminGatewayReview | `GET` | `/api/admin/topups/gateway-reviews/{clientReferenceCode}` | نیازمند پالیسی `RequireTopUpReview` | `TopUp.Review` |
 | AdminGatewayReview | `POST` | `/api/admin/topups/gateway-reviews/resolve` | نیازمند پالیسی `RequireTopUpReview` | `TopUp.Review` |
 | AdminGift | `POST` | `/api/admin/noor-gifts` | نیازمند پالیسی `RequireNoorGift` | `Noor.Gift` |
+| AdminLedger | `GET` | `/api/admin/ledger/transactions` | نیازمند پالیسی `RequireWalletView` | `Wallet.View` |
 | AdminNoorWithdrawals | `POST` | `/api/admin/noor-withdrawals` | نیازمند پالیسی `RequireNoorWithdraw` | `Noor.Withdraw` |
 | AdminNoorWithdrawals | `GET` | `/api/admin/noor-withdrawals/{withdrawalId:guid}` | نیازمند پالیسی `RequireNoorWithdraw` | `Noor.Withdraw` |
 | AdminNoorWithdrawals | `GET` | `/api/admin/noor-withdrawals` | نیازمند پالیسی `RequireNoorWithdraw` | `Noor.Withdraw` |

@@ -193,6 +193,13 @@ source/type قرارداد فعلی‌اند؛ slug برای مسیر نمایش
 
 **پیاده‌سازی (۲۰۲۶-۱۱-۲۴):** موجودی، گردش و خواندن دسته‌ای ادمین (I04-B) فقط scope طرح الهی (`TARHE_ELAHI`) را می‌بینند. رکورد scope دیگر در خواندن تکی پیدا نمی‌شود و در فهرست نمی‌آید. شکل درخواست و پاسخ عوض نشده و فیلد تازه‌ای برای scope دوم تعریف نشده است.
 
+#### گزارش ادمین گردش‌های دفتر کل (ADMIN-LEDGER)
+
+- `GET /api/admin/ledger/transactions` با پالیسی `RequireWalletView` (`Wallet.View`) محافظت می‌شود؛ فقط‌خواندنی است، کیف پول نمی‌سازد و فقط scope `TARHE_ELAHI` را برمی‌گرداند.
+- پارامترهای Query اختیاری: `userExternalId` (شناسه Strapi `documentId`؛ در صورت نبود کاربر/کیف‌پول در scope `TARHE_ELAHI`، پاسخ `200` با آرایهٔ خالی و `totalCount: 0`)، `type` (`TopUp|Purchase|Refund|AdminGrant|WelcomeGift|Withdrawal|WithdrawalReversal`)، `direction` (`Credit` برای `amountNoor > 0` یا `Debit` برای `amountNoor < 0`)، `fromUtc` (شامل `>=`)، `toUtc` (غیرشامل `<`؛ در صورت `fromUtc >= toUtc` خطای `400`)، `page` (پیش‌فرض `1`، `>= 1`) و `pageSize` (پیش‌فرض `20`، `1..100`).
+- پاسخ `200`: `{"items":[…],"page":1,"pageSize":20,"totalCount":N}` به ترتیب `createdAtUtc DESC, transactionId DESC`. هر قلم همان تجمیع عادی+هدیهٔ `I04-W` به همراه هویت کاربر است:
+  `{"transactionId":"guid","userExternalId":"…","userDisplayName":"…"|null,"type":"…","amountNoor":…,"giftAmountNoor":…,"createdAtUtc":"…","orderId":"cart:guid"|null,"topUpId":"guid"|null,"paymentMethod":"Gateway"|"CardToCard"|null}`.
+
 ## I05 — قیمت، نرخ، تخفیف و ارسال
 
 قواعد تجاری در D06–D08 مرجع‌اند. کاتالوگ قیمت را از ابتدا به نور می‌فرستد و ByeMoney همان مقدار را برای خرید و برداشت Wallet به کار می‌برد. نرخ پویا فقط برای شارژ بانکی است: نرخ = ریال صحیح به ازای یک نور؛ مبلغ ریالی شارژ = نور × نرخ. `GET /api/settings/conversion-rate` منبع نرخ شارژ است. تمام قیمت‌های فروش، سبد خرید، مانده و گردش سایت به نور نمایش داده می‌شوند؛ ریال فقط در تسویهٔ بانکی و Snapshot شارژ کاربرد دارد.

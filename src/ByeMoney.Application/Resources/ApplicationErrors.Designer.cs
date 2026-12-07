@@ -488,5 +488,9 @@ namespace ByeMoney.Application.Resources {
         public static string Gift_UserInactive => ResourceManager.GetString("Gift_UserInactive", resourceCulture)!;
         public static string Gift_HasInvalidUsers => ResourceManager.GetString("Gift_HasInvalidUsers", resourceCulture)!;
         public static string Gift_WelcomeBonusReason => ResourceManager.GetString("Gift_WelcomeBonusReason", resourceCulture)!;
+        public static string Wallet_InvalidUserExternalId => ResourceManager.GetString("Wallet_InvalidUserExternalId", resourceCulture)!;
+        public static string Wallet_InvalidTransactionType => ResourceManager.GetString("Wallet_InvalidTransactionType", resourceCulture)!;
+        public static string Wallet_InvalidTransactionDirection => ResourceManager.GetString("Wallet_InvalidTransactionDirection", resourceCulture)!;
+        public static string Wallet_InvalidTransactionDateRange => ResourceManager.GetString("Wallet_InvalidTransactionDateRange", resourceCulture)!;
     }
 }

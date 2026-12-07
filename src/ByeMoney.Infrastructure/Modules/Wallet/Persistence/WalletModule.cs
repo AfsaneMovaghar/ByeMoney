@@ -22,6 +22,9 @@ public static class WalletModule
         services.AddScoped<
             ByeMoney.Application.Modules.Wallet.Transactions.Interfaces.IWalletTransactionReader,
             Ledger.WalletTransactionReader>();
+        services.AddScoped<
+            ByeMoney.Application.Modules.Wallet.Transactions.Interfaces.IAdminLedgerTransactionReader,
+            Ledger.WalletTransactionReader>();
         return services;
     }
 }
