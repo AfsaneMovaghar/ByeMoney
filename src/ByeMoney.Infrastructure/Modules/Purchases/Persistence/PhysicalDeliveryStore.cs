@@ -3,10 +3,13 @@ using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace ByeMoney.Infrastructure.Modules.Purchases.Persistence;
 
-public sealed class PhysicalDeliveryStore(ApplicationDbContext db) : IPhysicalDeliveryStore
+public sealed class PhysicalDeliveryStore(
+    ApplicationDbContext db,
+    ILogger<PhysicalDeliveryStore>? logger = null) : IPhysicalDeliveryStore
 {
     public Task<PhysicalPurchaseOwner?> FindOwnerAsync(Guid purchaseId, CancellationToken ct) =>
         db.Set<PhysicalProductPurchase>()
@@ -119,5 +122,39 @@ public sealed class PhysicalDeliveryStore(ApplicationDbContext db) : IPhysicalDe
         var result = await work();
         await tx.CommitAsync(ct);
         return result;
+    }
+
+    public async Task RecordActualCarrierCostAsync(
+        Guid cartId, decimal? actualCostIrr, string? currency, DateTime recordedAtUtc, CancellationToken ct)
+    {
+        if (actualCostIrr is null or < 0 || string.IsNullOrWhiteSpace(currency))
+        {
+            return;
+        }
+
+        var cart = await db.Set<Cart>().SingleOrDefaultAsync(x => x.Id == cartId, ct);
+        if (cart is null)
+        {
+            return;
+        }
+
+        var update = cart.RecordActualCarrierCost(actualCostIrr.Value, currency, recordedAtUtc);
+        if (!update.Changed)
+        {
+            return;
+        }
+
+        if (update.OverwroteDifferentValue)
+        {
+            logger?.LogWarning(
+                "Actual carrier cost changed for Cart {CartId}: {PreviousCostIrr} {PreviousCurrency} -> {NewCostIrr} {NewCurrency}",
+                cartId,
+                update.PreviousCostIrr,
+                update.PreviousCurrency,
+                cart.ActualCarrierCostIrr,
+                cart.ActualCarrierCostCurrency);
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 }

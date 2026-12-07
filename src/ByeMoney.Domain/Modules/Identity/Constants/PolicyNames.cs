@@ -10,5 +10,6 @@ public static class PolicyNames
     public const string RequireTopUpReview = "RequireTopUpReview";
     public const string RequireCoursesManage = "RequireCoursesManage";
     public const string RequireWalletView = "RequireWalletView";
+    public const string RequireFinancialReportsView = "RequireFinancialReportsView";
 }
 

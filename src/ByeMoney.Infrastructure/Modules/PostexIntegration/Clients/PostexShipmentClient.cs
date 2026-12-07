@@ -489,6 +489,8 @@ public sealed class PostexShipmentClient(
             ?? ReadNestedString(root, "current_status", "name")
             ?? ReadNestedString(root, "current_status", "status_name");
 
+        // نمونهٔ پاسخ قطعی پستکس برای هزینهٔ واقعی مرسوله در مستندات/لاگ‌های مخزن موجود نیست؛
+        // تا دریافت نمونهٔ واقعی، mapping حدسی انجام نمی‌شود و ActualCarrierCostIrr برابر null می‌ماند.
         var unpaid = IsPaymentPending(root);
         return new ShipmentCreateResult(
             unpaid ? ShipmentCreateOutcome.PendingPayment : ShipmentCreateOutcome.Created,

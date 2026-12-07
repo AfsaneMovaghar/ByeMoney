@@ -82,7 +82,9 @@ public sealed record ShipmentCreateResult(
     string? TrackingCode = null,
     string? StatusName = null,
     string? ErrorMessage = null,
-    string? TrackingUrl = null);
+    string? TrackingUrl = null,
+    decimal? ActualCarrierCostIrr = null,
+    string? ActualCarrierCostCurrency = null);
 
 /// <summary>
 /// ساخت مرسوله نزد یک واسط پستی. هر پیاده‌سازی کلید منبع خودش را اعلام می‌کند؛

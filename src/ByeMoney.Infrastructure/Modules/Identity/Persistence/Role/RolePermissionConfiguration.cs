@@ -85,6 +85,12 @@ public class RolePermissionConfiguration : IEntityTypeConfiguration<RolePermissi
                 RoleId = RoleConfiguration.AdminRoleId,
                 PermissionId = PermissionConfiguration.NoorWithdrawPermissionId,
                 CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            },
+            new
+            {
+                RoleId = RoleConfiguration.FinanceAdminRoleId,
+                PermissionId = PermissionConfiguration.ReportsFinancialViewPermissionId,
+                CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
             });
     }
 }

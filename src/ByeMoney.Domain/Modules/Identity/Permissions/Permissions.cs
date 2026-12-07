@@ -29,5 +29,10 @@ public static class Permissions
     {
         public const string View = "Wallet.View";
     }
+
+    public static class Reports
+    {
+        public const string FinancialView = "Reports.Financial.View";
+    }
 }
 

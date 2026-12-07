@@ -114,6 +114,8 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
         }
 
         await SaveAsync(mates, ct);
+        await deliveryStore.RecordActualCarrierCostAsync(
+            requested.CartId, result.ActualCarrierCostIrr, result.ActualCarrierCostCurrency, DateTime.UtcNow, ct);
 
         var requestedHasBarcode = PhysicalProductPurchase.IsUsablePostalTrackingCode(result.TrackingCode);
         var requestedMatches = requested.CarrierParcelQuantity == requested.RemainingQuantity;

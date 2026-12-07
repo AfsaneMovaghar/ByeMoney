@@ -10,7 +10,10 @@ public sealed record CartQuoteItem(
     ProductItemType Type = ProductItemType.Course,
     string? ParentExternalId = null,
     int Quantity = 1,
-    ParcelFacts? Parcel = null)
+    ParcelFacts? Parcel = null,
+    /// <summary>هزینهٔ تأمین یک واحد کالا (نه کل ردیف)؛ null یعنی نامعلوم/ثبت‌نشده، 0 یعنی صفر واقعی.</summary>
+    decimal? UnitSupplyCostAmount = null,
+    string? UnitSupplyCostCurrency = null)
 {
     public decimal LineTotalInNoor => Quantity * BasePriceInNoor;
 }

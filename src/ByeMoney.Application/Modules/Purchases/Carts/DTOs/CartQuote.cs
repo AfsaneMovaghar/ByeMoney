@@ -16,5 +16,7 @@ public sealed record CartQuote(
     ShippingAddress? ShippingAddress = null,
     string? ShippingOriginId = null,
     string? ShippingOriginLabel = null,
-    int? ShippingOriginCityId = null);
+    int? ShippingOriginCityId = null,
+    decimal? PackagingAmountInNoor = null,
+    decimal? EstimatedCarrierCostIrr = null);
 

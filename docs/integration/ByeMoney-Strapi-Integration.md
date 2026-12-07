@@ -836,3 +836,12 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 ## I16 — سابقهٔ قرارداد
 
 نسخه‌های پیشین در تاریخچهٔ Git همین فایل قابل بازیابی‌اند. در تعارض، آخرین تصمیم صریح مالک و قواعد D01 مقدم‌اند؛ تغییر متن سند به‌تنهایی قرارداد اجراشده یا نسخهٔ مستقر را تغییر نمی‌دهد.
+
+### به‌روزرسانی ۲۰۲۶-۱۲-۰۷ — Snapshot هزینه تأمین، تخفیف ردیفی و ارسال محصولات فیزیکی
+
+- **Strapi (`product`):** فیلد `purchasePrice` با `"private": true` محافظت شد تا در API عمومی (`/api/products`) افشا نشود، و فیلد `purchasePriceCurrency` (با مقدار مجاز `IRR` و `"private": true`) اضافه گردید.
+- **قرارداد `prepare` (`POST /api/integrations/byemoney/v1/carts/prepare`):**
+  - روی هر قلم: فیلدهای `unitSupplyCostAmount` (`number | null`) و `unitSupplyCostCurrency` (`"IRR" | null`) اضافه شدند. مقدار `0` حفظ می‌شود و `null` به‌معنای ثبت‌نشده است (برای دوره/فصل همیشه `null` است و روی `CoursePurchases` ذخیره نمی‌شود). دو فیلد `itemDiscountInNoor` و `couponDiscountInNoor` نیز در `prepare` حفظ و روی `CartItems` و `PhysicalProductPurchases` بای‌مانی Snapshot می‌شوند.
+  - در سطح سبد: `packagingAmountInNoor` و `estimatedCarrierCostIrr` (در حالت `postex` غیررایگان، و `null` در حالت `fixed` یا ارسال رایگان) اضافه شدند و روی `Carts` بای‌مانی ذخیره می‌شوند. این فیلدها در پیش‌نمایش و DTOهای مشتری/خریدار افشا نمی‌شوند.
+- **گزارش خام مالی ادمین (فقط محصولات فیزیکی):** `GET /api/admin/reports/product-sales-lines` در بای‌مانی فقط ردیف‌های `PhysicalProductPurchase` را برمی‌گرداند (دوره و فصل در گزارش حضور ندارند) و با مجوز مستقل `Reports.Financial.View` (پالیسی `RequireFinancialReportsView`، نقش جداگانهٔ `FinanceAdmin` در مهاجرت `AddSalesProfitSnapshots`) محافظت می‌شود.
+- **هزینه واقعی پستکس (`ActualCarrierCostIrr`):** ستون‌های `ActualCarrierCostIrr`, `ActualCarrierCostCurrency`, `ActualCarrierCostRecordedAtUtc` روی `Carts` اضافه شدند؛ تا دریافت نمونهٔ پاسخ قطعی Postex، مقدار آن‌ها `null` می‌ماند.

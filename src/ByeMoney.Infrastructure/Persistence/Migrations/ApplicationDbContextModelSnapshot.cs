@@ -105,6 +105,13 @@ namespace ByeMoney.Infrastructure.Migrations
                             Code = "Noor.Withdraw",
                             CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Permission to withdraw regular Noor and record the manual bank payment"
+                        },
+                        new
+                        {
+                            Id = new Guid("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+                            Code = "Reports.Financial.View",
+                            CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Permission to view raw financial sales and supply cost reports"
                         });
                 });
 
@@ -137,6 +144,12 @@ namespace ByeMoney.Infrastructure.Migrations
                             Id = new Guid("11111111-1111-1111-1111-111111111111"),
                             CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Name = "Admin"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-222222222222"),
+                            CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Name = "FinanceAdmin"
                         });
                 });
 
@@ -204,6 +217,12 @@ namespace ByeMoney.Infrastructure.Migrations
                         {
                             RoleId = new Guid("11111111-1111-1111-1111-111111111111"),
                             PermissionId = new Guid("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            RoleId = new Guid("22222222-2222-2222-2222-222222222222"),
+                            PermissionId = new Guid("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         });
                 });
@@ -289,6 +308,17 @@ namespace ByeMoney.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ActualCarrierCostCurrency")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<decimal?>("ActualCarrierCostIrr")
+                        .HasPrecision(18)
+                        .HasColumnType("numeric(18,0)");
+
+                    b.Property<DateTime?>("ActualCarrierCostRecordedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("AdminFreeReason")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -315,6 +345,10 @@ namespace ByeMoney.Infrastructure.Migrations
                     b.Property<Guid?>("CreatedByAdminUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("EstimatedCarrierCostIrr")
+                        .HasPrecision(18)
+                        .HasColumnType("numeric(18,0)");
+
                     b.Property<DateTime>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -328,6 +362,10 @@ namespace ByeMoney.Infrastructure.Migrations
                     b.Property<string>("LastSyncErrorCode")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<decimal?>("PackagingAmountInNoor")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
 
                     b.PrimitiveCollection<string[]>("RequestedItemSignatures")
                         .IsRequired()
@@ -804,6 +842,10 @@ namespace ByeMoney.Infrastructure.Migrations
                     b.Property<DateTime?>("ClosedParcelRefundedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("CouponDiscountInNoor")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -823,6 +865,10 @@ namespace ByeMoney.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<decimal?>("GiftAmountInNoor")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("ItemDiscountInNoor")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
@@ -897,6 +943,14 @@ namespace ByeMoney.Infrastructure.Migrations
                     b.Property<decimal>("UnitPriceInNoor")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("UnitSupplyCostAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("UnitSupplyCostCurrency")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1767,6 +1821,18 @@ namespace ByeMoney.Infrastructure.Migrations
                                 .HasPrecision(18, 4)
                                 .HasColumnType("numeric(18,4)");
 
+                            b1.Property<decimal>("CouponDiscountInNoor")
+                                .ValueGeneratedOnAdd()
+                                .HasPrecision(18, 4)
+                                .HasColumnType("numeric(18,4)")
+                                .HasDefaultValue(0m);
+
+                            b1.Property<decimal>("ItemDiscountInNoor")
+                                .ValueGeneratedOnAdd()
+                                .HasPrecision(18, 4)
+                                .HasColumnType("numeric(18,4)")
+                                .HasDefaultValue(0m);
+
                             b1.Property<string>("ParentExternalId")
                                 .HasMaxLength(100)
                                 .HasColumnType("character varying(100)");
@@ -1784,6 +1850,14 @@ namespace ByeMoney.Infrastructure.Migrations
                                 .IsRequired()
                                 .HasMaxLength(255)
                                 .HasColumnType("character varying(255)");
+
+                            b1.Property<decimal?>("UnitSupplyCostAmount")
+                                .HasPrecision(18, 4)
+                                .HasColumnType("numeric(18,4)");
+
+                            b1.Property<string>("UnitSupplyCostCurrency")
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)");
 
                             b1.HasKey("CartId", "ExternalItemId", "ItemType");
 

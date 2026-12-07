@@ -87,6 +87,10 @@ public class PhysicalProductPurchaseConfiguration : IEntityTypeConfiguration<Phy
             parcel.Property(x => x.BoxTypeId).HasColumnName("ParcelBoxTypeId");
         });
         builder.Property(x => x.UnitPriceInNoor).HasPrecision(18, 4).IsRequired();
+        builder.Property(x => x.ItemDiscountInNoor).HasPrecision(18, 4);
+        builder.Property(x => x.CouponDiscountInNoor).HasPrecision(18, 4);
+        builder.Property(x => x.UnitSupplyCostAmount).HasPrecision(18, 4);
+        builder.Property(x => x.UnitSupplyCostCurrency).HasMaxLength(10);
         builder.Property(x => x.PaidAmountInNoor).HasPrecision(18, 4).IsRequired();
         builder.Property(x => x.ReferenceRialPerNoorAtPurchaseTime)
             .HasColumnName("ReferenceRialPerNoorAtPurchaseTime")

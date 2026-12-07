@@ -93,7 +93,11 @@ public static class CartPayment
                     amount,
                     cart.ScopeId,
                     parcel,
-                    referenceRate);
+                    referenceRate,
+                    item.ItemDiscountInNoor,
+                    item.CouponDiscountInNoor,
+                    item.UnitSupplyCostAmount,
+                    item.UnitSupplyCostCurrency);
 
                 if (amount == 0)
                 {

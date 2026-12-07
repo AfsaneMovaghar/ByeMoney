@@ -14,6 +14,7 @@ public class PermissionConfiguration : IEntityTypeConfiguration<Domain.Modules.I
     public static readonly PermissionId WalletViewPermissionId = new(Guid.Parse("55555555-5555-5555-5555-555555555555"));
     public static readonly PermissionId PurchasesSettlePermissionId = new(Guid.Parse("99999999-9999-9999-9999-999999999999"));
     public static readonly PermissionId NoorWithdrawPermissionId = new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"));
+    public static readonly PermissionId ReportsFinancialViewPermissionId = new(Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
 
     public void Configure(EntityTypeBuilder<Domain.Modules.Identity.Permissions.Permission> builder)
     {
@@ -101,6 +102,14 @@ public class PermissionConfiguration : IEntityTypeConfiguration<Domain.Modules.I
                 Id = NoorWithdrawPermissionId,
                 Code = Permissions.Noor.Withdraw,
                 Description = "Permission to withdraw regular Noor and record the manual bank payment",
+                CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                UpdatedAt = (DateTime?)null
+            },
+            new
+            {
+                Id = ReportsFinancialViewPermissionId,
+                Code = Permissions.Reports.FinancialView,
+                Description = "Permission to view raw financial sales and supply cost reports",
                 CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
                 UpdatedAt = (DateTime?)null
             });

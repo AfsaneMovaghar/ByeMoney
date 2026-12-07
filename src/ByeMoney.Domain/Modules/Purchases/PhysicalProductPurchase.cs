@@ -22,6 +22,12 @@ public class PhysicalProductPurchase : BaseEntity<PhysicalProductPurchaseId>
 
     public int Quantity { get; private set; }
     public decimal UnitPriceInNoor { get; private set; }
+    public decimal? ItemDiscountInNoor { get; private set; }
+    public decimal? CouponDiscountInNoor { get; private set; }
+
+    /// <summary>هزینهٔ تأمین یک واحد کالا (نه کل ردیف)؛ null یعنی نامعلوم/ثبت‌نشده، 0 یعنی صفر واقعی.</summary>
+    public decimal? UnitSupplyCostAmount { get; private set; }
+    public string? UnitSupplyCostCurrency { get; private set; }
     public decimal PaidAmountInNoor { get; private set; }
 
     /// <summary>نرخ مرجع ریال به‌ازای یک نور هنگام خرید؛ صرفاً اطلاعاتی و مستقل از محاسبات مالی.</summary>
@@ -186,7 +192,11 @@ public class PhysicalProductPurchase : BaseEntity<PhysicalProductPurchaseId>
         decimal paidAmountInNoor,
         string scopeId,
         ParcelFacts? parcel = null,
-        decimal? referenceRialPerNoorAtPurchaseTime = null)
+        decimal? referenceRialPerNoorAtPurchaseTime = null,
+        decimal? itemDiscountInNoor = null,
+        decimal? couponDiscountInNoor = null,
+        decimal? unitSupplyCostAmount = null,
+        string? unitSupplyCostCurrency = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(externalProductId);
         ArgumentException.ThrowIfNullOrWhiteSpace(productTitle);
@@ -219,6 +229,10 @@ public class PhysicalProductPurchase : BaseEntity<PhysicalProductPurchaseId>
             Parcel = parcel,
             Quantity = quantity,
             UnitPriceInNoor = unitPriceInNoor,
+            ItemDiscountInNoor = itemDiscountInNoor,
+            CouponDiscountInNoor = couponDiscountInNoor,
+            UnitSupplyCostAmount = unitSupplyCostAmount,
+            UnitSupplyCostCurrency = unitSupplyCostCurrency,
             PaidAmountInNoor = paidAmountInNoor,
             ReferenceRialPerNoorAtPurchaseTime = referenceRialPerNoorAtPurchaseTime
         };

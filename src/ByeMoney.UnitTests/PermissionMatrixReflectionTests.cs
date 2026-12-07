@@ -29,7 +29,8 @@ public class PermissionMatrixReflectionTests
         [PolicyNames.RequireNoorWithdraw] = Permissions.Noor.Withdraw,
         [PolicyNames.RequireTopUpReview] = Permissions.TopUp.Review,
         [PolicyNames.RequireCoursesManage] = Permissions.Courses.Manage,
-        [PolicyNames.RequireWalletView] = Permissions.Wallet.View
+        [PolicyNames.RequireWalletView] = Permissions.Wallet.View,
+        [PolicyNames.RequireFinancialReportsView] = Permissions.Reports.FinancialView
     };
 
     [Fact]

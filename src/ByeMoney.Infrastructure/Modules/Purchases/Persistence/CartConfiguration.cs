@@ -23,6 +23,11 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
         b.Property(x => x.LastSyncErrorCode).HasMaxLength(100);
         b.Property(x => x.RequestedItemSignatures).HasColumnType("text[]");
         b.Property(x => x.ShippingAmountInNoor).HasPrecision(18, 4).HasDefaultValue(0m);
+        b.Property(x => x.PackagingAmountInNoor).HasPrecision(18, 4);
+        b.Property(x => x.EstimatedCarrierCostIrr).HasPrecision(18, 0);
+        b.Property(x => x.ActualCarrierCostIrr).HasPrecision(18, 0);
+        b.Property(x => x.ActualCarrierCostCurrency).HasMaxLength(10);
+        b.Property(x => x.ActualCarrierCostRecordedAtUtc);
         b.Property(x => x.ShippingRuleLabel).HasMaxLength(200);
         b.Property(x => x.ShippingOriginId).HasMaxLength(Cart.ShippingOriginIdMaxLength);
         b.Property(x => x.ShippingOriginLabel).HasMaxLength(Cart.ShippingOriginLabelMaxLength);
@@ -62,6 +67,10 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
             items.Property(x => x.Title).HasMaxLength(255).IsRequired();
             items.Property(x => x.PriceInNoor).HasPrecision(18, 4);
             items.Property(x => x.AllocatedAmountInNoor).HasPrecision(18, 4);
+            items.Property(x => x.ItemDiscountInNoor).HasPrecision(18, 4).HasDefaultValue(0m);
+            items.Property(x => x.CouponDiscountInNoor).HasPrecision(18, 4).HasDefaultValue(0m);
+            items.Property(x => x.UnitSupplyCostAmount).HasPrecision(18, 4);
+            items.Property(x => x.UnitSupplyCostCurrency).HasMaxLength(10);
             items.Property(x => x.Quantity).HasDefaultValue(1).IsRequired();
             items.OwnsOne(x => x.Parcel, parcel =>
             {

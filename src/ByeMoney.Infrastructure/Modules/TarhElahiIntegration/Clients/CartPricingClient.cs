@@ -109,7 +109,9 @@ public sealed class CartPricingClient(HttpClient http) : ICartPricingClient
                 x.Type,
                 x.ParentExternalId,
                 x.Quantity,
-                ToParcel(x)))
+                ToParcel(x),
+                NormalizeSupplyCostAmount(x.UnitSupplyCostAmount),
+                NormalizeSupplyCostCurrency(x.UnitSupplyCostAmount, x.UnitSupplyCostCurrency)))
             .ToArray();
 
         var hasProduct = items.Any(x => x.Type == ProductItemType.Product);
@@ -140,7 +142,28 @@ public sealed class CartPricingClient(HttpClient http) : ICartPricingClient
             address,
             hasProduct ? originId : null,
             hasProduct ? originLabel : null,
-            hasProduct ? wire.ShippingOriginCityId : null);
+            hasProduct ? wire.ShippingOriginCityId : null,
+            hasProduct ? wire.PackagingAmountInNoor : 0m,
+            hasProduct ? wire.EstimatedCarrierCostIrr : null);
+    }
+
+    private static decimal? NormalizeSupplyCostAmount(decimal? amount) =>
+        amount is >= 0 ? amount : null;
+
+    private static string? NormalizeSupplyCostCurrency(decimal? amount, string? currency)
+    {
+        if (amount is null or < 0)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(currency))
+        {
+            return "IRR";
+        }
+
+        var normalized = currency.Trim().ToUpperInvariant();
+        return normalized.Length <= 10 ? normalized : normalized[..10];
     }
 
     /// <summary>

@@ -272,18 +272,33 @@ public sealed class CartService(
 
             try
             {
-                cart = await store.SetQuoteAsync(
-                    id,
-                    buyerId,
-                    quote.Value.Items,
-                    quote.Value.ShippingAmountInNoor,
-                    quote.Value.ShippingRuleLabel,
-                    quote.Value.ShippingAddress,
-                    quote.Value.ShippingOriginId,
-                    quote.Value.ShippingOriginLabel,
-                    quote.Value.ShippingOriginCityId,
-                    cart.ReservationId,
-                    ct);
+                cart = quote.Value.PackagingAmountInNoor is null && quote.Value.EstimatedCarrierCostIrr is null
+                    ? await store.SetQuoteAsync(
+                        id,
+                        buyerId,
+                        quote.Value.Items,
+                        quote.Value.ShippingAmountInNoor,
+                        quote.Value.ShippingRuleLabel,
+                        quote.Value.ShippingAddress,
+                        quote.Value.ShippingOriginId,
+                        quote.Value.ShippingOriginLabel,
+                        quote.Value.ShippingOriginCityId,
+                        cart.ReservationId,
+                        ct)
+                    : await store.SetQuoteAsync(
+                        id,
+                        buyerId,
+                        quote.Value.Items,
+                        quote.Value.ShippingAmountInNoor,
+                        quote.Value.ShippingRuleLabel,
+                        quote.Value.ShippingAddress,
+                        quote.Value.ShippingOriginId,
+                        quote.Value.ShippingOriginLabel,
+                        quote.Value.ShippingOriginCityId,
+                        quote.Value.PackagingAmountInNoor,
+                        quote.Value.EstimatedCarrierCostIrr,
+                        cart.ReservationId,
+                        ct);
             }
             catch (ArgumentException)
             {
