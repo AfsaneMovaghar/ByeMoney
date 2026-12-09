@@ -333,6 +333,58 @@ public sealed class SalesProfitSnapshotPostgresTests : IAsyncLifetime
         order.ProfitCompletenessStatus.Should().Be(PhysicalProductProfitCalculator.Incomplete);
         order.MissingComponents.Should().Equal(PhysicalProductProfitCalculator.SupplyCostComponent);
 
+        (await client.GetAsync("/api/admin/reports/sales-profit-summary")).StatusCode
+            .Should().Be(HttpStatusCode.Unauthorized);
+        using var summaryForbidden = new HttpRequestMessage(HttpMethod.Get, "/api/admin/reports/sales-profit-summary");
+        summaryForbidden.Headers.Add("X-Test-UserId", _regularAdmin.Id.Value.ToString());
+        summaryForbidden.Headers.Add("X-Test-ExternalUserId", _regularAdmin.ExternalUserId);
+        (await client.SendAsync(summaryForbidden)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var summaryMissing = new HttpRequestMessage(HttpMethod.Get, "/api/admin/reports/sales-profit-summary");
+        summaryMissing.Headers.Add("X-Test-UserId", _financeAdmin.Id.Value.ToString());
+        summaryMissing.Headers.Add("X-Test-ExternalUserId", _financeAdmin.ExternalUserId);
+        (await client.SendAsync(summaryMissing)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var summaryFrom = Uri.EscapeDataString(DateTime.UtcNow.AddDays(-2).ToString("O"));
+        var summaryTo = Uri.EscapeDataString(DateTime.UtcNow.AddDays(1).ToString("O"));
+        using var summaryReq = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/api/admin/reports/sales-profit-summary?fromUtc={summaryFrom}&toUtc={summaryTo}");
+        summaryReq.Headers.Add("X-Test-UserId", _financeAdmin.Id.Value.ToString());
+        summaryReq.Headers.Add("X-Test-ExternalUserId", _financeAdmin.ExternalUserId);
+        var summaryRes = await client.SendAsync(summaryReq);
+        summaryRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var summary = JsonSerializer.Deserialize<SalesProfitSummaryReport>(
+            await summaryRes.Content.ReadAsStringAsync(),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        summary.Should().NotBeNull();
+        summary!.Products.Should().NotContain(item => item.ExternalProductId == "course-pg-1");
+        var summaryBook = summary.Products.Single(item => item.ExternalProductId == "prod-pg-1");
+        summaryBook.ProductTitle.Should().Be("کتاب فیزیکی");
+        summaryBook.ProfitBeforeGiftInIrr.Should().Be(rowCost.ProductProfitInIrr);
+        summaryBook.NetSalesInIrr.Should().Be(rowCost.NetSalesInIrr);
+        summaryBook.CogsInIrr.Should().Be(rowCost.CogsInIrr);
+        summaryBook.IncompleteLineCount.Should().Be(0);
+        var summaryMissingCost = summary.Products.Single(item => item.ExternalProductId == "prod-pg-null");
+        summaryMissingCost.ProfitBeforeGiftInIrr.Should().BeNull();
+        summaryMissingCost.NetSalesInNoor.Should().Be(rowNull.NetSalesInNoor);
+        summaryMissingCost.IncompleteLineCount.Should().Be(1);
+        if (summary.CompleteOrderCount == 0)
+        {
+            summary.ItemsProfitBeforeGiftInIrr.Should().BeNull();
+            summary.ContributionAfterGiftInIrr.Should().BeNull();
+            summary.NetItemsSalesInNoor.Should().BeNull();
+        }
+
+        var wideFrom = Uri.EscapeDataString(DateTime.UtcNow.AddDays(-400).ToString("O"));
+        var wideTo = Uri.EscapeDataString(DateTime.UtcNow.ToString("O"));
+        using var summaryWide = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/api/admin/reports/sales-profit-summary?fromUtc={wideFrom}&toUtc={wideTo}");
+        summaryWide.Headers.Add("X-Test-UserId", _financeAdmin.Id.Value.ToString());
+        summaryWide.Headers.Add("X-Test-ExternalUserId", _financeAdmin.ExternalUserId);
+        (await client.SendAsync(summaryWide)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
         // 4. Customer order endpoint -> must NOT disclose supply cost or carrier cost
         using var myOrderReq = new HttpRequestMessage(HttpMethod.Get, $"/api/me/orders/cart:{cartId}");
         myOrderReq.Headers.Add("X-Test-UserId", _buyer.Id.Value.ToString());

@@ -250,6 +250,11 @@ public class SalesProfitSnapshotTests
         marginsGet!.Template.Should().Be("physical-order-margins");
         margins!.GetCustomAttribute<AllowAnonymousAttribute>().Should().BeNull();
 
+        var summary = typeof(AdminFinancialReportsController).GetMethod(nameof(AdminFinancialReportsController.GetSalesProfitSummary));
+        var summaryGet = summary!.GetCustomAttribute<Microsoft.AspNetCore.Mvc.HttpGetAttribute>();
+        summaryGet!.Template.Should().Be("sales-profit-summary");
+        summary.GetCustomAttribute<AllowAnonymousAttribute>().Should().BeNull();
+
         // Verify FinanceAdmin role exists and is separate from Admin
         RoleNames.FinanceAdmin.Should().Be("FinanceAdmin");
         RoleConfiguration.FinanceAdminRoleId.Should().NotBe(RoleConfiguration.AdminRoleId);
