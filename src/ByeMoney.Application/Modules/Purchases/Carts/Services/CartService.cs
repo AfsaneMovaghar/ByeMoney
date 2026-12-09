@@ -200,6 +200,22 @@ public sealed class CartService(
             cart = (await FindVisibleAsync(id, buyerId, ct))!;
         }
 
+        if (cart.Status is CartStatus.Ready or CartStatus.AwaitingTopUp && !cart.CanFreezeSalesSnapshot())
+        {
+            var release = await pricing.TransitionAsync(
+                new(cart.ReservationId, cart.BuyerExternalUserId),
+                "release",
+                ct);
+            if (release.IsFailure)
+            {
+                return Copy<CartResponse>(release);
+            }
+
+            await store.FailAsync(id, buyerId, false, cart.ReservationId, ct);
+            await store.RecordSynchronizationAsync(id, buyerId, true, null, cart.ReservationId, ct);
+            cart = (await FindVisibleAsync(id, buyerId, ct))!;
+        }
+
         if (cart.Status is CartStatus.Failed or CartStatus.Expired)
         {
             await SynchronizeAsync(id, buyerId, ct);
@@ -515,7 +531,8 @@ public sealed class CartService(
         var result = await store.PayAsync(id, buyerId, cart.ReservationId, ct, referenceRate);
         if (result.IsFailure)
         {
-            if (result.ErrorCode == CartErrorCodes.Conflict || cart.Status == CartStatus.AwaitingTopUp)
+            if (result.ErrorCode is CartErrorCodes.Conflict or CartErrorCodes.StaleQuote ||
+                cart.Status == CartStatus.AwaitingTopUp)
             {
                 await store.FailAsync(id, buyerId, false, cart.ReservationId, ct);
                 await SynchronizeAsync(id, buyerId, ct);

@@ -1,8 +1,14 @@
 using System.Reflection;
 using ByeMoney.API.Controllers;
+using ByeMoney.Application.Modules.Purchases.Carts.Constants;
+using ByeMoney.Application.Modules.Purchases.Carts.DTOs;
 using ByeMoney.Application.Modules.Purchases.Carts.Services;
+using ByeMoney.Application.Modules.Purchases.History.DTOs;
+using ByeMoney.Application.Modules.Purchases.Orders.DTOs;
 using ByeMoney.Application.Modules.Purchases.Queries.GetProductSalesLinesReport;
+using ByeMoney.Application.Modules.Purchases.Reports;
 using ByeMoney.Application.Modules.Purchases.Reports.DTOs;
+using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Application.Modules.Wallet.DTOs;
 using ByeMoney.Domain.Modules.Identity.Constants;
 using ByeMoney.Domain.Modules.Identity.Permissions;
@@ -254,5 +260,192 @@ public class SalesProfitSnapshotTests
         validator.Validate(new GetProductSalesLinesReportQuery(new ProductSalesLinesFilter(
             FromUtc: new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc),
             ToUtc: new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)))).IsValid.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(100, 0, 0, 100)]
+    [InlineData(80, 0, 80, 0)]
+    [InlineData(100, 30, 20, 50)]
+    public void ProductProfit_UsesPaidMinusRefunds_ForRegularGiftAndMixed(
+        int paid, int refundedRegular, int refundedGift, int expectedNet)
+    {
+        var profit = PhysicalProductProfitCalculator.Compute(
+            quantity: 1,
+            cancelledQuantity: 0,
+            paidAmountInNoor: paid,
+            refundedRegularInNoor: refundedRegular,
+            refundedGiftInNoor: refundedGift,
+            unitSupplyCostAmount: 1000m,
+            referenceRialPerNoor: 10m);
+
+        profit.Status.Should().Be(PhysicalProductProfitCalculator.Calculated);
+        profit.NetSalesInNoor.Should().Be(expectedNet);
+        profit.NetSalesInIrr.Should().Be(expectedNet * 10m);
+        profit.CogsInIrr.Should().Be(1000m);
+        profit.ProductProfitInIrr.Should().Be(expectedNet * 10m - 1000m);
+    }
+
+    [Fact]
+    public void ProductProfit_PreservesZeroSupplyCost_AndLeavesNullsNull()
+    {
+        var zero = PhysicalProductProfitCalculator.Compute(1, 0, 10m, 0m, 0m, 0m, 10000m);
+        zero.Status.Should().Be(PhysicalProductProfitCalculator.Calculated);
+        zero.CogsInIrr.Should().Be(0m);
+        zero.NetSalesInIrr.Should().Be(100000m);
+        zero.ProductProfitInIrr.Should().Be(100000m);
+
+        var missingCost = PhysicalProductProfitCalculator.Compute(1, 0, 10m, 0m, 0m, null, 10000m);
+        missingCost.Status.Should().Be(PhysicalProductProfitCalculator.MissingSupplyCost);
+        missingCost.CogsInIrr.Should().BeNull();
+        missingCost.ProductProfitInIrr.Should().BeNull();
+        missingCost.NetSalesInIrr.Should().Be(100000m);
+
+        var missingRate = PhysicalProductProfitCalculator.Compute(2, 0, 10m, 0m, 0m, 500m, null);
+        missingRate.Status.Should().Be(PhysicalProductProfitCalculator.MissingReferenceRate);
+        missingRate.CogsInIrr.Should().Be(1000m);
+        missingRate.NetSalesInIrr.Should().BeNull();
+        missingRate.ProductProfitInIrr.Should().BeNull();
+
+        var missingBoth = PhysicalProductProfitCalculator.Compute(1, 0, 10m, 0m, 0m, null, null);
+        missingBoth.Status.Should().Be(PhysicalProductProfitCalculator.MissingSupplyCostAndReferenceRate);
+        missingBoth.CogsInIrr.Should().BeNull();
+        missingBoth.NetSalesInIrr.Should().BeNull();
+        missingBoth.ProductProfitInIrr.Should().BeNull();
+        missingBoth.NetSalesInNoor.Should().Be(10m);
+
+        var negativeCost = PhysicalProductProfitCalculator.Compute(1, 0, 10m, 0m, 0m, -1m, 10000m);
+        negativeCost.Status.Should().Be(PhysicalProductProfitCalculator.MissingSupplyCost);
+        negativeCost.ProductProfitInIrr.Should().BeNull();
+    }
+
+    [Fact]
+    public void ProductProfit_PartialAndFullCancellation_DoNotRedistributeDiscounts()
+    {
+        var partial = PhysicalProductProfitCalculator.Compute(
+            quantity: 2,
+            cancelledQuantity: 1,
+            paidAmountInNoor: 85m,
+            refundedRegularInNoor: 40m,
+            refundedGiftInNoor: 0m,
+            unitSupplyCostAmount: 1000m,
+            referenceRialPerNoor: 10m);
+        partial.NetQuantity.Should().Be(1);
+        partial.NetSalesInNoor.Should().Be(45m);
+        partial.CogsInIrr.Should().Be(1000m);
+        partial.ProductProfitInIrr.Should().Be(45m * 10m - 1000m);
+
+        var full = PhysicalProductProfitCalculator.Compute(
+            quantity: 2,
+            cancelledQuantity: 2,
+            paidAmountInNoor: 85m,
+            refundedRegularInNoor: 60m,
+            refundedGiftInNoor: 25m,
+            unitSupplyCostAmount: 1000m,
+            referenceRialPerNoor: 10m);
+        full.NetQuantity.Should().Be(0);
+        full.NetSalesInNoor.Should().Be(0m);
+        full.CogsInIrr.Should().Be(0m);
+        full.ProductProfitInIrr.Should().Be(0m);
+    }
+
+    [Fact]
+    public void StaleCart_CannotBePaid_UntilItIsQuotedAgain()
+    {
+        var buyerId = Guid.NewGuid();
+        var cart = QuotedProductCart(buyerId);
+        cart.SalesSnapshotVersion.Should().Be(Cart.CurrentSalesSnapshotVersion);
+        cart.CanFreezeSalesSnapshot().Should().BeTrue();
+
+        typeof(Cart).GetProperty(nameof(Cart.SalesSnapshotVersion))!.SetValue(cart, 0);
+        cart.CanFreezeSalesSnapshot().Should().BeFalse();
+
+        var wallet = FundedWallet(buyerId);
+        var act = () => CartPayment.Apply(cart, wallet.Provisioned, wallet.System, referenceRate: 10000m);
+        act.Should().Throw<DomainException>().WithMessage(CartErrors.StaleQuote);
+        cart.Status.Should().Be(CartStatus.Ready);
+
+        var item = cart.Items.Single();
+        typeof(Cart).GetProperty(nameof(Cart.SalesSnapshotVersion))!.SetValue(cart, Cart.CurrentSalesSnapshotVersion);
+        typeof(CartItem).GetProperty(nameof(CartItem.ItemDiscountInNoor))!.SetValue(item, 0m);
+        cart.CanFreezeSalesSnapshot().Should().BeFalse();
+        act.Should().Throw<DomainException>();
+        cart.Status.Should().Be(CartStatus.Ready);
+
+        cart.Fail();
+        cart.RecordSynchronization(true, null);
+        cart.Reopen();
+        cart.SalesSnapshotVersion.Should().Be(0);
+        QuoteSingleProduct(cart, itemDiscountInNoor: 5m);
+        cart.CanFreezeSalesSnapshot().Should().BeTrue();
+        cart.Items.Single().ItemDiscountInNoor.Should().Be(5m);
+
+        var paid = CartPayment.Apply(cart, wallet.Provisioned, wallet.System, referenceRate: 10000m);
+        var purchase = paid.PhysicalPurchases.Single();
+        purchase.ItemDiscountInNoor.Should().Be(5m);
+        purchase.CouponDiscountInNoor.Should().Be(0m);
+        purchase.UnitSupplyCostAmount.Should().Be(450000m);
+        purchase.PaidAmountInNoor.Should().Be(45m);
+        cart.Status.Should().Be(CartStatus.Paid);
+    }
+
+    [Fact]
+    public void CustomerOrderDtos_DoNotExposeSupplyCostCarrierCostOrProductProfit()
+    {
+        var forbidden = new[]
+        {
+            "UnitSupplyCost", "SupplyCost", "PurchasePrice", "ProductProfit",
+            "ActualCarrier", "Cogs", "ProfitCalculation"
+        };
+        foreach (var type in new[]
+        {
+            typeof(CartResponse),
+            typeof(CartItemResponse),
+            typeof(OrderDetails),
+            typeof(OrderItem),
+            typeof(MyOrderDetails),
+            typeof(PurchaseReceipt),
+            typeof(PurchaseCartSummary)
+        })
+        {
+            type.GetProperties().Select(x => x.Name).Should().NotContain(
+                name => forbidden.Any(token => name.Contains(token, StringComparison.OrdinalIgnoreCase)),
+                $"{type.Name} must stay free of supply-cost and profit fields");
+        }
+    }
+
+    private static Cart QuotedProductCart(Guid buyerId)
+    {
+        var cart = Cart.Create(
+            Guid.NewGuid(),
+            buyerId,
+            "ext-buyer-1",
+            [new CartItemInput("prod-1", ProductItemType.Product, 1)],
+            null,
+            FinancialScope.TarheElahi);
+        QuoteSingleProduct(cart, itemDiscountInNoor: 5m);
+        return cart;
+    }
+
+    private static void QuoteSingleProduct(Cart cart, decimal itemDiscountInNoor)
+    {
+        cart.SetQuote(
+            [new CartQuoteItem(
+                "prod-1", "کتاب", 50m, itemDiscountInNoor, 0m, 50m - itemDiscountInNoor,
+                ProductItemType.Product, null, 1, null, 450000m, "IRR")],
+            shippingAmountInNoor: 0m,
+            shippingRuleLabel: null,
+            shippingAddress: SampleAddress(),
+            shippingOriginId: "ramsar",
+            shippingOriginLabel: "رامسر",
+            shippingOriginCityId: 573);
+    }
+
+    private static (ProvisionedUserWallet Provisioned, Account System) FundedWallet(Guid buyerId)
+    {
+        var userId = new UserId(buyerId);
+        var account = Account.CreateUserAccount(userId, FinancialScope.TarheElahi);
+        var wallet = Domain.Modules.Wallet.Wallets.Wallet.Create(account.Id, userId, FinancialScope.TarheElahi);
+        wallet.Credit(500m, LedgerBalanceType.Regular);
+        return (new ProvisionedUserWallet(account, wallet), Account.CreateSystemAccount(FinancialScope.TarheElahi));
     }
 }

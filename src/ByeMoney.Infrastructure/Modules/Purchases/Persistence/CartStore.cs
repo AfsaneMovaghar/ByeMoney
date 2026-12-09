@@ -321,6 +321,11 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                 var provisioning = sp.GetRequiredService<IUserWalletProvisioningService>();
                 var provisioned = await provisioning.GetOrCreateUserWalletAsync(buyer, cart.ScopeId, ct);
 
+                if (!cart.CanFreezeSalesSnapshot())
+                {
+                    return Result<Cart>.Failure(CartErrors.StaleQuote, CartErrorCodes.StaleQuote);
+                }
+
                 if (provisioned.Wallet.TotalBalance < cart.Total)
                 {
                     return Result<Cart>.Failure(CartErrors.InsufficientBalance, CartErrorCodes.InsufficientBalance);

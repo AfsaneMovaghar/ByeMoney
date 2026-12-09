@@ -1,8 +1,11 @@
 namespace ByeMoney.Application.Modules.Purchases.Reports.DTOs;
 
 /// <summary>
-/// ردیف خام فروش محصول فیزیکی برای اعتبارسنجی داده و خروجی گزارش سود.
-/// فیلدهای با پیشوند <c>Cart*</c> در سطح کل سبد (<c>CartId</c>) هستند و نباید برای ردیف‌های یک سبد جمع زده شوند.
+/// ردیف فروش محصول فیزیکی. سود این ردیف فقط سود خود کالاست، نه سود خالص سفارش و نه سود پس از هزینه واقعی حمل.
+/// <see cref="ProductProfitInIrr"/> فقط وقتی هر دو ورودی‌اش مقدار دارند پر می‌شود؛ null هرگز صفر فرض نمی‌شود.
+/// فیلدهای با پیشوند <c>Cart*</c> در سطح کل سبد تکرار شده‌اند، به قلم تخصیص داده نمی‌شوند و نباید بین ردیف‌ها جمع زده شوند.
+/// <c>CartPackagingAmountInNoor</c> مبلغ دریافت‌شده از مشتری است، نه هزینه واقعی بسته‌بندی.
+/// <c>CartActualCarrierCostIrr</c> تا نمونه قطعی پاسخ پستکس null می‌ماند.
 /// </summary>
 public sealed record ProductSalesLineReportItem(
     Guid PurchaseId,
@@ -31,4 +34,12 @@ public sealed record ProductSalesLineReportItem(
     decimal? CartActualCarrierCostIrr,
     string? CartActualCarrierCostCurrency,
     string FinancialStatus,
-    string DeliveryStatus);
+    string DeliveryStatus,
+    int NetQuantity,
+    decimal NetSalesInNoor,
+    decimal? CogsInIrr,
+    decimal? NetSalesInIrr,
+    decimal? ProductProfitInIrr,
+    string ProfitCalculationStatus,
+    decimal CartRefundedShippingAmountInNoor,
+    decimal CartNetShippingRevenueInNoor);

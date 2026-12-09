@@ -15,6 +15,7 @@ using ByeMoney.Application.Modules.Purchases.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.DTOs;
 using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces;
 using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Services;
+using ByeMoney.Application.Modules.Purchases.Reports;
 using ByeMoney.Application.Modules.Purchases.Reports.DTOs;
 using ByeMoney.Application.Modules.Settings.Interfaces;
 using ByeMoney.Application.Modules.Wallet.DTOs;
@@ -268,10 +269,25 @@ public sealed class SalesProfitSnapshotPostgresTests : IAsyncLifetime
         rowCost.CartPackagingAmountInNoor.Should().Be(5m);
         rowCost.CartEstimatedCarrierCostIrr.Should().Be(200000m);
         rowCost.CartActualCarrierCostIrr.Should().BeNull();
+        rowCost.ProfitCalculationStatus.Should().Be(PhysicalProductProfitCalculator.Calculated);
+        rowCost.NetQuantity.Should().Be(rowCost.Quantity - rowCost.CancelledQuantity);
+        rowCost.NetSalesInNoor.Should().Be(rowCost.FinalPaidInNoor - rowCost.RefundedRegularInNoor - rowCost.RefundedGiftInNoor);
+        rowCost.CogsInIrr.Should().Be(rowCost.NetQuantity * rowCost.UnitSupplyCostAmount);
+        rowCost.NetSalesInIrr.Should().Be(rowCost.NetSalesInNoor * rowCost.ReferenceRialPerNoor);
+        rowCost.ProductProfitInIrr.Should().Be(rowCost.NetSalesInIrr - rowCost.CogsInIrr);
+        rowCost.CartNetShippingRevenueInNoor.Should().Be(
+            rowCost.CartShippingChargedInNoor - rowCost.CartRefundedShippingAmountInNoor);
 
         var rowNull = page.Items.Single(x => x.ExternalProductId == "prod-pg-null");
         rowNull.UnitSupplyCostAmount.Should().BeNull();
         rowNull.UnitSupplyCostCurrency.Should().BeNull();
+        rowNull.ProfitCalculationStatus.Should().Be(PhysicalProductProfitCalculator.MissingSupplyCost);
+        rowNull.ProductProfitInIrr.Should().BeNull();
+        rowNull.CogsInIrr.Should().BeNull();
+        rowNull.NetSalesInIrr.Should().Be(rowNull.NetSalesInNoor * expectedRate);
+        rowNull.CartShippingChargedInNoor.Should().Be(rowCost.CartShippingChargedInNoor);
+        rowNull.CartRefundedShippingAmountInNoor.Should().Be(rowCost.CartRefundedShippingAmountInNoor);
+        rowNull.CartNetShippingRevenueInNoor.Should().Be(rowCost.CartNetShippingRevenueInNoor);
 
         // 4. Customer order endpoint -> must NOT disclose supply cost or carrier cost
         using var myOrderReq = new HttpRequestMessage(HttpMethod.Get, $"/api/me/orders/cart:{cartId}");

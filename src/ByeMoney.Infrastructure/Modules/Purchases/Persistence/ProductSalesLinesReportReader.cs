@@ -1,4 +1,5 @@
 using ByeMoney.Application.Modules.Purchases.History.DTOs;
+using ByeMoney.Application.Modules.Purchases.Reports;
 using ByeMoney.Application.Modules.Purchases.Reports.DTOs;
 using ByeMoney.Application.Modules.Purchases.Reports.Interfaces;
 using ByeMoney.Domain.Modules.Purchases;
@@ -46,22 +47,23 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
 
         var totalCount = await query.CountAsync(ct);
 
-        var items = await query
+        var rows = await query
             .OrderByDescending(x => x.pp.CreatedAtUtc)
             .ThenByDescending(x => x.pp.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(x => new ProductSalesLineReportItem(
-                x.pp.Id.Value,
+            .Select(x => new
+            {
+                PurchaseId = x.pp.Id.Value,
                 x.pp.CartId,
                 x.pp.ScopeId,
-                x.pp.CreatedAtUtc,
+                PurchasedAtUtc = x.pp.CreatedAtUtc,
                 x.pp.ExternalProductId,
                 x.pp.ProductTitle,
                 x.pp.Quantity,
                 x.pp.CancelledQuantity,
                 x.pp.UnitPriceInNoor,
-                x.pp.UnitPriceInNoor * x.pp.Quantity,
+                GrossTotalInNoor = x.pp.UnitPriceInNoor * x.pp.Quantity,
                 x.pp.ItemDiscountInNoor,
                 x.pp.CouponDiscountInNoor,
                 x.pp.PaidAmountInNoor,
@@ -71,15 +73,67 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
                 x.pp.RefundedGiftInNoor,
                 x.pp.UnitSupplyCostAmount,
                 x.pp.UnitSupplyCostCurrency,
-                x.pp.ReferenceRialPerNoorAtPurchaseTime,
-                x.c.ShippingAmountInNoor,
+                ReferenceRialPerNoor = x.pp.ReferenceRialPerNoorAtPurchaseTime,
+                CartShippingChargedInNoor = x.c.ShippingAmountInNoor,
                 x.c.PackagingAmountInNoor,
                 x.c.EstimatedCarrierCostIrr,
                 x.c.ActualCarrierCostIrr,
                 x.c.ActualCarrierCostCurrency,
-                x.pp.LedgerTransactionId.HasValue ? "Paid" : "Pending",
-                x.pp.DeliveryStatus.ToString()))
+                FinancialStatus = x.pp.LedgerTransactionId.HasValue ? "Paid" : "Pending",
+                DeliveryStatus = x.pp.DeliveryStatus.ToString(),
+                CartRefundedShippingAmountInNoor = db.Set<PhysicalProductCancellation>()
+                    .Where(c => c.CartId == x.c.Id)
+                    .Sum(c => (decimal?)(c.ShippingRegularRefundInNoor + c.ShippingGiftRefundInNoor)) ?? 0m
+            })
             .ToListAsync(ct);
+
+        var items = rows.Select(x =>
+        {
+            var profit = PhysicalProductProfitCalculator.Compute(
+                x.Quantity,
+                x.CancelledQuantity,
+                x.PaidAmountInNoor,
+                x.RefundedRegularInNoor,
+                x.RefundedGiftInNoor,
+                x.UnitSupplyCostAmount,
+                x.ReferenceRialPerNoor);
+            return new ProductSalesLineReportItem(
+                x.PurchaseId,
+                x.CartId,
+                x.ScopeId,
+                x.PurchasedAtUtc,
+                x.ExternalProductId,
+                x.ProductTitle,
+                x.Quantity,
+                x.CancelledQuantity,
+                x.UnitPriceInNoor,
+                x.GrossTotalInNoor,
+                x.ItemDiscountInNoor,
+                x.CouponDiscountInNoor,
+                x.PaidAmountInNoor,
+                x.RegularAmountInNoor,
+                x.GiftAmountInNoor,
+                x.RefundedRegularInNoor,
+                x.RefundedGiftInNoor,
+                x.UnitSupplyCostAmount,
+                x.UnitSupplyCostCurrency,
+                x.ReferenceRialPerNoor,
+                x.CartShippingChargedInNoor,
+                x.PackagingAmountInNoor,
+                x.EstimatedCarrierCostIrr,
+                x.ActualCarrierCostIrr,
+                x.ActualCarrierCostCurrency,
+                x.FinancialStatus,
+                x.DeliveryStatus,
+                profit.NetQuantity,
+                profit.NetSalesInNoor,
+                profit.CogsInIrr,
+                profit.NetSalesInIrr,
+                profit.ProductProfitInIrr,
+                profit.Status,
+                x.CartRefundedShippingAmountInNoor,
+                x.CartShippingChargedInNoor - x.CartRefundedShippingAmountInNoor);
+        }).ToList();
 
         return new PurchasePage<ProductSalesLineReportItem>(items, page, pageSize, totalCount);
     }

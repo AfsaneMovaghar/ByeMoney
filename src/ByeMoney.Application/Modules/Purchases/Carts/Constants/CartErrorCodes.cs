@@ -9,4 +9,5 @@ public static class CartErrorCodes
     public const string Unavailable = "CART_UNAVAILABLE";
     public const string StockUnavailable = "CART_STOCK_UNAVAILABLE";
     public const string UserInactive = "CART_USER_INACTIVE";
+    public const string StaleQuote = "CART_STALE_QUOTE";
 }

@@ -86,6 +86,7 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
         b.Navigation(x => x.Items).HasField("_items").UsePropertyAccessMode(PropertyAccessMode.Field);
         b.Property(x => x.ItemDiscountInNoor).HasPrecision(18, 4);
         b.Property(x => x.CouponDiscountInNoor).HasPrecision(18, 4);
+        b.Property(x => x.SalesSnapshotVersion).HasDefaultValue(0);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
         b.Ignore(x => x.Total);
         b.Ignore(x => x.OriginalTotal);

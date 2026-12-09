@@ -448,7 +448,10 @@ public sealed class CartPostgresTests : IAsyncLifetime
         var restored = await Store.FindAsync(cart.Id, _buyer.Id.Value, default);
         restored!.Items.Select(x => (x.ExternalItemId, x.Title, x.PriceInNoor, x.AllocatedAmountInNoor))
             .Should().Equal(cart.Items.Select(x => (x.ExternalItemId, x.Title, x.PriceInNoor, x.AllocatedAmountInNoor)));
-        (await Store.PayAsync(cart.Id, _buyer.Id.Value, cart.ReservationId, default)).IsSuccess.Should().BeTrue();
+        // عبور دوباره از مهاجرت، نسخهٔ snapshot را به صفر برمی‌گرداند؛ پرداخت بدون quote تازه ممنوع است.
+        var stalePay = await Store.PayAsync(cart.Id, _buyer.Id.Value, cart.ReservationId, default);
+        stalePay.IsSuccess.Should().BeFalse();
+        stalePay.ErrorCode.Should().Be(CartErrorCodes.StaleQuote);
     }
 
     /// <summary>قالب JSON سبد پیش از نرمال‌سازی؛ نام کلید همان ستون قدیمی است.</summary>

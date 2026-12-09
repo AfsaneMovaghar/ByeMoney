@@ -29,6 +29,15 @@ public sealed class Cart
 
     public decimal ItemDiscountInNoor { get; private set; }
     public decimal CouponDiscountInNoor { get; private set; }
+
+    /// <summary>
+    /// نسخهٔ snapshot تخفیف و هزینهٔ تأمین روی اقلام.
+    /// صفر یعنی سبد قبل از این نسخه quote شده و تخفیف قلم ممکن است پیش‌فرض migration باشد.
+    /// </summary>
+    public int SalesSnapshotVersion { get; private set; }
+
+    public const int CurrentSalesSnapshotVersion = 1;
+
     public decimal ShippingAmountInNoor { get; private set; }
     public decimal? PackagingAmountInNoor { get; private set; }
     public decimal? EstimatedCarrierCostIrr { get; private set; }
@@ -82,6 +91,15 @@ public sealed class Cart
     public string? AdminFreeReason { get; private set; }
 
     public bool IsAdminFree => AdminFreeReason is not null;
+
+    /// <summary>
+    /// فقط quote همین نسخه، با تخفیف قلمِ برابر با جمع سبد، مجاز به فریز شدن در خرید است.
+    /// سبد قدیمی بعد از migration نسخهٔ صفر و تخفیف قلم پیش‌فرض صفر دارد و نباید پرداخت شود.
+    /// </summary>
+    public bool CanFreezeSalesSnapshot() =>
+        SalesSnapshotVersion == CurrentSalesSnapshotVersion &&
+        Items.Sum(x => x.ItemDiscountInNoor) == ItemDiscountInNoor &&
+        Items.Sum(x => x.CouponDiscountInNoor) == CouponDiscountInNoor;
 
     /// <summary>
     /// ثبت یا به‌روزرسانی هزینهٔ واقعی حمل (مثلاً از پاسخ Postex).
@@ -288,6 +306,7 @@ public sealed class Cart
             throw new ArgumentException("Allocations plus shipping must match cart total.");
         }
 
+        SalesSnapshotVersion = CurrentSalesSnapshotVersion;
         Status = CartStatus.Ready;
         UpdatedAtUtc = DateTime.UtcNow;
     }
@@ -327,6 +346,7 @@ public sealed class Cart
         _items.Clear();
         ItemDiscountInNoor = 0;
         CouponDiscountInNoor = 0;
+        SalesSnapshotVersion = 0;
         ShippingAmountInNoor = 0;
         ShippingRuleLabel = null;
         ShippingOriginId = null;
