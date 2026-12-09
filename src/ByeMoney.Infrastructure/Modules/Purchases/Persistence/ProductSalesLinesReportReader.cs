@@ -96,7 +96,10 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
                 x.RefundedRegularInNoor,
                 x.RefundedGiftInNoor,
                 x.UnitSupplyCostAmount,
-                x.ReferenceRialPerNoor);
+                x.ReferenceRialPerNoor,
+                x.GiftAmountInNoor,
+                x.ItemDiscountInNoor,
+                x.CouponDiscountInNoor);
             return new ProductSalesLineReportItem(
                 x.PurchaseId,
                 x.CartId,
@@ -132,7 +135,13 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
                 profit.ProductProfitInIrr,
                 profit.Status,
                 x.CartRefundedShippingAmountInNoor,
-                x.CartShippingChargedInNoor - x.CartRefundedShippingAmountInNoor);
+                x.CartShippingChargedInNoor - x.CartRefundedShippingAmountInNoor,
+                profit.TotalDiscountInNoor,
+                profit.NetGiftConsumedInNoor,
+                profit.NetGiftConsumedInIrr,
+                profit.ItemContributionAfterGiftInIrr,
+                profit.ProfitCompletenessStatus,
+                profit.MissingComponents);
         }).ToList();
 
         return new PurchasePage<ProductSalesLineReportItem>(items, page, pageSize, totalCount);

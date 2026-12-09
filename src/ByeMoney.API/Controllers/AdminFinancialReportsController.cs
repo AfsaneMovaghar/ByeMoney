@@ -1,4 +1,5 @@
 using ByeMoney.Application.Modules.Purchases.History.DTOs;
+using ByeMoney.Application.Modules.Purchases.Queries.GetPhysicalOrderMarginsReport;
 using ByeMoney.Application.Modules.Purchases.Queries.GetProductSalesLinesReport;
 using ByeMoney.Application.Modules.Purchases.Reports.DTOs;
 using ByeMoney.Domain.Modules.Identity.Constants;
@@ -21,4 +22,13 @@ public sealed class AdminFinancialReportsController(ISender sender) : Controller
     public async Task<ActionResult<PurchasePage<ProductSalesLineReportItem>>> GetProductSalesLines(
         [FromQuery] ProductSalesLinesFilter filter, CancellationToken ct) =>
         Ok(await sender.Send(new GetProductSalesLinesReportQuery(filter), ct));
+
+    [HttpGet("physical-order-margins")]
+    [ProducesResponseType(typeof(PhysicalOrderMarginsReport), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PhysicalOrderMarginsReport>> GetPhysicalOrderMargins(
+        [FromQuery] PhysicalOrderMarginsFilter filter, CancellationToken ct) =>
+        Ok(await sender.Send(new GetPhysicalOrderMarginsReportQuery(filter), ct));
 }

@@ -1,5 +1,11 @@
 # خلاصهٔ شواهد آزمون و پذیرش
 
+## گزارش سود ردیفی و حاشیهٔ سفارش فیزیکی — ۹ دسامبر ۲۰۲۶
+
+- **دامنه (`ByeMoney`):** بدون migration. گزارش ردیفی `GET /api/admin/reports/product-sales-lines` جمع تخفیف، مصرف خالص نور هدیه و سهم پس از هدیه را اضافه کرد و `null` را صفر نکرد. گزارش جدید `GET /api/admin/reports/physical-order-margins` هر سبد فیزیکی را یک ردیف می‌کند، با همان مجوز `Reports.Financial.View`. ارسال و هزینهٔ حمل در سود نیست.
+- **آزمون:** `dotnet test src/ByeMoney.UnitTests/ByeMoney.UnitTests.csproj` با `BYEMONEY_TEST_CONNECTION_STRING` و `BYEMONEY_CART_PG_TESTS=1` روی PostgreSQL محلی و schema موقت: **۹۴۳ موفق، ۰ ناموفق، ۰ ردشده**. شامل `SalesProfitSnapshotTests` (۱۹) و `SalesProfitSnapshotPostgresTests` (۲).
+- **محدودیت:** `ActualCarrierCostIrr` تا نمونهٔ پستکس `null` است. `CalculatedBeforeLogistics` و `OrderContributionAfterGiftInIrr` سود خالص سفارش نیستند. اگر یک قلم ناقص باشد، جمع وابستهٔ همان سفارش `null` می‌ماند نه جمع جزئی.
+
 ## پذیرش دستی محلی بدون پستکس زنده و بدون درگاه سپ — ۲۸ نوامبر ۲۰۲۶
 
 - **دامنه:** سناریوهای ۰۱ تا ۰۶ روی localhost، با `costMode` موقتاً «نرخ ثابت» (۵ نور، آستانهٔ رایگان ۵۰) و برگرداندن همان تنظیم به «پستکس (استعلام آنلاین)» در پایان. پستکس و سپ صدا زده نشدند.

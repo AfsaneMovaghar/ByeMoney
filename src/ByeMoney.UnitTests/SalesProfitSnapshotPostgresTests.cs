@@ -17,6 +17,7 @@ using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces;
 using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Services;
 using ByeMoney.Application.Modules.Purchases.Reports;
 using ByeMoney.Application.Modules.Purchases.Reports.DTOs;
+using ByeMoney.Application.Modules.Purchases.Reports.Interfaces;
 using ByeMoney.Application.Modules.Settings.Interfaces;
 using ByeMoney.Application.Modules.Wallet.DTOs;
 using ByeMoney.Application.Modules.Wallet.Interfaces;
@@ -288,6 +289,49 @@ public sealed class SalesProfitSnapshotPostgresTests : IAsyncLifetime
         rowNull.CartShippingChargedInNoor.Should().Be(rowCost.CartShippingChargedInNoor);
         rowNull.CartRefundedShippingAmountInNoor.Should().Be(rowCost.CartRefundedShippingAmountInNoor);
         rowNull.CartNetShippingRevenueInNoor.Should().Be(rowCost.CartNetShippingRevenueInNoor);
+        rowCost.TotalDiscountInNoor.Should().Be(rowCost.ItemDiscountInNoor + rowCost.CouponDiscountInNoor);
+        rowCost.GiftAmountInNoor.Should().NotBeNull();
+        rowCost.NetGiftConsumedInNoor.Should().Be(rowCost.GiftAmountInNoor - rowCost.RefundedGiftInNoor);
+        rowCost.NetGiftConsumedInIrr.Should().Be(rowCost.NetGiftConsumedInNoor * rowCost.ReferenceRialPerNoor);
+        rowCost.ItemContributionAfterGiftInIrr.Should().Be(rowCost.ProductProfitInIrr - rowCost.NetGiftConsumedInIrr);
+        rowCost.ProfitCompletenessStatus.Should().Be(PhysicalProductProfitCalculator.CalculatedBeforeLogistics);
+        rowCost.MissingComponents.Should().BeEmpty();
+        rowNull.TotalDiscountInNoor.Should().Be(0m);
+        rowNull.ProfitCompletenessStatus.Should().Be(PhysicalProductProfitCalculator.Incomplete);
+        rowNull.MissingComponents.Should().Equal(PhysicalProductProfitCalculator.SupplyCostComponent);
+        rowNull.ItemContributionAfterGiftInIrr.Should().BeNull();
+        rowNull.NetGiftConsumedInNoor.Should().Be(rowNull.GiftAmountInNoor - rowNull.RefundedGiftInNoor);
+
+        (await client.GetAsync("/api/admin/reports/physical-order-margins")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        using var marginForbidden = new HttpRequestMessage(HttpMethod.Get, "/api/admin/reports/physical-order-margins");
+        marginForbidden.Headers.Add("X-Test-UserId", _regularAdmin.Id.Value.ToString());
+        marginForbidden.Headers.Add("X-Test-ExternalUserId", _regularAdmin.ExternalUserId);
+        (await client.SendAsync(marginForbidden)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var marginReq = new HttpRequestMessage(HttpMethod.Get, "/api/admin/reports/physical-order-margins");
+        marginReq.Headers.Add("X-Test-UserId", _financeAdmin.Id.Value.ToString());
+        marginReq.Headers.Add("X-Test-ExternalUserId", _financeAdmin.ExternalUserId);
+        var marginRes = await client.SendAsync(marginReq);
+        marginRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var margins = JsonSerializer.Deserialize<PhysicalOrderMarginsReport>(
+            await marginRes.Content.ReadAsStringAsync(),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        margins!.TotalCount.Should().Be(1);
+        margins.Summary.PhysicalOrdersWithZeroShippingRevenueCount.Should().Be(0);
+        var order = margins.Items.Should().ContainSingle().Subject;
+        order.CartId.Should().Be(cartId);
+        order.ItemCount.Should().Be(2);
+        order.ScopeId.Should().Be(FinancialScope.TarheElahi);
+        order.NetItemsSalesInNoor.Should().Be(rowCost.NetSalesInNoor + rowNull.NetSalesInNoor);
+        order.NetShippingRevenueInNoor.Should().Be(rowCost.CartNetShippingRevenueInNoor);
+        order.PackagingAmountInNoor.Should().Be(rowCost.CartPackagingAmountInNoor);
+        order.ActualCarrierCostIrr.Should().BeNull();
+        order.HasPhysicalShipmentWithZeroShippingRevenue.Should().BeFalse();
+        order.IsAdminFreeOrder.Should().BeFalse();
+        order.TotalCogsInIrr.Should().BeNull();
+        order.OrderContributionAfterGiftInIrr.Should().BeNull();
+        order.ProfitCompletenessStatus.Should().Be(PhysicalProductProfitCalculator.Incomplete);
+        order.MissingComponents.Should().Equal(PhysicalProductProfitCalculator.SupplyCostComponent);
 
         // 4. Customer order endpoint -> must NOT disclose supply cost or carrier cost
         using var myOrderReq = new HttpRequestMessage(HttpMethod.Get, $"/api/me/orders/cart:{cartId}");
@@ -300,6 +344,372 @@ public sealed class SalesProfitSnapshotPostgresTests : IAsyncLifetime
         myOrderJson.Should().NotContain("actualCarrierCost");
         myOrderJson.Should().NotContain("estimatedCarrierCost");
     }
+
+    [Fact]
+    public async Task PhysicalOrderMargins_AreOneRowPerCart_ExcludeDigitalAndForeignScope_AndPreserveNulls()
+    {
+        if (string.IsNullOrWhiteSpace(_adminConnection))
+        {
+            return;
+        }
+
+        const decimal rate = 10000m;
+        var boundary = new DateTime(
+            DateTime.UtcNow.Year, DateTime.UtcNow.Month, DateTime.UtcNow.Day,
+            DateTime.UtcNow.Hour, 0, 0, DateTimeKind.Utc);
+        var old = DateTime.UtcNow.AddDays(-10);
+
+        using var scope = _provider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var seeded = new List<(Guid CartId, DateTime PurchasedAt)>();
+
+        var multiTime = boundary.AddMinutes(2);
+        var multi = AddCart(db, FinancialScope.TarheElahi, 40m, 8m, null,
+        [
+            ("book-margin", ProductItemType.Product, 2, 50m, 10m, 6m),
+            ("pen-margin", ProductItemType.Product, 1, 40m, 0m, 4m)
+        ]);
+        var book = AddPurchase(db, multi, "book-margin", "کتاب", 2, 50m, 84m, multiTime, 10m, 6m, 2000m, rate, 54m, 30m);
+        book.RecordCancellation(1, new PaymentShares(20m, 10m));
+        AddPurchase(db, multi, "pen-margin", "خودکار", 1, 40m, 36m, multiTime, 0m, 4m, 0m, rate, 36m, 0m);
+        db.Add(PhysicalProductCancellation.Create(
+            Guid.NewGuid(), book, 1, new PaymentShares(20m, 10m), new PaymentShares(5m, 0m),
+            PhysicalCancellationActor.Admin, _regularAdmin.Id, "لغو جزئی برای گزارش"));
+        seeded.Add((multi.Id, multiTime));
+
+        seeded.Add((AddSimple(db, "standard", boundary, 15m, 80m, 80m, 0m, 0m, 0m, 1000m, rate).CartId, boundary));
+        seeded.Add((AddSimple(db, "gift-full", boundary.AddMinutes(3), 10m, 40m, 0m, 40m, 0m, 0m, 500m, rate).CartId, boundary.AddMinutes(3)));
+        var partialRegular = AddSimple(db, "partial-regular", boundary.AddMinutes(4), 20m, 100m, 100m, 0m, 0m, 0m, 100m, rate, quantity: 2);
+        partialRegular.RecordCancellation(1, new PaymentShares(40m, 0m));
+        seeded.Add((partialRegular.CartId, boundary.AddMinutes(4)));
+        var partialGift = AddSimple(db, "partial-gift", boundary.AddMinutes(5), 20m, 100m, 40m, 60m, 0m, 0m, 100m, rate, quantity: 2);
+        partialGift.RecordCancellation(1, new PaymentShares(0m, 30m));
+        seeded.Add((partialGift.CartId, boundary.AddMinutes(5)));
+
+        var closed = AddSimple(db, "closed-parcel", boundary.AddMinutes(6), 20m, 100m, 70m, 30m, 0m, 0m, 250m, rate, quantity: 2);
+        closed.MarkShipped("TRACK-CLOSED", PhysicalProductPurchase.ManualProvider);
+        closed.MarkCarrierReturned(DateTime.UtcNow);
+        closed.ResolveCarrierReturn(
+            CarrierReturnResolution.ClosedWithoutSettlement, "بسته بدون تسویه", _regularAdmin.Id.Value, DateTime.UtcNow);
+        closed.RecordClosedParcelRefund(new PaymentShares(30m, 10m), DateTime.UtcNow);
+        seeded.Add((closed.CartId, boundary.AddMinutes(6)));
+
+        var nullDiscountTime = boundary.AddMinutes(7);
+        var nullDiscountCart = AddCart(db, FinancialScope.TarheElahi, 20m, 2m, null,
+        [
+            ("known-discount", ProductItemType.Product, 1, 100m, 5m, 5m),
+            ("missing-discount", ProductItemType.Product, 1, 40m, 0m, 0m)
+        ]);
+        AddPurchase(db, nullDiscountCart, "known-discount", "تخفیف‌دار", 1, 100m, 90m, nullDiscountTime, 5m, 5m, 10m, rate, 90m, 0m);
+        AddPurchase(db, nullDiscountCart, "missing-discount", "بدون اسنپ‌شات تخفیف", 1, 40m, 40m, nullDiscountTime, null, null, 10m, rate, 40m, 0m);
+        seeded.Add((nullDiscountCart.Id, nullDiscountTime));
+
+        var legacyCart = AddCart(db, FinancialScope.TarheElahi, 12m, 1m, null,
+            [("legacy-line", ProductItemType.Product, 1, 25m, 0m, 0m)]);
+        AddPurchase(db, legacyCart, "legacy-line", "قدیمی", 1, 25m, 25m, boundary.AddMinutes(8), null, null, null, null, null, null);
+        seeded.Add((legacyCart.Id, boundary.AddMinutes(8)));
+
+        seeded.Add((AddSimple(db, "negative-cost", boundary.AddMinutes(9), 12m, 10m, 10m, 0m, 0m, 0m, -5m, rate).CartId, boundary.AddMinutes(9)));
+        seeded.Add((AddSimple(db, "missing-rate", boundary.AddMinutes(10), 12m, 10m, 10m, 0m, 0m, 0m, 100m, null).CartId, boundary.AddMinutes(10)));
+        var zeroShipping = AddSimple(db, "zero-shipping", old, 0m, 20m, 20m, 0m, 0m, 0m, 100m, rate);
+        seeded.Add((zeroShipping.CartId, old));
+
+        var adminFree = AddCart(db, FinancialScope.TarheElahi, 25m, 5m, "هدیه مدیریت",
+            [("admin-free", ProductItemType.Product, 1, 60m, 0m, 0m)]);
+        var adminPurchase = AddPurchase(
+            db, adminFree, "admin-free", "رایگان", 1, 60m, 0m, boundary.AddMinutes(11), 0m, 0m, 1000m, rate, 0m, 0m);
+        adminPurchase.MarkFree(Guid.NewGuid());
+        seeded.Add((adminFree.Id, boundary.AddMinutes(11)));
+
+        var digital = AddCart(db, FinancialScope.TarheElahi, 0m, null, null,
+            [("course-margin-only", ProductItemType.Course, 1, 100m, 0m, 0m)]);
+        var course = CoursePurchase.Create(
+            _buyer.Id, ProductSnapshot.Create("course-margin-only", "دوره فقط دیجیتال", 100m), FinancialScope.TarheElahi);
+        course.AttachToCart(digital.Id);
+        course.MarkDebited(Guid.NewGuid());
+        db.Add(course);
+
+        var foreign = AddSimple(db, "foreign-zero", boundary.AddMinutes(12), 0m, 15m, 15m, 0m, 0m, 0m, 100m, rate, scopeId: FinancialScope.BuyMoney);
+
+        await db.SaveChangesAsync();
+
+        var reader = scope.ServiceProvider.GetRequiredService<IPhysicalOrderMarginsReportReader>();
+        var linesReader = scope.ServiceProvider.GetRequiredService<IProductSalesLinesReportReader>();
+        var report = await reader.GetAsync(new PhysicalOrderMarginsFilter(Page: 1, PageSize: 20), default);
+
+        report.TotalCount.Should().Be(12);
+        report.Page.Should().Be(1);
+        report.PageSize.Should().Be(20);
+        report.Summary.PhysicalOrdersWithZeroShippingRevenueCount.Should().Be(2);
+        report.Items.Should().OnlyContain(item => item.ScopeId == FinancialScope.TarheElahi);
+        report.Items.Select(item => item.CartId).Should().NotContain(digital.Id).And.NotContain(foreign.CartId);
+        report.Items.Select(item => item.PurchasedAtUtc).Should().BeInDescendingOrder();
+        report.Items[0].CartId.Should().Be(adminFree.Id);
+        report.Items[^1].CartId.Should().Be(zeroShipping.CartId);
+
+        var multiOrder = report.Items.Single(item => item.CartId == multi.Id);
+        multiOrder.ItemCount.Should().Be(2);
+        multiOrder.TotalNetQuantity.Should().Be(2);
+        multiOrder.NetItemsSalesInNoor.Should().Be(90m);
+        multiOrder.NetItemsSalesInIrr.Should().Be(900_000m);
+        multiOrder.TotalDiscountInNoor.Should().Be(20m);
+        multiOrder.NetGiftConsumedInNoor.Should().Be(20m);
+        multiOrder.NetGiftConsumedInIrr.Should().Be(200_000m);
+        multiOrder.TotalCogsInIrr.Should().Be(2_000m);
+        multiOrder.ItemsProfitBeforeIncentivesInIrr.Should().Be(898_000m);
+        multiOrder.OrderContributionAfterGiftInIrr.Should().Be(698_000m);
+        multiOrder.NetShippingRevenueInNoor.Should().Be(35m);
+        multiOrder.PackagingAmountInNoor.Should().Be(8m);
+        multiOrder.ActualCarrierCostIrr.Should().BeNull();
+        multiOrder.HasPhysicalShipmentWithZeroShippingRevenue.Should().BeFalse();
+        multiOrder.IsAdminFreeOrder.Should().BeFalse();
+        multiOrder.ProfitCompletenessStatus.Should().Be(PhysicalProductProfitCalculator.CalculatedBeforeLogistics);
+        multiOrder.MissingComponents.Should().BeEmpty();
+
+        report.Items.Single(item => item.CartId == partialRegular.CartId).Should().BeEquivalentTo(new
+        {
+            ItemCount = 1,
+            TotalNetQuantity = 1,
+            NetItemsSalesInNoor = 60m,
+            TotalCogsInIrr = 100m,
+            NetGiftConsumedInNoor = 0m,
+            OrderContributionAfterGiftInIrr = 599_900m
+        }, options => options.ExcludingMissingMembers());
+        var closedOrder = report.Items.Single(item => item.CartId == closed.CartId);
+        closedOrder.TotalNetQuantity.Should().Be(2);
+        closedOrder.NetItemsSalesInNoor.Should().Be(60m);
+        closedOrder.TotalCogsInIrr.Should().Be(500m);
+        closedOrder.NetGiftConsumedInNoor.Should().Be(20m);
+        closedOrder.OrderContributionAfterGiftInIrr.Should().Be(399_500m);
+        report.Items.Single(item => item.CartId == partialGift.CartId).OrderContributionAfterGiftInIrr.Should().Be(399_900m);
+        report.Items.Single(item => item.CartId == partialGift.CartId).NetGiftConsumedInNoor.Should().Be(30m);
+        report.Items.Single(item => item.CartId == partialGift.CartId).TotalNetQuantity.Should().Be(1);
+
+        var fullGiftOrder = report.Items.Single(item => item.PurchasedAtUtc == boundary.AddMinutes(3));
+        fullGiftOrder.NetGiftConsumedInNoor.Should().Be(40m);
+        fullGiftOrder.OrderContributionAfterGiftInIrr.Should().Be(-500m);
+        report.Items.Single(item => item.CartId == zeroShipping.CartId).HasPhysicalShipmentWithZeroShippingRevenue.Should().BeTrue();
+        var adminOrder = report.Items.Single(item => item.CartId == adminFree.Id);
+        adminOrder.IsAdminFreeOrder.Should().BeTrue();
+        adminOrder.HasPhysicalShipmentWithZeroShippingRevenue.Should().BeTrue();
+        adminOrder.NetShippingRevenueInNoor.Should().Be(0m);
+        adminOrder.PackagingAmountInNoor.Should().Be(0m);
+        adminOrder.OrderContributionAfterGiftInIrr.Should().Be(-1000m);
+
+        var incompleteDiscount = report.Items.Single(item => item.CartId == nullDiscountCart.Id);
+        incompleteDiscount.TotalDiscountInNoor.Should().BeNull();
+        incompleteDiscount.OrderContributionAfterGiftInIrr.Should().Be(1_299_980m);
+        incompleteDiscount.MissingComponents.Should().BeEmpty();
+
+        var legacyOrder = report.Items.Single(item => item.CartId == legacyCart.Id);
+        legacyOrder.NetItemsSalesInNoor.Should().Be(25m);
+        legacyOrder.NetItemsSalesInIrr.Should().BeNull();
+        legacyOrder.TotalDiscountInNoor.Should().BeNull();
+        legacyOrder.NetGiftConsumedInNoor.Should().BeNull();
+        legacyOrder.TotalCogsInIrr.Should().BeNull();
+        legacyOrder.OrderContributionAfterGiftInIrr.Should().BeNull();
+        legacyOrder.MissingComponents.Should().Equal(
+            PhysicalProductProfitCalculator.SupplyCostComponent,
+            PhysicalProductProfitCalculator.ReferenceRateComponent,
+            PhysicalProductProfitCalculator.GiftAllocationComponent);
+
+        var negativeOrder = report.Items.Single(item => item.PurchasedAtUtc == boundary.AddMinutes(9));
+        negativeOrder.TotalCogsInIrr.Should().BeNull();
+        negativeOrder.NetItemsSalesInIrr.Should().Be(100_000m);
+        negativeOrder.MissingComponents.Should().Equal(PhysicalProductProfitCalculator.SupplyCostComponent);
+        var missingRateOrder = report.Items.Single(item => item.PurchasedAtUtc == boundary.AddMinutes(10));
+        missingRateOrder.TotalCogsInIrr.Should().Be(100m);
+        missingRateOrder.NetGiftConsumedInNoor.Should().Be(0m);
+        missingRateOrder.NetGiftConsumedInIrr.Should().BeNull();
+        missingRateOrder.NetItemsSalesInIrr.Should().BeNull();
+        missingRateOrder.MissingComponents.Should().Equal(PhysicalProductProfitCalculator.ReferenceRateComponent);
+
+        var oldWindow = await reader.GetAsync(new PhysicalOrderMarginsFilter(old.AddHours(-1), old.AddHours(1)), default);
+        oldWindow.TotalCount.Should().Be(1);
+        oldWindow.Items.Single().CartId.Should().Be(zeroShipping.CartId);
+        oldWindow.Summary.PhysicalOrdersWithZeroShippingRevenueCount.Should().Be(1);
+
+        var recentWindow = await reader.GetAsync(
+            new PhysicalOrderMarginsFilter(boundary, DateTime.UtcNow.AddHours(1)), default);
+        recentWindow.TotalCount.Should().Be(11);
+        recentWindow.Items.Should().NotContain(item => item.CartId == zeroShipping.CartId);
+        recentWindow.Summary.PhysicalOrdersWithZeroShippingRevenueCount.Should().Be(1);
+
+        var halfOpen = await reader.GetAsync(new PhysicalOrderMarginsFilter(boundary, boundary.AddMinutes(1)), default);
+        halfOpen.Items.Should().ContainSingle().Which.CartId.Should().Be(seeded.Single(item => item.PurchasedAt == boundary).CartId);
+        (await reader.GetAsync(new PhysicalOrderMarginsFilter(ToUtc: boundary), default)).Items
+            .Should().NotContain(item => item.PurchasedAtUtc == boundary);
+
+        var foreignReport = await reader.GetAsync(
+            new PhysicalOrderMarginsFilter(ScopeId: FinancialScope.BuyMoney), default);
+        foreignReport.TotalCount.Should().Be(1);
+        foreignReport.Summary.PhysicalOrdersWithZeroShippingRevenueCount.Should().Be(1);
+        foreignReport.Items.Single().CartId.Should().Be(foreign.CartId);
+        foreignReport.Items.Single().HasPhysicalShipmentWithZeroShippingRevenue.Should().BeTrue();
+
+        var firstPage = await reader.GetAsync(new PhysicalOrderMarginsFilter(Page: 1, PageSize: 5), default);
+        var secondPage = await reader.GetAsync(new PhysicalOrderMarginsFilter(Page: 2, PageSize: 5), default);
+        firstPage.TotalCount.Should().Be(12);
+        firstPage.Summary.PhysicalOrdersWithZeroShippingRevenueCount.Should().Be(2);
+        firstPage.Items.Should().HaveCount(5);
+        secondPage.Items.Select(item => item.CartId).Should().NotIntersectWith(firstPage.Items.Select(item => item.CartId));
+
+        var linePage = await linesReader.GetProductSalesLinesAsync(
+            new ProductSalesLinesFilter(ScopeId: FinancialScope.TarheElahi, Page: 1, PageSize: 100), default);
+        linePage.TotalCount.Should().Be(14);
+        var legacyLine = linePage.Items.Single(item => item.ExternalProductId == "legacy-line");
+        legacyLine.GiftAmountInNoor.Should().BeNull();
+        legacyLine.ItemDiscountInNoor.Should().BeNull();
+        legacyLine.CouponDiscountInNoor.Should().BeNull();
+        legacyLine.UnitSupplyCostAmount.Should().BeNull();
+        legacyLine.ReferenceRialPerNoor.Should().BeNull();
+        legacyLine.TotalDiscountInNoor.Should().BeNull();
+        legacyLine.NetGiftConsumedInNoor.Should().BeNull();
+        legacyLine.CogsInIrr.Should().BeNull();
+        legacyLine.ProductProfitInIrr.Should().BeNull();
+        legacyLine.ProfitCalculationStatus.Should().Be(PhysicalProductProfitCalculator.MissingSupplyCostAndReferenceRate);
+        legacyLine.MissingComponents.Should().Equal(
+            PhysicalProductProfitCalculator.SupplyCostComponent,
+            PhysicalProductProfitCalculator.ReferenceRateComponent,
+            PhysicalProductProfitCalculator.GiftAllocationComponent);
+        var negativeLine = linePage.Items.Single(item => item.ExternalProductId == "negative-cost");
+        negativeLine.UnitSupplyCostAmount.Should().Be(-5m);
+        negativeLine.CogsInIrr.Should().BeNull();
+        negativeLine.ProfitCalculationStatus.Should().Be(PhysicalProductProfitCalculator.MissingSupplyCost);
+        linePage.Items.Single(item => item.ExternalProductId == "pen-margin").CogsInIrr.Should().Be(0m);
+        linePage.Items.Single(item => item.ExternalProductId == "missing-discount").TotalDiscountInNoor.Should().BeNull();
+        var closedLine = linePage.Items.Single(item => item.ExternalProductId == "closed-parcel");
+        closedLine.CancelledQuantity.Should().Be(0);
+        closedLine.NetQuantity.Should().Be(2);
+        closedLine.NetSalesInNoor.Should().Be(60m);
+        closedLine.CogsInIrr.Should().Be(500m);
+        linePage.Items.Should().NotContain(item => item.ExternalProductId == "course-margin-only");
+
+        await using var app = await BuildTestAppAsync();
+        await app.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        (await client.GetAsync("/api/admin/reports/physical-order-margins")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        using var forbidden = new HttpRequestMessage(HttpMethod.Get, "/api/admin/reports/physical-order-margins");
+        forbidden.Headers.Add("X-Test-UserId", _regularAdmin.Id.Value.ToString());
+        forbidden.Headers.Add("X-Test-ExternalUserId", _regularAdmin.ExternalUserId);
+        (await client.SendAsync(forbidden)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using var invalid = new HttpRequestMessage(HttpMethod.Get, "/api/admin/reports/physical-order-margins?scopeId=OTHER");
+        invalid.Headers.Add("X-Test-UserId", _financeAdmin.Id.Value.ToString());
+        invalid.Headers.Add("X-Test-ExternalUserId", _financeAdmin.ExternalUserId);
+        (await client.SendAsync(invalid)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var ok = new HttpRequestMessage(HttpMethod.Get, "/api/admin/reports/physical-order-margins?page=1&pageSize=20");
+        ok.Headers.Add("X-Test-UserId", _financeAdmin.Id.Value.ToString());
+        ok.Headers.Add("X-Test-ExternalUserId", _financeAdmin.ExternalUserId);
+        var okRes = await client.SendAsync(ok);
+        okRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = JsonSerializer.Deserialize<PhysicalOrderMarginsReport>(
+            await okRes.Content.ReadAsStringAsync(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        body!.Items.Single(item => item.CartId == multi.Id).OrderContributionAfterGiftInIrr.Should().Be(698_000m);
+        body.Items.Single(item => item.CartId == multi.Id).NetShippingRevenueInNoor.Should().Be(35m);
+        body.Summary.PhysicalOrdersWithZeroShippingRevenueCount.Should().Be(2);
+    }
+
+    private Cart AddCart(
+        ApplicationDbContext db,
+        string scopeId,
+        decimal shipping,
+        decimal? packaging,
+        string? freeReason,
+        IReadOnlyList<(string Sku, ProductItemType Type, int Qty, decimal UnitPrice, decimal ItemDiscount, decimal CouponDiscount)> items)
+    {
+        var inputs = items.Select(item => new CartItemInput(item.Sku, item.Type, item.Qty)).ToArray();
+        var cart = freeReason is null
+            ? Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, inputs, null, scopeId)
+            : Cart.CreateAdminOrder(
+                Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, inputs, _regularAdmin.Id.Value, freeReason, scopeId);
+        cart.SetQuote(
+            items.Select(item => new CartQuoteItem(
+                item.Sku,
+                item.Sku,
+                item.UnitPrice,
+                item.ItemDiscount,
+                item.CouponDiscount,
+                item.UnitPrice * item.Qty - item.ItemDiscount - item.CouponDiscount,
+                item.Type,
+                null,
+                item.Qty)).ToArray(),
+            shippingAmountInNoor: shipping,
+            packagingAmountInNoor: packaging);
+        cart.MarkPaid();
+        db.Add(cart);
+        return cart;
+    }
+
+    private PhysicalProductPurchase AddSimple(
+        ApplicationDbContext db,
+        string sku,
+        DateTime purchasedAt,
+        decimal shipping,
+        decimal paid,
+        decimal? regular,
+        decimal? gift,
+        decimal? itemDiscount,
+        decimal? couponDiscount,
+        decimal? cost,
+        decimal? rate,
+        int quantity = 1,
+        string? scopeId = null)
+    {
+        var scope = scopeId ?? FinancialScope.TarheElahi;
+        var unitPrice = paid;
+        var cart = AddCart(db, scope, shipping, 1m, null,
+            [(sku, ProductItemType.Product, quantity, unitPrice, itemDiscount ?? 0m, couponDiscount ?? 0m)]);
+        return AddPurchase(db, cart, sku, sku, quantity, unitPrice, paid, purchasedAt, itemDiscount, couponDiscount, cost, rate, regular, gift);
+    }
+
+    private PhysicalProductPurchase AddPurchase(
+        ApplicationDbContext db,
+        Cart cart,
+        string sku,
+        string title,
+        int quantity,
+        decimal unitPrice,
+        decimal paid,
+        DateTime purchasedAt,
+        decimal? itemDiscount,
+        decimal? couponDiscount,
+        decimal? cost,
+        decimal? rate,
+        decimal? regular,
+        decimal? gift)
+    {
+        var purchase = PhysicalProductPurchase.Create(
+            PhysicalProductPurchaseId.New(),
+            cart.Id,
+            _buyer.Id,
+            sku,
+            title,
+            quantity,
+            unitPrice,
+            paid,
+            cart.ScopeId,
+            referenceRialPerNoorAtPurchaseTime: rate,
+            itemDiscountInNoor: itemDiscount,
+            couponDiscountInNoor: couponDiscount,
+            unitSupplyCostAmount: cost,
+            unitSupplyCostCurrency: cost is null ? null : "IRR");
+        if (regular is decimal regularAmount && gift is decimal giftAmount)
+        {
+            purchase.RecordPaymentShares(new PaymentShares(regularAmount, giftAmount));
+            if (paid > 0)
+            {
+                purchase.MarkDebited(Guid.NewGuid());
+            }
+        }
+
+        SetCreatedAt(purchase, purchasedAt);
+        db.Add(purchase);
+        return purchase;
+    }
+
+    private static void SetCreatedAt(object entity, DateTime utc) =>
+        entity.GetType().GetProperty(nameof(PhysicalProductPurchase.CreatedAtUtc))!
+            .SetValue(entity, DateTime.SpecifyKind(utc, DateTimeKind.Utc));
 
     private async Task<WebApplication> BuildTestAppAsync()
     {
