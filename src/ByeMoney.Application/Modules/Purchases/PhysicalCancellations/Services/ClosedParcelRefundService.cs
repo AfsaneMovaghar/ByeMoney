@@ -1,3 +1,4 @@
+using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Constants;
 using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.DTOs;
 using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces;
@@ -19,7 +20,8 @@ namespace ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Services;
 /// </summary>
 public sealed class ClosedParcelRefundService(
     IClosedParcelRefundStore store,
-    INoorCreditService noorCredit)
+    INoorCreditService noorCredit,
+    IOrderNotificationPublisher? notificationPublisher = null)
 {
     public async Task<Result<ClosedParcelRefundResponse>> RefundAsync(
         Guid adminId, Guid purchaseId, Guid operationId, string reason, CancellationToken ct)
@@ -33,8 +35,9 @@ public sealed class ClosedParcelRefundService(
 
         var normalizedReason = reason.Trim();
         var admin = new UserId(adminId);
+        var newlyCreated = false;
 
-        return await store.ExecuteAsync(owner.BuyerId, owner.CartId, async () =>
+        var result = await store.ExecuteAsync(owner.BuyerId, owner.CartId, async () =>
         {
             var existingByOperation = await store.FindByOperationIdAsync(operationId, ct);
             if (existingByOperation is not null)
@@ -107,8 +110,17 @@ public sealed class ClosedParcelRefundService(
                 purchase.BuyerId, purchase.ScopeId, remaining, operationId,
                 purchase.Id.ToString(), admin, normalizedReason, ct);
 
+            newlyCreated = true;
             return Result<ClosedParcelRefundResponse>.Success(ToResponse(row));
         }, ct);
+
+        if (result.IsSuccess && newlyCreated && notificationPublisher is not null)
+        {
+            await notificationPublisher.NotifyClosedParcelRefundedAsync(
+                owner.BuyerId, FinancialScope.TarheElahi, owner.CartId, operationId, normalizedReason, ct);
+        }
+
+        return result;
     }
 
     private async Task CreditAsync(

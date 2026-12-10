@@ -2,11 +2,13 @@ using ByeMoney.Application.Common.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Commands.RefreshPhysicalShipment;
 using ByeMoney.Application.Modules.Purchases.Delivery.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Delivery.Services;
+using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
 using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Purchases;
+using ByeMoney.Domain.Modules.Wallet;
 using MediatR;
 
 namespace ByeMoney.Application.Modules.Purchases.Commands.CreatePhysicalShipment;
@@ -23,7 +25,8 @@ public sealed class CreatePhysicalShipmentCommandHandler(
     IEnumerable<IShipmentProviderClient> shipmentClients,
     IUnitOfWork unitOfWork,
     IShippingOriginCityReader? originCities = null,
-    IShippingCollectionReader? collectionTypes = null) :
+    IShippingCollectionReader? collectionTypes = null,
+    IOrderNotificationPublisher? notificationPublisher = null) :
     IRequestHandler<CreatePhysicalShipmentCommand, CreatePhysicalShipmentResponse>
 {
     /// <summary>
@@ -89,7 +92,14 @@ public sealed class CreatePhysicalShipmentCommandHandler(
                     : createResult.ErrorMessage);
         }
 
-        return await CommitResultAsync(request.CartId, claimed.Lines, client, createResult, owner, ct);
+        var response = await CommitResultAsync(request.CartId, claimed.Lines, client, createResult, owner, ct);
+        if (response.DeliveryStatus == nameof(PhysicalDeliveryStatus.Shipped) && notificationPublisher is not null)
+        {
+            await notificationPublisher.NotifyOrderShippedAsync(
+                owner.BuyerId, FinancialScope.TarheElahi, request.CartId, response.TrackingCode, ct);
+        }
+
+        return response;
     }
 
     /// <summary>

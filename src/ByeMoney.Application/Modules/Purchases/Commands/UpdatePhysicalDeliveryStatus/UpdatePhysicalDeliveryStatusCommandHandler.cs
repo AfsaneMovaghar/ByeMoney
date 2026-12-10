@@ -1,4 +1,5 @@
 using ByeMoney.Application.Common.Interfaces;
+using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
@@ -10,7 +11,8 @@ namespace ByeMoney.Application.Modules.Purchases.Commands.UpdatePhysicalDelivery
 public sealed class UpdatePhysicalDeliveryStatusCommandHandler(
     IRepository<PhysicalProductPurchase, PhysicalProductPurchaseId> repository,
     IPhysicalDeliveryStore deliveryStore,
-    IUnitOfWork unitOfWork) :
+    IUnitOfWork unitOfWork,
+    IOrderNotificationPublisher? notificationPublisher = null) :
     IRequestHandler<UpdatePhysicalDeliveryStatusCommand, PhysicalDeliveryStatusResponse>
 {
     public async Task<PhysicalDeliveryStatusResponse> Handle(
@@ -19,11 +21,19 @@ public sealed class UpdatePhysicalDeliveryStatusCommandHandler(
         var owner = await deliveryStore.FindOwnerAsync(request.PurchaseId, ct)
             ?? throw new NotFoundException(OrderErrors.PhysicalPurchaseNotFound);
 
+        var wasShipped = false;
+        var wasDelivered = false;
+        string scopeId = string.Empty;
+
         // خواندن و ذخیره زیر قفل خریدار و سبد انجام می‌شود تا با لغو هم‌زمان ناسازگار نشود.
-        return await deliveryStore.ExecuteLockedAsync(owner.BuyerId, owner.CartId, async () =>
+        var response = await deliveryStore.ExecuteLockedAsync(owner.BuyerId, owner.CartId, async () =>
         {
             var purchase = await repository.GetByIdAsync(new PhysicalProductPurchaseId(request.PurchaseId), ct)
                 ?? throw new NotFoundException(OrderErrors.PhysicalPurchaseNotFound);
+
+            wasShipped = purchase.DeliveryStatus == PhysicalDeliveryStatus.Shipped;
+            wasDelivered = purchase.DeliveryStatus == PhysicalDeliveryStatus.Delivered;
+            scopeId = purchase.ScopeId;
 
             if (request.Status == nameof(PhysicalDeliveryStatus.Shipped))
             {
@@ -51,5 +61,21 @@ public sealed class UpdatePhysicalDeliveryStatusCommandHandler(
                 purchase.Id.Value, purchase.DeliveryStatus.ToString(), purchase.ShippedAtUtc, purchase.DeliveredAtUtc,
                 purchase.TrackingCode, purchase.TrackingProvider);
         }, ct);
+
+        if (notificationPublisher is not null)
+        {
+            if (!wasShipped && response.DeliveryStatus == nameof(PhysicalDeliveryStatus.Shipped))
+            {
+                await notificationPublisher.NotifyOrderShippedAsync(
+                    owner.BuyerId, scopeId, owner.CartId, response.TrackingCode, ct);
+            }
+            else if (!wasDelivered && response.DeliveryStatus == nameof(PhysicalDeliveryStatus.Delivered))
+            {
+                await notificationPublisher.NotifyOrderDeliveredAsync(
+                    owner.BuyerId, scopeId, owner.CartId, ct);
+            }
+        }
+
+        return response;
     }
 }

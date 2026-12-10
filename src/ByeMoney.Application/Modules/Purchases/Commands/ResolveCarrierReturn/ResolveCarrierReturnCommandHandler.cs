@@ -1,8 +1,10 @@
 using ByeMoney.Application.Common.Interfaces;
+using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Purchases;
+using ByeMoney.Domain.Modules.Wallet;
 using MediatR;
 
 namespace ByeMoney.Application.Modules.Purchases.Commands.ResolveCarrierReturn;
@@ -11,7 +13,8 @@ public sealed class ResolveCarrierReturnCommandHandler(
     IRepository<PhysicalProductPurchase, PhysicalProductPurchaseId> repository,
     IPhysicalDeliveryStore deliveryStore,
     IUnitOfWork unitOfWork,
-    ICurrentUserService currentUser) :
+    ICurrentUserService currentUser,
+    IOrderNotificationPublisher? notificationPublisher = null) :
     IRequestHandler<ResolveCarrierReturnCommand, CarrierReturnResolutionResponse>
 {
     public async Task<CarrierReturnResolutionResponse> Handle(
@@ -26,7 +29,7 @@ public sealed class ResolveCarrierReturnCommandHandler(
         var owner = await deliveryStore.FindOwnerAsync(request.PurchaseId, ct)
             ?? throw new NotFoundException(OrderErrors.PhysicalPurchaseNotFound);
 
-        return await deliveryStore.ExecuteLockedAsync(owner.BuyerId, owner.CartId, async () =>
+        var response = await deliveryStore.ExecuteLockedAsync(owner.BuyerId, owner.CartId, async () =>
         {
             var purchase = await repository.GetByIdAsync(new PhysicalProductPurchaseId(request.PurchaseId), ct)
                 ?? throw new NotFoundException(OrderErrors.PhysicalPurchaseNotFound);
@@ -46,6 +49,14 @@ public sealed class ResolveCarrierReturnCommandHandler(
                 purchase.CarrierReturnResolvedAtUtc!.Value,
                 purchase.CarrierReturnResolvedByUserId!.Value);
         }, ct);
+
+        if (notificationPublisher is not null)
+        {
+            await notificationPublisher.NotifyCarrierReturnResolvedAsync(
+                owner.BuyerId, FinancialScope.TarheElahi, owner.CartId, resolution, ct);
+        }
+
+        return response;
     }
 }
 

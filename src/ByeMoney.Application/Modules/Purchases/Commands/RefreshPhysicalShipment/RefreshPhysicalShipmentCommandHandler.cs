@@ -1,10 +1,12 @@
 using ByeMoney.Application.Common.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Delivery.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Delivery.Services;
+using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Purchases;
+using ByeMoney.Domain.Modules.Wallet;
 using MediatR;
 
 namespace ByeMoney.Application.Modules.Purchases.Commands.RefreshPhysicalShipment;
@@ -17,7 +19,8 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
     IRepository<PhysicalProductPurchase, PhysicalProductPurchaseId> repository,
     IPhysicalDeliveryStore deliveryStore,
     IEnumerable<IShipmentProviderClient> shipmentClients,
-    IUnitOfWork unitOfWork) :
+    IUnitOfWork unitOfWork,
+    IOrderNotificationPublisher? notificationPublisher = null) :
     IRequestHandler<RefreshPhysicalShipmentCommand, PhysicalShipmentStateResponse>
 {
     public async Task<PhysicalShipmentStateResponse> Handle(
@@ -41,7 +44,7 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
         // کلید ساخت، شناسهٔ سبد است؛ خواندن واسط بدون تراکنش و قفل.
         var result = await client.GetParcelAsync(IdempotencyKey(purchase), ct);
 
-        return await deliveryStore.ExecuteLockedAsync(owner.BuyerId, owner.CartId, async () =>
+        var response = await deliveryStore.ExecuteLockedAsync(owner.BuyerId, owner.CartId, async () =>
         {
             var locked = await LoadAsync(request.PurchaseId, ct);
             if (locked.DeliveryStatus != PhysicalDeliveryStatus.Preparing || !locked.HasCarrierParcel)
@@ -88,6 +91,14 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
                         OrderErrors.ShipmentStatusUnavailable);
             }
         }, ct);
+
+        if (response.DeliveryStatus == nameof(PhysicalDeliveryStatus.Shipped) && notificationPublisher is not null)
+        {
+            await notificationPublisher.NotifyOrderShippedAsync(
+                owner.BuyerId, FinancialScope.TarheElahi, owner.CartId, response.TrackingCode, ct);
+        }
+
+        return response;
     }
 
     /// <summary>مرسوله پذیرفته شده است؛ هر قلم با بارکد واقعی و تعداد هم‌خوان «ارسال‌شده» می‌شود.</summary>

@@ -1,8 +1,10 @@
 using ByeMoney.Application.Common.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Delivery.DTOs;
 using ByeMoney.Application.Modules.Purchases.Delivery.Interfaces;
+using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
 using ByeMoney.Domain.Modules.Purchases;
+using ByeMoney.Domain.Modules.Wallet;
 using Microsoft.Extensions.Logging;
 
 namespace ByeMoney.Application.Modules.Purchases.Delivery.Services;
@@ -18,7 +20,8 @@ public sealed class PhysicalDeliverySyncService(
     IUnitOfWork unitOfWork,
     IEnumerable<ITrackingProviderClient> trackingClients,
     PhysicalDeliverySettings settings,
-    ILogger<PhysicalDeliverySyncService> logger)
+    ILogger<PhysicalDeliverySyncService> logger,
+    IOrderNotificationPublisher? notificationPublisher = null)
 {
     public const int BatchSize = 50;
 
@@ -194,6 +197,12 @@ public sealed class PhysicalDeliverySyncService(
             {
                 promoted.Add(id);
             }
+
+            if (promotedNow.Count > 0 && notificationPublisher is not null)
+            {
+                await notificationPublisher.NotifyOrderShippedAsync(
+                    sample.BuyerId, FinancialScope.TarheElahi, sample.CartId, result.TrackingCode, ct);
+            }
         }
 
         return promoted;
@@ -248,6 +257,11 @@ public sealed class PhysicalDeliverySyncService(
             logger.LogWarning(
                 "{Provider} tracking returned for purchase {PurchaseId} (reference {Reference}); settlement blocked until manual review.",
                 provider, sample.PurchaseId, sample.ProviderParcelId);
+            if (notificationPublisher is not null)
+            {
+                await notificationPublisher.NotifyCarrierReturnedAsync(
+                    sample.BuyerId, FinancialScope.TarheElahi, sample.CartId, ct);
+            }
         }
 
         return changed;
@@ -279,6 +293,11 @@ public sealed class PhysicalDeliverySyncService(
             }, ct);
 
             delivered += changed;
+            if (changed > 0 && notificationPublisher is not null)
+            {
+                await notificationPublisher.NotifyOrderDeliveredAsync(
+                    candidate.BuyerId, FinancialScope.TarheElahi, candidate.CartId, ct);
+            }
         }
 
         if (delivered > 0)
@@ -296,7 +315,7 @@ public sealed class PhysicalDeliverySyncService(
         foreach (var group in groups)
         {
             var sample = group.Sample;
-            delivered += await store.ExecuteLockedAsync(sample.BuyerId, sample.CartId, async () =>
+            var groupDelivered = await store.ExecuteLockedAsync(sample.BuyerId, sample.CartId, async () =>
             {
                 var nowCount = 0;
                 foreach (var purchase in await LoadParcelTargetsAsync(group, ct))
@@ -322,6 +341,13 @@ public sealed class PhysicalDeliverySyncService(
 
                 return nowCount;
             }, ct);
+
+            delivered += groupDelivered;
+            if (groupDelivered > 0 && notificationPublisher is not null)
+            {
+                await notificationPublisher.NotifyOrderDeliveredAsync(
+                    sample.BuyerId, FinancialScope.TarheElahi, sample.CartId, ct);
+            }
         }
 
         if (delivered > 0)

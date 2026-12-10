@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<ITopUpSettlementService, TopUpSettlementService>();
         services.AddScoped<IAdminAssistedTopUpService, AdminAssistedTopUpService>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.Interfaces.ICoursePurchaseNotifier, ByeMoney.Application.Modules.Purchases.Services.CoursePurchaseNotifier>();
+        services.AddScoped<ByeMoney.Application.Modules.Purchases.Notifications.Interfaces.IOrderNotificationPublisher, ByeMoney.Application.Modules.Purchases.Notifications.Services.OrderNotificationPublisher>();
 
         return services;
     }
