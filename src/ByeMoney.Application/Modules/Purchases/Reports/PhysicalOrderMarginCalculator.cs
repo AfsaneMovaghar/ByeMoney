@@ -20,6 +20,8 @@ public readonly record struct PhysicalOrderMarginFigures(
     decimal NetItemsSalesInNoor,
     decimal? NetItemsSalesInIrr,
     decimal? TotalDiscountInNoor,
+    decimal? NetItemDiscountInNoor,
+    decimal? NetCouponDiscountInNoor,
     decimal? NetGiftConsumedInNoor,
     decimal? NetGiftConsumedInIrr,
     decimal? TotalCogsInIrr,
@@ -31,7 +33,9 @@ public readonly record struct PhysicalOrderMarginFigures(
     bool HasPhysicalShipmentWithZeroShippingRevenue,
     bool IsAdminFreeOrder,
     string ProfitCompletenessStatus,
-    IReadOnlyList<string> MissingComponents);
+    IReadOnlyList<string> MissingComponents,
+    decimal? ItemsProfitInNoor,
+    IReadOnlyList<decimal> ReferenceRialPerNoorRates);
 
 public static class PhysicalOrderMarginCalculator
 {
@@ -55,9 +59,12 @@ public static class PhysicalOrderMarginCalculator
 
         var netSalesIrr = SumOrNull(lines, line => line.NetSalesInIrr);
         var totalDiscount = SumOrNull(lines, line => line.TotalDiscountInNoor);
+        var netItemDiscount = SumOrNull(lines, line => line.NetItemDiscountInNoor);
+        var netCouponDiscount = SumOrNull(lines, line => line.NetCouponDiscountInNoor);
         var netGiftNoor = SumOrNull(lines, line => line.NetGiftConsumedInNoor);
         var netGiftIrr = SumOrNull(lines, line => line.NetGiftConsumedInIrr);
         var totalCogs = SumOrNull(lines, line => line.CogsInIrr);
+        var itemsProfitInNoor = SumOrNull(lines, line => line.ProductProfitInNoor);
         decimal? itemsProfit = netSalesIrr is decimal sales && totalCogs is decimal cogs
             ? sales - cogs
             : null;
@@ -71,6 +78,8 @@ public static class PhysicalOrderMarginCalculator
             netSalesInNoor,
             netSalesIrr,
             totalDiscount,
+            netItemDiscount,
+            netCouponDiscount,
             netGiftNoor,
             netGiftIrr,
             totalCogs,
@@ -84,7 +93,23 @@ public static class PhysicalOrderMarginCalculator
             contribution is not null
                 ? PhysicalProductProfitCalculator.CalculatedBeforeLogistics
                 : PhysicalProductProfitCalculator.Incomplete,
-            PhysicalProductProfitCalculator.UnionMissingComponents(lines.Select(line => line.MissingComponents)));
+            PhysicalProductProfitCalculator.UnionMissingComponents(lines.Select(line => line.MissingComponents)),
+            itemsProfitInNoor,
+            DistinctRates(lines));
+    }
+
+    private static IReadOnlyList<decimal> DistinctRates(IReadOnlyList<PhysicalProductProfit> lines)
+    {
+        var rates = new SortedSet<decimal>();
+        foreach (var line in lines)
+        {
+            if (line.ReferenceRialPerNoor is > 0 and decimal rate)
+            {
+                rates.Add(rate);
+            }
+        }
+
+        return rates.ToArray();
     }
 
     private static decimal? SumOrNull(

@@ -370,10 +370,14 @@ public class SalesProfitSnapshotTests
 
         var missingCoupon = PhysicalProductProfitCalculator.Compute(1, 0, 85m, 0m, 0m, 1000m, 10m, 0m, 5m, null);
         missingCoupon.TotalDiscountInNoor.Should().BeNull();
+        missingCoupon.NetItemDiscountInNoor.Should().Be(5m);
+        missingCoupon.NetCouponDiscountInNoor.Should().Be(0m);
         missingCoupon.NetSalesInNoor.Should().Be(85m);
 
         var missingItem = PhysicalProductProfitCalculator.Compute(1, 0, 85m, 0m, 0m, 1000m, 10m, 0m, null, 10m);
         missingItem.TotalDiscountInNoor.Should().BeNull();
+        missingItem.NetItemDiscountInNoor.Should().Be(0m);
+        missingItem.NetCouponDiscountInNoor.Should().Be(10m);
         missingItem.NetSalesInNoor.Should().Be(85m);
     }
 
@@ -479,6 +483,7 @@ public class SalesProfitSnapshotTests
         missingGiftOnly.ProductProfitInIrr.Should().Be(0m);
         missingGiftOnly.ProfitCompletenessStatus.Should().Be(PhysicalProductProfitCalculator.Incomplete);
         missingGiftOnly.NetGiftConsumedInNoor.Should().BeNull();
+        missingGiftOnly.ProductProfitInNoor.Should().BeNull();
         missingGiftOnly.ItemContributionAfterGiftInIrr.Should().BeNull();
         missingGiftOnly.MissingComponents.Should().Equal(PhysicalProductProfitCalculator.GiftAllocationComponent);
     }
@@ -501,6 +506,7 @@ public class SalesProfitSnapshotTests
         figures.NetGiftConsumedInIrr.Should().Be(300_000m);
         figures.TotalCogsInIrr.Should().Be(4_000m);
         figures.ItemsProfitBeforeIncentivesInIrr.Should().Be(1_196_000m);
+        figures.ItemsProfitInNoor.Should().Be(89.6m);
         figures.OrderContributionAfterGiftInIrr.Should().Be(896_000m);
         figures.OrderContributionAfterGiftInIrr.Should().Be(
             book.ItemContributionAfterGiftInIrr + pen.ItemContributionAfterGiftInIrr);

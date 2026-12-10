@@ -528,6 +528,11 @@ public sealed class CartService(
         }
 
         var referenceRate = await PurchaseReferenceRateReader.ReadAsync(settings, ct);
+        if (referenceRate is null)
+        {
+            return Result<CartResponse>.Failure(ApplicationErrors.TopUpRequest_InvalidRate, CartErrorCodes.Invalid);
+        }
+
         var result = await store.PayAsync(id, buyerId, cart.ReservationId, ct, referenceRate);
         if (result.IsFailure)
         {

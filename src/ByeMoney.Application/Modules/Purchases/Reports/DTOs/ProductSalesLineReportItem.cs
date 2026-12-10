@@ -51,4 +51,6 @@ public sealed record ProductSalesLineReportItem(
     decimal? NetGiftConsumedInIrr,
     decimal? ItemContributionAfterGiftInIrr,
     string ProfitCompletenessStatus,
-    IReadOnlyList<string> MissingComponents);
+    IReadOnlyList<string> MissingComponents,
+    decimal? NetItemDiscountInNoor,
+    decimal? ProductProfitInNoor);

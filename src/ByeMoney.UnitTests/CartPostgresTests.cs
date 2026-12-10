@@ -335,22 +335,22 @@ public sealed class CartPostgresTests : IAsyncLifetime
     }
 
     [CartPostgresFact]
-    public async Task MissingOrInvalidReferenceRateDoesNotPreventCartPayment()
+    public async Task MissingOrInvalidReferenceRateBlocksCartPayment()
     {
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await db.Set<Domain.Modules.Settings.SystemSetting>().ExecuteDeleteAsync();
         var service = scope.ServiceProvider.GetRequiredService<CartService>();
+        var before = await Financials();
         var first = await Ready(["missing"]);
-        (await service.PurchaseAsync(_buyer.Id.Value, first.Id, default)).IsSuccess.Should().BeTrue();
+        (await service.PurchaseAsync(_buyer.Id.Value, first.Id, default)).IsSuccess.Should().BeFalse();
         db.Add(Domain.Modules.Settings.SystemSetting.Create("ConversionRate:RialToNoor", "invalid"));
         await db.SaveChangesAsync();
         var second = await Ready(["invalid"]);
-        (await service.PurchaseAsync(_buyer.Id.Value, second.Id, default)).IsSuccess.Should().BeTrue();
+        (await service.PurchaseAsync(_buyer.Id.Value, second.Id, default)).IsSuccess.Should().BeFalse();
 
-        var purchases = await db.Set<CoursePurchase>().AsNoTracking().ToListAsync();
-        purchases.Should().HaveCount(2).And.OnlyContain(x => x.Snapshot.ReferenceRialPerNoorAtPurchaseTime == null);
-        (await Financials()).Should().Be((812m, 2, 188m, 0m));
+        (await db.Set<CoursePurchase>().AsNoTracking().CountAsync()).Should().Be(0);
+        (await Financials()).Should().Be(before);
     }
     [CartPostgresFact]
     public async Task ReferenceRateMigrationLeavesExistingPurchasesNull()

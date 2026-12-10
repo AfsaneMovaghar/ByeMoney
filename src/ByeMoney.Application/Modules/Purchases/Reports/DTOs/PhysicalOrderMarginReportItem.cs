@@ -14,6 +14,9 @@ public sealed record PhysicalOrderMarginReportItem(
     decimal NetItemsSalesInNoor,
     decimal? NetItemsSalesInIrr,
     decimal? TotalDiscountInNoor,
+    decimal? NetItemDiscountInNoor,
+    decimal? NetCouponDiscountInNoor,
+    string? CouponCode,
     decimal? NetGiftConsumedInNoor,
     decimal? NetGiftConsumedInIrr,
     decimal? TotalCogsInIrr,
@@ -25,7 +28,9 @@ public sealed record PhysicalOrderMarginReportItem(
     bool HasPhysicalShipmentWithZeroShippingRevenue,
     bool IsAdminFreeOrder,
     string ProfitCompletenessStatus,
-    IReadOnlyList<string> MissingComponents);
+    IReadOnlyList<string> MissingComponents,
+    decimal? ItemsProfitInNoor,
+    IReadOnlyList<decimal> ReferenceRialPerNoorRates);
 
 /// <summary>
 /// شمار سفارش‌های فیزیکی فیلترشده که مبلغ ارسالِ ثبت‌شده روی سبد صفر است.

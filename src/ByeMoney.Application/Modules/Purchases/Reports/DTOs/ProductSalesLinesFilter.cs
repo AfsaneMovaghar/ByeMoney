@@ -6,4 +6,5 @@ public sealed record ProductSalesLinesFilter(
     string? ScopeId = null,
     string? ExternalProductId = null,
     int Page = 1,
-    int PageSize = 20);
+    int PageSize = 20,
+    string? Search = null);

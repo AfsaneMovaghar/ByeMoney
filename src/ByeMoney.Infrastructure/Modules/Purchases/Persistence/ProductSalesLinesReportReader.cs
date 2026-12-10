@@ -1,4 +1,5 @@
 using ByeMoney.Application.Modules.Purchases.History.DTOs;
+using ByeMoney.Application.Modules.Purchases.Orders.Services;
 using ByeMoney.Application.Modules.Purchases.Reports;
 using ByeMoney.Application.Modules.Purchases.Reports.DTOs;
 using ByeMoney.Application.Modules.Purchases.Reports.Interfaces;
@@ -19,6 +20,7 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
         var externalProductId = string.IsNullOrWhiteSpace(filter.ExternalProductId)
             ? null
             : filter.ExternalProductId.Trim();
+        var normalizedSearch = OrderSearchNormalization.NormalizePersianText(filter.Search);
 
         var query =
             from pp in db.Set<PhysicalProductPurchase>().AsNoTracking()
@@ -43,6 +45,18 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
         if (externalProductId is not null)
         {
             query = query.Where(x => x.pp.ExternalProductId == externalProductId);
+        }
+
+        if (!string.IsNullOrEmpty(normalizedSearch))
+        {
+            var lowerTerm = normalizedSearch.ToLowerInvariant();
+            query = query.Where(x =>
+                x.pp.ExternalProductId.ToLower().Contains(lowerTerm) ||
+                (x.pp.ProductTitle ?? "")
+                    .Replace("ي", "ی")
+                    .Replace("ك", "ک")
+                    .ToLower()
+                    .Contains(lowerTerm));
         }
 
         var totalCount = await query.CountAsync(ct);
@@ -141,7 +155,9 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
                 profit.NetGiftConsumedInIrr,
                 profit.ItemContributionAfterGiftInIrr,
                 profit.ProfitCompletenessStatus,
-                profit.MissingComponents);
+                profit.MissingComponents,
+                profit.NetItemDiscountInNoor,
+                profit.ProductProfitInNoor);
         }).ToList();
 
         return new PurchasePage<ProductSalesLineReportItem>(items, page, pageSize, totalCount);

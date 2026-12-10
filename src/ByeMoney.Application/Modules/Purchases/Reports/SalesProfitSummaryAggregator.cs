@@ -32,6 +32,7 @@ public static class SalesProfitSummaryAggregator
             }
         }
 
+        var packaging = SumPackaging(orders);
         return new SalesProfitSummaryReport(
             fromUtc,
             toUtc,
@@ -39,13 +40,20 @@ public static class SalesProfitSummaryAggregator
             orders.Count,
             complete.Count,
             orders.Count - complete.Count,
+            SumExcludedSales(orders),
             SumOrders(complete, order => order.NetItemsSalesInNoor),
             SumOrders(complete, order => order.NetItemsSalesInIrr),
             SumOrders(complete, order => order.TotalCogsInIrr),
             SumOrders(complete, order => order.ItemsProfitBeforeIncentivesInIrr),
             SumOrders(complete, order => order.OrderContributionAfterGiftInIrr),
+            SumOrders(complete, order => order.NetItemDiscountInNoor),
+            SumOrders(complete, order => order.NetCouponDiscountInNoor),
+            SumOrders(complete, order => order.NetGiftConsumedInNoor),
+            SumOrders(complete, order => order.NetGiftConsumedInIrr),
             SumShipping(orders),
-            SumPackaging(orders),
+            packaging.Sum,
+            packaging.UnrecordedCount,
+            SumOrders(complete, order => order.ItemsProfitInNoor),
             GroupProducts(lines));
     }
 
@@ -72,6 +80,20 @@ public static class SalesProfitSummaryAggregator
         return sum;
     }
 
+    private static decimal SumExcludedSales(IReadOnlyList<PhysicalOrderMarginFigures> orders)
+    {
+        decimal sum = 0;
+        foreach (var order in orders)
+        {
+            if (order.ProfitCompletenessStatus != PhysicalProductProfitCalculator.CalculatedBeforeLogistics)
+            {
+                sum += order.NetItemsSalesInNoor;
+            }
+        }
+
+        return sum;
+    }
+
     private static decimal SumShipping(IReadOnlyList<PhysicalOrderMarginFigures> orders)
     {
         decimal sum = 0;
@@ -83,20 +105,22 @@ public static class SalesProfitSummaryAggregator
         return sum;
     }
 
-    private static decimal? SumPackaging(IReadOnlyList<PhysicalOrderMarginFigures> orders)
+    private static (decimal Sum, int UnrecordedCount) SumPackaging(IReadOnlyList<PhysicalOrderMarginFigures> orders)
     {
         decimal sum = 0;
+        var unrecorded = 0;
         foreach (var order in orders)
         {
             if (order.PackagingAmountInNoor is not decimal value)
             {
-                return null;
+                unrecorded++;
+                continue;
             }
 
             sum += value;
         }
 
-        return sum;
+        return (sum, unrecorded);
     }
 
     private static IReadOnlyList<SalesProfitProductSummaryItem> GroupProducts(
@@ -161,6 +185,11 @@ public static class SalesProfitSummaryAggregator
         private decimal _completeSalesInIrr;
         private decimal _completeCogs;
         private decimal _completeProfit;
+        private decimal _itemDiscount;
+        private bool _itemDiscountComplete = true;
+        private decimal _profitInNoor;
+        private bool _profitInNoorComplete;
+        private readonly SortedSet<decimal> _rates = new();
         private string _title = string.Empty;
         private DateTime _titleAtUtc;
 
@@ -169,6 +198,19 @@ public static class SalesProfitSummaryAggregator
             _lineCount += 1;
             _netQuantity += line.Profit.NetQuantity;
             _netSalesInNoor += line.Profit.NetSalesInNoor;
+            if (line.Profit.NetItemDiscountInNoor is not decimal itemDiscount)
+            {
+                _itemDiscountComplete = false;
+            }
+            else
+            {
+                _itemDiscount += itemDiscount;
+            }
+
+            if (line.Profit.ReferenceRialPerNoor is > 0 and decimal rate)
+            {
+                _rates.Add(rate);
+            }
 
             if (line.PurchasedAtUtc >= _titleAtUtc)
             {
@@ -176,7 +218,8 @@ public static class SalesProfitSummaryAggregator
                 _title = line.ProductTitle ?? string.Empty;
             }
 
-            if (line.Profit.ProductProfitInIrr is not decimal profit ||
+            if (line.Profit.ProductProfitInNoor is not decimal profitNoor ||
+                line.Profit.ProductProfitInIrr is not decimal profit ||
                 line.Profit.NetSalesInIrr is not decimal salesIrr ||
                 line.Profit.CogsInIrr is not decimal cogs)
             {
@@ -187,6 +230,8 @@ public static class SalesProfitSummaryAggregator
             _completeSalesInIrr += salesIrr;
             _completeCogs += cogs;
             _completeProfit += profit;
+            _profitInNoorComplete = true;
+            _profitInNoor += profitNoor;
         }
 
         public SalesProfitProductSummaryItem ToItem(string externalProductId)
@@ -202,7 +247,10 @@ public static class SalesProfitSummaryAggregator
                 _netSalesInNoor,
                 hasCompleteLine ? _completeSalesInIrr : null,
                 hasCompleteLine ? _completeCogs : null,
-                hasCompleteLine ? _completeProfit : null);
+                hasCompleteLine ? _completeProfit : null,
+                _itemDiscountComplete ? _itemDiscount : null,
+                _profitInNoorComplete ? _profitInNoor : null,
+                _rates.ToArray());
         }
     }
 }

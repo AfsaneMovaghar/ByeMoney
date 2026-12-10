@@ -637,6 +637,14 @@ public sealed class SalesProfitSnapshotPostgresTests : IAsyncLifetime
         closedLine.CogsInIrr.Should().Be(500m);
         linePage.Items.Should().NotContain(item => item.ExternalProductId == "course-margin-only");
 
+        var searchBySku = await linesReader.GetProductSalesLinesAsync(
+            new ProductSalesLinesFilter(ScopeId: FinancialScope.TarheElahi, Search: "PEN-MAR", Page: 1, PageSize: 20), default);
+        searchBySku.Items.Should().ContainSingle(item => item.ExternalProductId == "pen-margin");
+
+        var searchByTitle = await linesReader.GetProductSalesLinesAsync(
+            new ProductSalesLinesFilter(ScopeId: FinancialScope.TarheElahi, Search: "legacy", Page: 1, PageSize: 20), default);
+        searchByTitle.Items.Should().Contain(item => item.ExternalProductId == "legacy-line");
+
         await using var app = await BuildTestAppAsync();
         await app.StartAsync();
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };

@@ -74,6 +74,12 @@ public class PurchaseCoursesCommandHandler : IRequestHandler<PurchaseCoursesComm
 
         var purchaseList = new List<(CoursePurchase Purchase, TarhElahiCourseDto Course, ProductSnapshot Snapshot, decimal PriceInNoor)>();
         var referenceRate = await PurchaseReferenceRateReader.ReadAsync(_settings, cancellationToken);
+        if (referenceRate is null)
+        {
+            return Result<PurchaseCoursesResponse>.Failure(
+                ApplicationErrors.TopUpRequest_InvalidRate,
+                CartErrorCodes.Invalid);
+        }
 
         foreach (var courseId in request.ExternalCourseIds)
         {

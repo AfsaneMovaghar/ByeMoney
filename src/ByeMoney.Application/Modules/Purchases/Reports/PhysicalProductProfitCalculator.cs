@@ -1,9 +1,11 @@
 namespace ByeMoney.Application.Modules.Purchases.Reports;
 
 /// <summary>
-/// سود خود کالای فیزیکی برای خریدهای جدید. ارسال، هزینه واقعی حمل و بسته‌بندی در این محاسبه نیستند.
+/// سود ناخالص کالای فیزیکی. ارسال، هزینه واقعی حمل و بسته‌بندی در این محاسبه نیستند.
 /// null مالی صفر نمی‌شود. هزینه تأمین منفی مانند ناموجود به null امن برمی‌گردد.
-/// تخفیف از مبلغ پرداخت‌شده دوباره کسر نمی‌شود. نور هدیه فقط در سهم پس از مشوق کم می‌شود، نه دوباره از فروش خالص.
+/// تخفیف از مبلغ پرداخت‌شده دوباره کسر نمی‌شود.
+/// سود نوری از نور عادی باقی‌مانده است: فروش خالص منهای نور هدیهٔ باقی‌مانده، بعد بهای خرید.
+/// فروش ریالیِ پیش از هدیه و سهم ریالیِ پس از هدیه برای سازگاری قبلی سر جایشان می‌مانند.
 /// </summary>
 public static class PhysicalProductProfitCalculator
 {
@@ -40,12 +42,19 @@ public static class PhysicalProductProfitCalculator
             ? knownSales - knownCogs
             : null;
 
+        var netItemDiscount = NetOfRemaining(itemDiscountInNoor, quantity, netQuantity);
+        var netCouponDiscount = NetOfRemaining(couponDiscountInNoor, quantity, netQuantity);
         decimal? totalDiscount = itemDiscountInNoor is decimal itemDiscount && couponDiscountInNoor is decimal couponDiscount
             ? itemDiscount + couponDiscount
             : null;
         decimal? netGiftNoor = giftAmountInNoor is decimal gift ? gift - refundedGiftInNoor : null;
-        decimal? netGiftIrr = netGiftNoor is decimal knownGift && referenceRialPerNoor is decimal giftRate
-            ? knownGift * giftRate
+        // وقتی سهم‌ها با مبلغ پرداخت‌شده جورند، این همان RegularAmount منهای برگشت عادی است.
+        decimal? netRegularNoor = netGiftNoor is decimal giftLeft ? netSalesInNoor - giftLeft : null;
+        decimal? profitInNoor = cogs is decimal cogsForNoor && referenceRialPerNoor is > 0 && netRegularNoor is decimal regularNoor
+            ? regularNoor - cogsForNoor / referenceRialPerNoor.Value
+            : null;
+        decimal? netGiftIrr = netGiftNoor is decimal giftForRate && referenceRialPerNoor is decimal giftRate
+            ? giftForRate * giftRate
             : null;
         decimal? contribution = profit is decimal knownProfit && netGiftIrr is decimal knownGiftIrr
             ? knownProfit - knownGiftIrr
@@ -75,7 +84,34 @@ public static class PhysicalProductProfitCalculator
             netGiftIrr,
             contribution,
             completeness,
-            MissingComponents(supplyCost is null, referenceRialPerNoor is null, giftAmountInNoor is null));
+            MissingComponents(supplyCost is null, referenceRialPerNoor is null, giftAmountInNoor is null),
+            netItemDiscount,
+            netCouponDiscount,
+            profitInNoor,
+            referenceRialPerNoor);
+    }
+
+    /// <summary>
+    /// تخفیف ثبت‌شدهٔ قلم به نسبت تعداد باقی‌مانده. نبود تخفیف همان صفر است و لغو کامل هم صفر می‌شود.
+    /// </summary>
+    private static decimal NetOfRemaining(decimal? amount, int quantity, int netQuantity)
+    {
+        if (amount is not decimal value)
+        {
+            return 0m;
+        }
+
+        if (quantity <= 0 || netQuantity <= 0)
+        {
+            return 0m;
+        }
+
+        if (netQuantity >= quantity)
+        {
+            return value;
+        }
+
+        return decimal.Round(value * netQuantity / quantity, 4, MidpointRounding.ToZero);
     }
 
     public static IReadOnlyList<string> UnionMissingComponents(IEnumerable<IReadOnlyList<string>> groups)
@@ -155,4 +191,8 @@ public readonly record struct PhysicalProductProfit(
     decimal? NetGiftConsumedInIrr,
     decimal? ItemContributionAfterGiftInIrr,
     string ProfitCompletenessStatus,
-    IReadOnlyList<string> MissingComponents);
+    IReadOnlyList<string> MissingComponents,
+    decimal? NetItemDiscountInNoor,
+    decimal? NetCouponDiscountInNoor,
+    decimal? ProductProfitInNoor,
+    decimal? ReferenceRialPerNoor);

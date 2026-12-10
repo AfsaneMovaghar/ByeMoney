@@ -21,5 +21,8 @@ public sealed class GetProductSalesLinesReportQueryValidator
             .Must(s => string.IsNullOrWhiteSpace(s) ||
                        s.Trim() is FinancialScope.TarheElahi or FinancialScope.BuyMoney)
             .WithMessage("Invalid scopeId.");
+        RuleFor(x => x.Filter.Search)
+            .MaximumLength(200)
+            .When(x => !string.IsNullOrEmpty(x.Filter.Search));
     }
 }

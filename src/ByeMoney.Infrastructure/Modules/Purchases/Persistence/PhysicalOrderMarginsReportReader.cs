@@ -48,7 +48,8 @@ public sealed class PhysicalOrderMarginsReportReader(ApplicationDbContext db) : 
             cart.ShippingAmountInNoor,
             cart.PackagingAmountInNoor,
             cart.ActualCarrierCostIrr,
-            cart.AdminFreeReason
+            cart.AdminFreeReason,
+            cart.CouponCode
         });
 
         var totalCount = await projected.CountAsync(ct);
@@ -135,6 +136,9 @@ public sealed class PhysicalOrderMarginsReportReader(ApplicationDbContext db) : 
                 figures.NetItemsSalesInNoor,
                 figures.NetItemsSalesInIrr,
                 figures.TotalDiscountInNoor,
+                figures.NetItemDiscountInNoor,
+                figures.NetCouponDiscountInNoor,
+                header.CouponCode,
                 figures.NetGiftConsumedInNoor,
                 figures.NetGiftConsumedInIrr,
                 figures.TotalCogsInIrr,
@@ -146,7 +150,9 @@ public sealed class PhysicalOrderMarginsReportReader(ApplicationDbContext db) : 
                 figures.HasPhysicalShipmentWithZeroShippingRevenue,
                 figures.IsAdminFreeOrder,
                 figures.ProfitCompletenessStatus,
-                figures.MissingComponents));
+                figures.MissingComponents,
+                figures.ItemsProfitInNoor,
+                figures.ReferenceRialPerNoorRates));
         }
 
         return new PhysicalOrderMarginsReport(
