@@ -36,4 +36,6 @@
   <data name="ReviewResolvedConfirmedMessage" xml:space="preserve"><value>بررسی تراکنش سفارش شما با موفقیت تایید شد.</value></data>
   <data name="ReviewResolvedOtherTitle" xml:space="preserve"><value>نتیجهٔ بررسی پرداخت سفارش</value></data>
   <data name="ReviewResolvedOtherMessage" xml:space="preserve"><value>بررسی تراکنش سفارش شما نهایی شد. جزئیات را در صفحهٔ سفارش مشاهده کنید.</value></data>
+  <data name="GiftNoorGrantedTitle" xml:space="preserve"><value>کیف نور شما شارژ شد ✨</value></data>
+  <data name="GiftNoorGrantedMessage" xml:space="preserve"><value>مقدار {0} نور هدیه به کیف نور شما اضافه شد{1}.</value></data>
 </root>

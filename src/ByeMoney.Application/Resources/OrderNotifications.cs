@@ -41,6 +41,8 @@ public static class OrderNotifications
     public static string ReviewResolvedConfirmedMessage => Get(nameof(ReviewResolvedConfirmedMessage));
     public static string ReviewResolvedOtherTitle => Get(nameof(ReviewResolvedOtherTitle));
     public static string ReviewResolvedOtherMessage => Get(nameof(ReviewResolvedOtherMessage));
+    public static string GiftNoorGrantedTitle => Get(nameof(GiftNoorGrantedTitle));
+    public static string GiftNoorGrantedMessage => Get(nameof(GiftNoorGrantedMessage));
 
     private static string Get(string name) => Resources.GetString(name) ?? name;
 }

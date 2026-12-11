@@ -119,7 +119,13 @@ public sealed class ClosedParcelRefundService(
         if (result.IsSuccess && newlyCreated && notificationPublisher is not null)
         {
             await notificationPublisher.NotifyClosedParcelRefundedAsync(
-                owner.BuyerId, scopeId, owner.CartId, operationId, normalizedReason, ct);
+                owner.BuyerId,
+                scopeId,
+                owner.CartId,
+                operationId,
+                normalizedReason,
+                refundAmountNoor: result.Value.TotalRefundInNoor,
+                ct: ct);
         }
 
         return result;

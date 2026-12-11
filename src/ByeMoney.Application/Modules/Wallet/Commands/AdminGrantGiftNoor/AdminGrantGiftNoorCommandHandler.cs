@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using ByeMoney.Application.Common.Interfaces;
 using ByeMoney.Application.Modules.Identity.Users.Interfaces;
+using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.Wallet.DTOs;
 using ByeMoney.Application.Modules.Wallet.Interfaces;
 using ByeMoney.Application.Resources;
@@ -18,7 +19,8 @@ public sealed class AdminGrantGiftNoorCommandHandler(
     IUserProvisioningService provisioningService,
     IGiftGrantRepository giftGrantRepository,
     INoorCreditService noorCreditService,
-    IUnitOfWork unitOfWork) : IRequestHandler<AdminGrantGiftNoorCommand, AdminGrantGiftNoorResult>
+    IUnitOfWork unitOfWork,
+    IOrderNotificationPublisher? notificationPublisher = null) : IRequestHandler<AdminGrantGiftNoorCommand, AdminGrantGiftNoorResult>
 {
     public async Task<AdminGrantGiftNoorResult> Handle(AdminGrantGiftNoorCommand request, CancellationToken ct)
     {
@@ -135,6 +137,20 @@ public sealed class AdminGrantGiftNoorCommandHandler(
 
         await giftGrantRepository.AddBatchAsync(batch, ct);
         await unitOfWork.SaveChangesAsync(ct);
+
+        if (notificationPublisher is not null)
+        {
+            foreach (var user in targetUsers)
+            {
+                await notificationPublisher.NotifyGiftNoorGrantedAsync(
+                    user.Id.Value,
+                    batch.ScopeId,
+                    batch.Id,
+                    batch.AmountNoorPerUser,
+                    batch.Reason,
+                    ct);
+            }
+        }
 
         var response = new AdminGrantGiftNoorResponse(
             batch.Id,

@@ -173,7 +173,14 @@ public sealed class PhysicalCancellationService(
         if (finalResult.IsSuccess && step.NewlyAppliedPaid && notificationPublisher is not null)
         {
             await notificationPublisher.NotifyPhysicalCancelledAsync(
-                buyerId, step.ScopeId, cartId, operationId, byAdmin: false, normalizedReason, ct: ct);
+                buyerId,
+                step.ScopeId,
+                cartId,
+                operationId,
+                byAdmin: false,
+                normalizedReason,
+                refundAmountNoor: finalResult.Value.TotalRefundInNoor,
+                ct: ct);
         }
 
         return finalResult;
@@ -243,6 +250,7 @@ public sealed class PhysicalCancellationService(
                 isPartial: isPartial,
                 itemTitle: itemTitle,
                 cancelledQuantity: quantity,
+                refundAmountNoor: finalResult.Value.TotalRefundInNoor,
                 ct: ct);
         }
 

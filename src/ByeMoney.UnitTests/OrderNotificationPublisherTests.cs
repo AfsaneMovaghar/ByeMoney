@@ -463,6 +463,50 @@ public sealed class OrderNotificationPublisherTests
             It.IsAny<Guid>(), It.IsAny<string>(), null, standaloneTopUp.Id.Value, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task NotifyGiftNoorGrantedAsync_AndRefundNotifications_AttachSmsMetadata()
+    {
+        var user = User.CreateFromStrapi("strapi-user-99", confirmed: true, blocked: false);
+        var userRepo = new Mock<IUserRepository>();
+        userRepo.Setup(x => x.GetByIdAsync(user.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+
+        var sentPayloads = new List<TarhElahiUserNotificationDto>();
+        var client = new Mock<ITarhElahiNotificationClient>();
+        client.Setup(x => x.SendNotificationAsync(It.IsAny<TarhElahiUserNotificationDto>(), It.IsAny<CancellationToken>()))
+            .Callback<TarhElahiUserNotificationDto, CancellationToken>((dto, _) => sentPayloads.Add(dto))
+            .ReturnsAsync(true);
+
+        var publisher = new OrderNotificationPublisher(
+            userRepo.Object,
+            client.Object,
+            NullLogger<OrderNotificationPublisher>.Instance);
+
+        var batchId = Guid.NewGuid();
+        var cartId = Guid.NewGuid();
+        var opId = Guid.NewGuid();
+
+        await publisher.NotifyGiftNoorGrantedAsync(user.Id.Value, FinancialScope.TarheElahi, batchId, 150m, "هدیه ویژه");
+        await publisher.NotifyPhysicalCancelledAsync(user.Id.Value, FinancialScope.TarheElahi, cartId, opId, byAdmin: true, "لغو", refundAmountNoor: 200m);
+        await publisher.NotifyClosedParcelRefundedAsync(user.Id.Value, FinancialScope.TarheElahi, cartId, opId, "بسته بدون تسویه", refundAmountNoor: 300m);
+
+        sentPayloads.Should().HaveCount(3);
+
+        sentPayloads[0].Type.Should().Be("confirmed");
+        sentPayloads[0].Link.Should().Be("/profile/wallet");
+        sentPayloads[0].Sms.Should().NotBeNull();
+        sentPayloads[0].Sms!.Kind.Should().Be("gift");
+        sentPayloads[0].Sms!.AmountNoor.Should().Be(150m);
+
+        sentPayloads[1].Sms.Should().NotBeNull();
+        sentPayloads[1].Sms!.Kind.Should().Be("refund");
+        sentPayloads[1].Sms!.AmountNoor.Should().Be(200m);
+
+        sentPayloads[2].Sms.Should().NotBeNull();
+        sentPayloads[2].Sms!.Kind.Should().Be("refund");
+        sentPayloads[2].Sms!.AmountNoor.Should().Be(300m);
+    }
+
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

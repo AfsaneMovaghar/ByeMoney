@@ -99,6 +99,7 @@ public sealed class OrderNotificationPublisher(
         bool isPartial = false,
         string? itemTitle = null,
         int? cancelledQuantity = null,
+        decimal? refundAmountNoor = null,
         CancellationToken ct = default)
     {
         var rawId = $"cart:{cartId:D}";
@@ -127,6 +128,10 @@ public sealed class OrderNotificationPublisher(
             message = Format(OrderNotifications.PhysicalCancelledByAdminMessage, reasonPart);
         }
 
+        var sms = refundAmountNoor is > 0
+            ? new TarhElahiSmsDto { Kind = "refund", AmountNoor = refundAmountNoor.Value }
+            : null;
+
         return SendSafeAsync(
             buyerId, scopeId, "canceled",
             title,
@@ -135,17 +140,27 @@ public sealed class OrderNotificationPublisher(
             $"/profile/orders/{rawId}",
             rawId,
             $"{rawId}:canceled:{operationId:D}",
-            ct);
+            ct,
+            sms);
     }
 
     public Task NotifyClosedParcelRefundedAsync(
-        Guid buyerId, string scopeId, Guid cartId, Guid operationId, string? reason, CancellationToken ct = default)
+        Guid buyerId,
+        string scopeId,
+        Guid cartId,
+        Guid operationId,
+        string? reason,
+        decimal? refundAmountNoor = null,
+        CancellationToken ct = default)
     {
         var rawId = $"cart:{cartId:D}";
         var reasonPart = string.IsNullOrWhiteSpace(reason)
             ? string.Empty
             : Format(OrderNotifications.ParenthesizedNoteSuffix, reason.Trim());
         var message = Format(OrderNotifications.ClosedParcelRefundedMessage, reasonPart);
+        var sms = refundAmountNoor is > 0
+            ? new TarhElahiSmsDto { Kind = "refund", AmountNoor = refundAmountNoor.Value }
+            : null;
 
         return SendSafeAsync(
             buyerId, scopeId, "refunded",
@@ -155,7 +170,40 @@ public sealed class OrderNotificationPublisher(
             $"/profile/orders/{rawId}",
             rawId,
             $"{rawId}:refunded:{operationId:D}",
-            ct);
+            ct,
+            sms);
+    }
+
+    public Task NotifyGiftNoorGrantedAsync(
+        Guid userId,
+        string scopeId,
+        Guid batchId,
+        decimal amountNoor,
+        string? reason,
+        CancellationToken ct = default)
+    {
+        var rawId = $"gift:{batchId:D}";
+        var amountText = amountNoor % 1 == 0
+            ? ((long)amountNoor).ToString("N0", CultureInfo.InvariantCulture)
+            : amountNoor.ToString("0.##", CultureInfo.InvariantCulture);
+        var reasonPart = string.IsNullOrWhiteSpace(reason)
+            ? string.Empty
+            : Format(OrderNotifications.ParenthesizedNoteSuffix, reason.Trim());
+        var message = Format(OrderNotifications.GiftNoorGrantedMessage, amountText, reasonPart);
+        var sms = amountNoor > 0
+            ? new TarhElahiSmsDto { Kind = "gift", AmountNoor = amountNoor }
+            : null;
+
+        return SendSafeAsync(
+            userId, scopeId, "confirmed",
+            OrderNotifications.GiftNoorGrantedTitle,
+            message,
+            hint: null,
+            "/profile/wallet",
+            rawId,
+            $"{rawId}:granted:{userId:D}",
+            ct,
+            sms);
     }
 
     public Task NotifyOrderPaymentRejectedAsync(
@@ -249,7 +297,8 @@ public sealed class OrderNotificationPublisher(
         string link,
         string rawId,
         string eventKey,
-        CancellationToken ct)
+        CancellationToken ct,
+        TarhElahiSmsDto? sms = null)
     {
         if (!string.Equals(scopeId, FinancialScope.TarheElahi, StringComparison.Ordinal))
         {
@@ -274,6 +323,7 @@ public sealed class OrderNotificationPublisher(
                 Link = link,
                 RawId = rawId,
                 EventKey = eventKey,
+                Sms = sms,
             }, ct);
         }
         catch (OperationCanceledException ex) when (ct.IsCancellationRequested)
