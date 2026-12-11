@@ -53,8 +53,7 @@ public sealed class TopUpRejectionService(ITopUpRequestRepository repository, IU
 
     private Task NotifyIfOrderLinkedAsync(TopUpRequest topUp, string reason, CancellationToken ct) =>
         notificationPublisher is not null &&
-        topUp.ScopeId == FinancialScope.TarheElahi &&
-        (topUp.CartId.HasValue || topUp.PendingItems.Count > 0)
+        topUp.IsOrderLinkedForScope(FinancialScope.TarheElahi)
             ? notificationPublisher.NotifyOrderPaymentRejectedAsync(
                 topUp.UserId.Value, topUp.ScopeId, topUp.CartId, topUp.Id.Value, reason, ct)
             : Task.CompletedTask;

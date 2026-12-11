@@ -1,8 +1,9 @@
+using System.Globalization;
 using ByeMoney.Application.Modules.Identity.Users.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.TarhElahiIntegration.DTOs;
 using ByeMoney.Application.Modules.TarhElahiIntegration.Interfaces;
-using ByeMoney.Application.Modules.Wallet.Constants;
+using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Modules.Identity.Users;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet;
@@ -22,12 +23,12 @@ public sealed class OrderNotificationPublisher(
         var rawId = $"cart:{cartId:D}";
         var codePart = string.IsNullOrWhiteSpace(trackingCode) ? "dispatched" : trackingCode.Trim();
         var message = string.IsNullOrWhiteSpace(trackingCode)
-            ? "مرسولهٔ سفارش شما تحویل پست شد و در مسیر ارسال است."
-            : $"مرسولهٔ سفارش شما ارسال شد. کد رهگیری پستی: {trackingCode.Trim()}";
+            ? OrderNotifications.OrderShippedMessage
+            : Format(OrderNotifications.OrderShippedWithTrackingMessage, trackingCode.Trim());
 
         return SendSafeAsync(
             buyerId, scopeId, "shipped",
-            "سفارش شما ارسال شد 📦",
+            OrderNotifications.OrderShippedTitle,
             message,
             hint: null,
             $"/profile/orders/{rawId}",
@@ -42,8 +43,8 @@ public sealed class OrderNotificationPublisher(
         var rawId = $"cart:{cartId:D}";
         return SendSafeAsync(
             buyerId, scopeId, "delivered",
-            "سفارش شما تحویل داده شد ✅",
-            "مرسولهٔ سفارش شما با موفقیت تحویل داده شد.",
+            OrderNotifications.OrderDeliveredTitle,
+            OrderNotifications.OrderDeliveredMessage,
             hint: null,
             $"/profile/orders/{rawId}",
             rawId,
@@ -57,8 +58,8 @@ public sealed class OrderNotificationPublisher(
         var rawId = $"cart:{cartId:D}";
         return SendSafeAsync(
             buyerId, scopeId, "order_status",
-            "مرسولهٔ شما برگشت خورده است ⚠️",
-            "مرسولهٔ سفارش شما از سوی پست برگشت خورده است. تیم پشتیبانی جهت پیگیری با شما هماهنگ خواهد کرد.",
+            OrderNotifications.CarrierReturnedTitle,
+            OrderNotifications.CarrierReturnedMessage,
             hint: null,
             $"/profile/orders/{rawId}",
             rawId,
@@ -72,14 +73,14 @@ public sealed class OrderNotificationPublisher(
         var rawId = $"cart:{cartId:D}";
         var message = resolution switch
         {
-            CarrierReturnResolution.DeliveryConfirmed => "وضعیت مرسولهٔ برگشتی بررسی و تحویل آن تایید شد.",
-            CarrierReturnResolution.ClosedWithoutSettlement => "بررسی مرسولهٔ برگشتی نهایی شد. جزئیات را در صفحهٔ سفارش مشاهده کنید.",
-            _ => "وضعیت مرسولهٔ برگشتی به‌روزرسانی شد."
+            CarrierReturnResolution.DeliveryConfirmed => OrderNotifications.CarrierReturnResolvedDeliveredMessage,
+            CarrierReturnResolution.ClosedWithoutSettlement => OrderNotifications.CarrierReturnResolvedClosedMessage,
+            _ => OrderNotifications.CarrierReturnResolvedDefaultMessage
         };
 
         return SendSafeAsync(
             buyerId, scopeId, "order_status",
-            "وضعیت مرسولهٔ برگشتی به‌روزرسانی شد",
+            OrderNotifications.CarrierReturnResolvedTitle,
             message,
             hint: null,
             $"/profile/orders/{rawId}",
@@ -89,14 +90,42 @@ public sealed class OrderNotificationPublisher(
     }
 
     public Task NotifyPhysicalCancelledAsync(
-        Guid buyerId, string scopeId, Guid cartId, Guid operationId, bool byAdmin, string? reason, CancellationToken ct = default)
+        Guid buyerId,
+        string scopeId,
+        Guid cartId,
+        Guid operationId,
+        bool byAdmin,
+        string? reason,
+        bool isPartial = false,
+        string? itemTitle = null,
+        int? cancelledQuantity = null,
+        CancellationToken ct = default)
     {
         var rawId = $"cart:{cartId:D}";
-        var title = byAdmin ? "سفارش فیزیکی شما لغو شد ❌" : "لغو سفارش شما ثبت شد";
-        var reasonPart = byAdmin && !string.IsNullOrWhiteSpace(reason) ? $" (علت: {reason.Trim()})" : string.Empty;
-        var message = byAdmin
-            ? $"سفارش فیزیکی شما توسط پشتیبانی لغو شد{reasonPart} و بازگشت وجه آن ثبت گردید."
-            : "درخواست لغو سفارش فیزیکی شما با موفقیت ثبت شد و بازگشت وجه آن انجام گردید.";
+        var reasonPart = string.IsNullOrWhiteSpace(reason)
+            ? string.Empty
+            : Format(OrderNotifications.ReasonSuffix, reason.Trim());
+
+        string title;
+        string message;
+
+        if (!byAdmin)
+        {
+            title = OrderNotifications.PhysicalCancelledByBuyerTitle;
+            message = OrderNotifications.PhysicalCancelledByBuyerMessage;
+        }
+        else if (isPartial)
+        {
+            title = OrderNotifications.PhysicalPartiallyCancelledByAdminTitle;
+            message = !string.IsNullOrWhiteSpace(itemTitle) && cancelledQuantity is > 0
+                ? Format(OrderNotifications.PhysicalPartiallyCancelledByAdminWithItemMessage, cancelledQuantity.Value, itemTitle.Trim(), reasonPart)
+                : Format(OrderNotifications.PhysicalPartiallyCancelledByAdminMessage, reasonPart);
+        }
+        else
+        {
+            title = OrderNotifications.PhysicalCancelledByAdminTitle;
+            message = Format(OrderNotifications.PhysicalCancelledByAdminMessage, reasonPart);
+        }
 
         return SendSafeAsync(
             buyerId, scopeId, "canceled",
@@ -113,12 +142,14 @@ public sealed class OrderNotificationPublisher(
         Guid buyerId, string scopeId, Guid cartId, Guid operationId, string? reason, CancellationToken ct = default)
     {
         var rawId = $"cart:{cartId:D}";
-        var reasonPart = !string.IsNullOrWhiteSpace(reason) ? $" ({reason.Trim()})" : string.Empty;
-        var message = $"بازگشت وجه مربوط به مرسولهٔ بسته‌شدهٔ سفارش شما انجام شد{reasonPart}.";
+        var reasonPart = string.IsNullOrWhiteSpace(reason)
+            ? string.Empty
+            : Format(OrderNotifications.ParenthesizedNoteSuffix, reason.Trim());
+        var message = Format(OrderNotifications.ClosedParcelRefundedMessage, reasonPart);
 
         return SendSafeAsync(
             buyerId, scopeId, "refunded",
-            "بازگشت وجه سفارش انجام شد 💳",
+            OrderNotifications.ClosedParcelRefundedTitle,
             message,
             hint: null,
             $"/profile/orders/{rawId}",
@@ -131,12 +162,14 @@ public sealed class OrderNotificationPublisher(
         Guid buyerId, string scopeId, Guid? cartId, Guid topUpId, string? reason, CancellationToken ct = default)
     {
         var rawId = OrderRawId(cartId, topUpId);
-        var reasonPart = !string.IsNullOrWhiteSpace(reason) ? $" (علت: {reason.Trim()})" : string.Empty;
-        var message = $"پرداخت سفارش شما تایید نشد{reasonPart}.";
+        var reasonPart = string.IsNullOrWhiteSpace(reason)
+            ? string.Empty
+            : Format(OrderNotifications.ReasonSuffix, reason.Trim());
+        var message = Format(OrderNotifications.PaymentRejectedMessage, reasonPart);
 
         return SendSafeAsync(
             buyerId, scopeId, "rejected",
-            "پرداخت سفارش تایید نشد ❌",
+            OrderNotifications.PaymentRejectedTitle,
             message,
             hint: null,
             $"/profile/orders/{rawId}",
@@ -150,15 +183,16 @@ public sealed class OrderNotificationPublisher(
     {
         var rawId = OrderRawId(cartId, topUpId);
         var message = reversed
-            ? "تراکنش بانکی سفارش برگشت خورد و خرید تکمیل نشد. اقلام در سبد خرید شما محفوظ است."
-            : "پرداخت آنلاین سفارش تکمیل نشد. اقلام در سبد خرید شما محفوظ است.";
+            ? OrderNotifications.PaymentReversedMessage
+            : OrderNotifications.PaymentFailedMessage;
+        var link = cartId.HasValue ? "/cart" : $"/profile/orders/{rawId}";
 
         return SendSafeAsync(
             buyerId, scopeId, "payment_failed",
-            "پرداخت آنلاین ناموفق بود ⚠️",
+            OrderNotifications.PaymentFailedTitle,
             message,
-            hint: "اگر مبلغ از حسابتان کسر شده ولی دسترسی فعال نشده، ظرف حداکثر ۷۲ ساعت توسط بانک عودت می‌گردد، یا با پشتیبانی تماس بگیرید.",
-            "/cart",
+            hint: OrderNotifications.PaymentFailedHint,
+            link,
             rawId,
             $"{rawId}:payment_failed:{topUpId:D}",
             ct);
@@ -170,8 +204,8 @@ public sealed class OrderNotificationPublisher(
         var rawId = OrderRawId(cartId, topUpId);
         return SendSafeAsync(
             buyerId, scopeId, "pending_verification",
-            "پرداخت در حال بررسی است ⏳",
-            "تراکنش سفارش شما در حال استعلام و بررسی است. به محض تایید نهایی به شما اطلاع داده می‌شود.",
+            OrderNotifications.PaymentUnderReviewTitle,
+            OrderNotifications.PaymentUnderReviewMessage,
             hint: null,
             $"/profile/orders/{rawId}",
             rawId,
@@ -188,10 +222,10 @@ public sealed class OrderNotificationPublisher(
         return SendSafeAsync(
             buyerId, scopeId,
             confirmed ? "confirmed" : "rejected",
-            confirmed ? "پرداخت سفارش تایید شد 🎉" : "نتیجهٔ بررسی پرداخت سفارش",
+            confirmed ? OrderNotifications.ReviewResolvedConfirmedTitle : OrderNotifications.ReviewResolvedOtherTitle,
             confirmed
-                ? "بررسی تراکنش سفارش شما با موفقیت تایید شد."
-                : "بررسی تراکنش سفارش شما نهایی شد. جزئیات را در صفحهٔ سفارش مشاهده کنید.",
+                ? OrderNotifications.ReviewResolvedConfirmedMessage
+                : OrderNotifications.ReviewResolvedOtherMessage,
             hint: null,
             $"/profile/orders/{rawId}",
             rawId,
@@ -201,6 +235,9 @@ public sealed class OrderNotificationPublisher(
 
     private static string OrderRawId(Guid? cartId, Guid topUpId) =>
         cartId.HasValue ? $"cart:{cartId.Value:D}" : $"topup:{topUpId:D}";
+
+    private static string Format(string template, params object[] args) =>
+        string.Format(CultureInfo.CurrentCulture, template, args);
 
     private async Task SendSafeAsync(
         Guid buyerId,
@@ -238,6 +275,10 @@ public sealed class OrderNotificationPublisher(
                 RawId = rawId,
                 EventKey = eventKey,
             }, ct);
+        }
+        catch (OperationCanceledException ex) when (ct.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "Order notification canceled by caller for event {EventKey}.", eventKey);
         }
         catch (Exception ex)
         {

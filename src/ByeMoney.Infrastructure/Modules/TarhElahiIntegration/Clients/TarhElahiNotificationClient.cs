@@ -23,7 +23,7 @@ public sealed class TarhElahiNotificationClient(
 
         try
         {
-            var response = await httpClient.PostAsJsonAsync(Endpoint, payload, ct);
+            using var response = await httpClient.PostAsJsonAsync(Endpoint, payload, ct);
             if (response.IsSuccessStatusCode)
             {
                 return true;
@@ -32,6 +32,14 @@ public sealed class TarhElahiNotificationClient(
             logger.LogWarning(
                 "TarhElahi notification endpoint returned status {StatusCode} for event {EventKey}.",
                 (int)response.StatusCode,
+                payload.EventKey);
+            return false;
+        }
+        catch (OperationCanceledException ex) when (ct.IsCancellationRequested)
+        {
+            logger.LogDebug(
+                ex,
+                "TarhElahi notification canceled by caller for event {EventKey}.",
                 payload.EventKey);
             return false;
         }

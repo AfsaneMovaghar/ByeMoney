@@ -8,7 +8,6 @@ using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Purchases;
-using ByeMoney.Domain.Modules.Wallet;
 using MediatR;
 
 namespace ByeMoney.Application.Modules.Purchases.Commands.CreatePhysicalShipment;
@@ -92,14 +91,14 @@ public sealed class CreatePhysicalShipmentCommandHandler(
                     : createResult.ErrorMessage);
         }
 
-        var response = await CommitResultAsync(request.CartId, claimed.Lines, client, createResult, owner, ct);
-        if (response.DeliveryStatus == nameof(PhysicalDeliveryStatus.Shipped) && notificationPublisher is not null)
+        var commit = await CommitResultAsync(request.CartId, claimed.Lines, client, createResult, owner, ct);
+        if (commit.Response.DeliveryStatus == nameof(PhysicalDeliveryStatus.Shipped) && notificationPublisher is not null)
         {
             await notificationPublisher.NotifyOrderShippedAsync(
-                owner.BuyerId, FinancialScope.TarheElahi, request.CartId, response.TrackingCode, ct);
+                owner.BuyerId, commit.ScopeId, request.CartId, commit.Response.TrackingCode, ct);
         }
 
-        return response;
+        return commit.Response;
     }
 
     /// <summary>
@@ -193,7 +192,7 @@ public sealed class CreatePhysicalShipmentCommandHandler(
     /// ثبت نتیجه روی همهٔ اقلامی که در رزرو بودند. قلمی که در این فاصله کامل لغو شده
     /// ارجاع مرسوله را می‌گیرد تا مرسوله گم نشود، ولی «ارسال‌شده» نمی‌شود.
     /// </summary>
-    private async Task<CreatePhysicalShipmentResponse> CommitResultAsync(
+    private async Task<CommitOutcome> CommitResultAsync(
         Guid cartId,
         IReadOnlyList<ClaimedLine> claimed,
         IShipmentProviderClient client,
@@ -289,7 +288,7 @@ public sealed class CreatePhysicalShipmentCommandHandler(
                         ? nameof(ShipmentCreateOutcome.PendingPayment)
                         : nameof(PhysicalShipmentRefreshOutcome.AwaitingTrackingCode);
 
-            return new CreatePhysicalShipmentResponse(
+            var response = new CreatePhysicalShipmentResponse(
                 cartId,
                 representative.DeliveryStatus.ToString(),
                 representative.ShippedAtUtc,
@@ -299,6 +298,8 @@ public sealed class CreatePhysicalShipmentCommandHandler(
                 outcome,
                 warning,
                 representative.CarrierPaymentPendingSinceUtc);
+
+            return new CommitOutcome(response, representative.ScopeId);
         }, ct);
 
     private static List<PhysicalProductPurchase> ActiveItems(
@@ -368,4 +369,6 @@ public sealed class CreatePhysicalShipmentCommandHandler(
     private sealed record ClaimedLine(Guid PurchaseId, int Quantity);
 
     private sealed record ShipmentClaim(IReadOnlyList<ClaimedLine> Lines, ShipmentParcelDetails Parcel);
+
+    private sealed record CommitOutcome(CreatePhysicalShipmentResponse Response, string ScopeId);
 }

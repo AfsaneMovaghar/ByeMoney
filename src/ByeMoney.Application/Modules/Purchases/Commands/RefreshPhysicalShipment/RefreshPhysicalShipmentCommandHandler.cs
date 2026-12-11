@@ -6,7 +6,6 @@ using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Purchases;
-using ByeMoney.Domain.Modules.Wallet;
 using MediatR;
 
 namespace ByeMoney.Application.Modules.Purchases.Commands.RefreshPhysicalShipment;
@@ -44,9 +43,11 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
         // کلید ساخت، شناسهٔ سبد است؛ خواندن واسط بدون تراکنش و قفل.
         var result = await client.GetParcelAsync(IdempotencyKey(purchase), ct);
 
+        var scopeId = string.Empty;
         var response = await deliveryStore.ExecuteLockedAsync(owner.BuyerId, owner.CartId, async () =>
         {
             var locked = await LoadAsync(request.PurchaseId, ct);
+            scopeId = locked.ScopeId;
             if (locked.DeliveryStatus != PhysicalDeliveryStatus.Preparing || !locked.HasCarrierParcel)
             {
                 throw new DomainException(OrderErrors.ShipmentRefreshNotAllowed);
@@ -95,7 +96,7 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
         if (response.DeliveryStatus == nameof(PhysicalDeliveryStatus.Shipped) && notificationPublisher is not null)
         {
             await notificationPublisher.NotifyOrderShippedAsync(
-                owner.BuyerId, FinancialScope.TarheElahi, owner.CartId, response.TrackingCode, ct);
+                owner.BuyerId, scopeId, owner.CartId, response.TrackingCode, ct);
         }
 
         return response;

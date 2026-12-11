@@ -316,6 +316,10 @@ public class TopUpRequest : BaseEntity<TopUpRequestId>
 
     public void AttachToCart(Guid cartId) => CartId = cartId;
 
+    public bool IsOrderLinkedForScope(string scopeId) =>
+        string.Equals(ScopeId, scopeId, StringComparison.Ordinal) &&
+        (CartId.HasValue || PendingItems.Count > 0);
+
     public static TopUpRequest CreateGateway(
         UserId userId,
         decimal amountNoor,

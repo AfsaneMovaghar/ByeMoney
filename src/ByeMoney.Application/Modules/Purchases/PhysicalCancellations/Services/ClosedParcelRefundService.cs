@@ -36,6 +36,7 @@ public sealed class ClosedParcelRefundService(
         var normalizedReason = reason.Trim();
         var admin = new UserId(adminId);
         var newlyCreated = false;
+        var scopeId = string.Empty;
 
         var result = await store.ExecuteAsync(owner.BuyerId, owner.CartId, async () =>
         {
@@ -111,13 +112,14 @@ public sealed class ClosedParcelRefundService(
                 purchase.Id.ToString(), admin, normalizedReason, ct);
 
             newlyCreated = true;
+            scopeId = purchase.ScopeId;
             return Result<ClosedParcelRefundResponse>.Success(ToResponse(row));
         }, ct);
 
         if (result.IsSuccess && newlyCreated && notificationPublisher is not null)
         {
             await notificationPublisher.NotifyClosedParcelRefundedAsync(
-                owner.BuyerId, FinancialScope.TarheElahi, owner.CartId, operationId, normalizedReason, ct);
+                owner.BuyerId, scopeId, owner.CartId, operationId, normalizedReason, ct);
         }
 
         return result;

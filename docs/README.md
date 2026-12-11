@@ -21,6 +21,7 @@
 | API، DTO، هویت و رفتار اتصال | [قرارداد اتصال](integration/ByeMoney-Strapi-Integration.md) |
 | مجوزها و نقش‌ها | [ماتریس دسترسی](architecture/Permissions-Matrix.md) |
 | کارهای باز و معیار پذیرش هر کار | [TASKS](../TASKS.md) |
+| باگ مستقل سایت زندهٔ طرح الهی | [HOTFIXES](../HOTFIXES.md) — مسئول پیگیری: محمد |
 | روش آزمون، پذیرش و بازگشت نسخه | [پذیرش و انتشار](testing/05-Acceptance-Release.md) + D12 و I15 |
 | داده و سناریوی تست دستی | [بستهٔ تست دستی](testing/manual/README.md) |
 | شاهد آزمون و نتیجهٔ اجرا | [گزارش شواهد](testing/Verification-Summary.md) |

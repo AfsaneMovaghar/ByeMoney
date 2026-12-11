@@ -23,6 +23,7 @@ public sealed class UpdatePhysicalDeliveryStatusCommandHandler(
 
         var wasShipped = false;
         var wasDelivered = false;
+        var allActiveDelivered = false;
         string scopeId = string.Empty;
 
         // خواندن و ذخیره زیر قفل خریدار و سبد انجام می‌شود تا با لغو هم‌زمان ناسازگار نشود.
@@ -57,6 +58,16 @@ public sealed class UpdatePhysicalDeliveryStatusCommandHandler(
             repository.Update(purchase);
             await unitOfWork.SaveChangesAsync(ct);
 
+            if (!wasDelivered &&
+                purchase.DeliveryStatus == PhysicalDeliveryStatus.Delivered &&
+                notificationPublisher is not null)
+            {
+                var cartPurchases = await deliveryStore.GetPurchasesAsync(owner.CartId, ct);
+                var activePurchases = cartPurchases.Where(p => p.RemainingQuantity > 0).ToList();
+                allActiveDelivered = activePurchases.Count == 0 ||
+                    activePurchases.All(p => p.Id == purchase.Id || p.DeliveryStatus == PhysicalDeliveryStatus.Delivered);
+            }
+
             return new PhysicalDeliveryStatusResponse(
                 purchase.Id.Value, purchase.DeliveryStatus.ToString(), purchase.ShippedAtUtc, purchase.DeliveredAtUtc,
                 purchase.TrackingCode, purchase.TrackingProvider);
@@ -69,7 +80,7 @@ public sealed class UpdatePhysicalDeliveryStatusCommandHandler(
                 await notificationPublisher.NotifyOrderShippedAsync(
                     owner.BuyerId, scopeId, owner.CartId, response.TrackingCode, ct);
             }
-            else if (!wasDelivered && response.DeliveryStatus == nameof(PhysicalDeliveryStatus.Delivered))
+            else if (!wasDelivered && allActiveDelivered && response.DeliveryStatus == nameof(PhysicalDeliveryStatus.Delivered))
             {
                 await notificationPublisher.NotifyOrderDeliveredAsync(
                     owner.BuyerId, scopeId, owner.CartId, ct);

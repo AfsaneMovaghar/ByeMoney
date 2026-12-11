@@ -248,6 +248,12 @@ public sealed class GatewayTopUpService(
                 return Result<GatewayReviewState>.Conflict(DomainErrors.TopUpRequest_ReviewConflict,
                     GatewayTopUpErrorCodes.ReviewConflict);
             }
+
+            if (IsOrderLinkedTarheElahi(fresh))
+            {
+                await notificationPublisher!.NotifyOrderPaymentUnderReviewAsync(
+                    fresh.UserId.Value, fresh.ScopeId, fresh.CartId, fresh.Id.Value, caseId, ct);
+            }
         }
         return Result<GatewayReviewState>.Success(ReviewState(fresh));
     }
@@ -369,8 +375,7 @@ public sealed class GatewayTopUpService(
 
     private bool IsOrderLinkedTarheElahi(TopUpRequest topUp) =>
         notificationPublisher is not null &&
-        topUp.ScopeId == FinancialScope.TarheElahi &&
-        (topUp.CartId.HasValue || topUp.PendingItems.Count > 0);
+        topUp.IsOrderLinkedForScope(FinancialScope.TarheElahi);
 
     private async Task<Result> SaveTopUpAsync(TopUpRequest topUp, CancellationToken ct)
     {

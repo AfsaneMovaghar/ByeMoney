@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="OrderShippedTitle" xml:space="preserve"><value>سفارش شما ارسال شد 📦</value></data>
+  <data name="OrderShippedMessage" xml:space="preserve"><value>مرسولهٔ سفارش شما تحویل پست شد و در مسیر ارسال است.</value></data>
+  <data name="OrderShippedWithTrackingMessage" xml:space="preserve"><value>مرسولهٔ سفارش شما ارسال شد. کد رهگیری پستی: {0}</value></data>
+  <data name="OrderDeliveredTitle" xml:space="preserve"><value>سفارش شما تحویل داده شد ✅</value></data>
+  <data name="OrderDeliveredMessage" xml:space="preserve"><value>مرسولهٔ سفارش شما با موفقیت تحویل داده شد.</value></data>
+  <data name="CarrierReturnedTitle" xml:space="preserve"><value>مرسولهٔ شما برگشت خورده است ⚠️</value></data>
+  <data name="CarrierReturnedMessage" xml:space="preserve"><value>مرسولهٔ سفارش شما از سوی پست برگشت خورده است. تیم پشتیبانی جهت پیگیری با شما هماهنگ خواهد کرد.</value></data>
+  <data name="CarrierReturnResolvedTitle" xml:space="preserve"><value>وضعیت مرسولهٔ برگشتی به‌روزرسانی شد</value></data>
+  <data name="CarrierReturnResolvedDeliveredMessage" xml:space="preserve"><value>وضعیت مرسولهٔ برگشتی بررسی و تحویل آن تایید شد.</value></data>
+  <data name="CarrierReturnResolvedClosedMessage" xml:space="preserve"><value>بررسی مرسولهٔ برگشتی نهایی شد. جزئیات را در صفحهٔ سفارش مشاهده کنید.</value></data>
+  <data name="CarrierReturnResolvedDefaultMessage" xml:space="preserve"><value>وضعیت مرسولهٔ برگشتی به‌روزرسانی شد.</value></data>
+  <data name="PhysicalCancelledByAdminTitle" xml:space="preserve"><value>سفارش فیزیکی شما لغو شد ❌</value></data>
+  <data name="PhysicalPartiallyCancelledByAdminTitle" xml:space="preserve"><value>بخشی از سفارش فیزیکی شما لغو شد</value></data>
+  <data name="PhysicalCancelledByBuyerTitle" xml:space="preserve"><value>لغو سفارش شما ثبت شد</value></data>
+  <data name="PhysicalCancelledByAdminMessage" xml:space="preserve"><value>سفارش فیزیکی شما توسط پشتیبانی لغو شد{0} و بازگشت وجه آن ثبت گردید.</value></data>
+  <data name="PhysicalPartiallyCancelledByAdminWithItemMessage" xml:space="preserve"><value>تعداد {0} عدد از «{1}» در سفارش شما توسط پشتیبانی لغو شد{2} و بازگشت وجه آن ثبت گردید.</value></data>
+  <data name="PhysicalPartiallyCancelledByAdminMessage" xml:space="preserve"><value>بخشی از اقلام فیزیکی سفارش شما توسط پشتیبانی لغو شد{0} و بازگشت وجه آن ثبت گردید.</value></data>
+  <data name="PhysicalCancelledByBuyerMessage" xml:space="preserve"><value>درخواست لغو سفارش فیزیکی شما با موفقیت ثبت شد و بازگشت وجه آن انجام گردید.</value></data>
+  <data name="ReasonSuffix" xml:space="preserve"><value> (علت: {0})</value></data>
+  <data name="ClosedParcelRefundedTitle" xml:space="preserve"><value>بازگشت وجه سفارش انجام شد 💳</value></data>
+  <data name="ClosedParcelRefundedMessage" xml:space="preserve"><value>بازگشت وجه مربوط به مرسولهٔ بسته‌شدهٔ سفارش شما انجام شد{0}.</value></data>
+  <data name="ParenthesizedNoteSuffix" xml:space="preserve"><value> ({0})</value></data>
+  <data name="PaymentRejectedTitle" xml:space="preserve"><value>پرداخت سفارش تایید نشد ❌</value></data>
+  <data name="PaymentRejectedMessage" xml:space="preserve"><value>پرداخت سفارش شما تایید نشد{0}.</value></data>
+  <data name="PaymentFailedTitle" xml:space="preserve"><value>پرداخت آنلاین ناموفق بود ⚠️</value></data>
+  <data name="PaymentFailedMessage" xml:space="preserve"><value>پرداخت آنلاین سفارش تکمیل نشد. اقلام در سبد خرید شما محفوظ است.</value></data>
+  <data name="PaymentReversedMessage" xml:space="preserve"><value>تراکنش بانکی سفارش برگشت خورد و خرید تکمیل نشد. اقلام در سبد خرید شما محفوظ است.</value></data>
+  <data name="PaymentFailedHint" xml:space="preserve"><value>اگر مبلغ از حسابتان کسر شده ولی دسترسی فعال نشده، ظرف حداکثر ۷۲ ساعت توسط بانک عودت می‌گردد، یا با پشتیبانی تماس بگیرید.</value></data>
+  <data name="PaymentUnderReviewTitle" xml:space="preserve"><value>پرداخت در حال بررسی است ⏳</value></data>
+  <data name="PaymentUnderReviewMessage" xml:space="preserve"><value>تراکنش سفارش شما در حال استعلام و بررسی است. به محض تایید نهایی به شما اطلاع داده می‌شود.</value></data>
+  <data name="ReviewResolvedConfirmedTitle" xml:space="preserve"><value>پرداخت سفارش تایید شد 🎉</value></data>
+  <data name="ReviewResolvedConfirmedMessage" xml:space="preserve"><value>بررسی تراکنش سفارش شما با موفقیت تایید شد.</value></data>
+  <data name="ReviewResolvedOtherTitle" xml:space="preserve"><value>نتیجهٔ بررسی پرداخت سفارش</value></data>
+  <data name="ReviewResolvedOtherMessage" xml:space="preserve"><value>بررسی تراکنش سفارش شما نهایی شد. جزئیات را در صفحهٔ سفارش مشاهده کنید.</value></data>
+</root>

@@ -4,7 +4,6 @@ using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Purchases;
-using ByeMoney.Domain.Modules.Wallet;
 using MediatR;
 
 namespace ByeMoney.Application.Modules.Purchases.Commands.ResolveCarrierReturn;
@@ -29,11 +28,16 @@ public sealed class ResolveCarrierReturnCommandHandler(
         var owner = await deliveryStore.FindOwnerAsync(request.PurchaseId, ct)
             ?? throw new NotFoundException(OrderErrors.PhysicalPurchaseNotFound);
 
+        var alreadyResolved = false;
+        var scopeId = string.Empty;
+
         var response = await deliveryStore.ExecuteLockedAsync(owner.BuyerId, owner.CartId, async () =>
         {
             var purchase = await repository.GetByIdAsync(new PhysicalProductPurchaseId(request.PurchaseId), ct)
                 ?? throw new NotFoundException(OrderErrors.PhysicalPurchaseNotFound);
 
+            alreadyResolved = purchase.CarrierReturnResolvedAtUtc.HasValue;
+            scopeId = purchase.ScopeId;
             purchase.ResolveCarrierReturn(resolution, note, adminId, DateTime.UtcNow);
 
             repository.Update(purchase);
@@ -50,10 +54,10 @@ public sealed class ResolveCarrierReturnCommandHandler(
                 purchase.CarrierReturnResolvedByUserId!.Value);
         }, ct);
 
-        if (notificationPublisher is not null)
+        if (!alreadyResolved && notificationPublisher is not null)
         {
             await notificationPublisher.NotifyCarrierReturnResolvedAsync(
-                owner.BuyerId, FinancialScope.TarheElahi, owner.CartId, resolution, ct);
+                owner.BuyerId, scopeId, owner.CartId, resolution, ct);
         }
 
         return response;
