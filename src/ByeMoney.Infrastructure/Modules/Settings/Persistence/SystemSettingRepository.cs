@@ -49,9 +49,7 @@ public class SystemSettingRepository : ISystemSettingRepository
 
     public async Task SetValueAsync(string key, string value, string? description = null, CancellationToken ct = default)
     {
-        if (key == SystemSettingConstants.Keys.RialToNoor &&
-            (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var rate) ||
-             rate <= 0 || decimal.Truncate(rate) != rate))
+        if (key == SystemSettingConstants.Keys.RialToNoor && !RialToNoorRate.TryParse(value, out _))
         {
             throw new DomainException(DomainErrors.TopUpRequest_InvalidRate);
         }

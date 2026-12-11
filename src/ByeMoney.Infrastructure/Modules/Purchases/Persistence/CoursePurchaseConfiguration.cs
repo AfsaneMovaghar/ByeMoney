@@ -1,4 +1,4 @@
-﻿using ByeMoney.Domain.Modules.Identity.Users;
+using ByeMoney.Domain.Modules.Identity.Users;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet;
 using ByeMoney.Infrastructure.Persistence;

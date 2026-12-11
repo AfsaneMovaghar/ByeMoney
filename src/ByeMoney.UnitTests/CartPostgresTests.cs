@@ -335,22 +335,22 @@ public sealed class CartPostgresTests : IAsyncLifetime
     }
 
     [CartPostgresFact]
-    public async Task MissingOrInvalidReferenceRateDoesNotPreventCartPayment()
+    public async Task MissingOrInvalidReferenceRateBlocksCartPayment()
     {
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await db.Set<Domain.Modules.Settings.SystemSetting>().ExecuteDeleteAsync();
         var service = scope.ServiceProvider.GetRequiredService<CartService>();
+        var before = await Financials();
         var first = await Ready(["missing"]);
-        (await service.PurchaseAsync(_buyer.Id.Value, first.Id, default)).IsSuccess.Should().BeTrue();
+        (await service.PurchaseAsync(_buyer.Id.Value, first.Id, default)).IsSuccess.Should().BeFalse();
         db.Add(Domain.Modules.Settings.SystemSetting.Create("ConversionRate:RialToNoor", "invalid"));
         await db.SaveChangesAsync();
         var second = await Ready(["invalid"]);
-        (await service.PurchaseAsync(_buyer.Id.Value, second.Id, default)).IsSuccess.Should().BeTrue();
+        (await service.PurchaseAsync(_buyer.Id.Value, second.Id, default)).IsSuccess.Should().BeFalse();
 
-        var purchases = await db.Set<CoursePurchase>().AsNoTracking().ToListAsync();
-        purchases.Should().HaveCount(2).And.OnlyContain(x => x.Snapshot.ReferenceRialPerNoorAtPurchaseTime == null);
-        (await Financials()).Should().Be((812m, 2, 188m, 0m));
+        (await db.Set<CoursePurchase>().AsNoTracking().CountAsync()).Should().Be(0);
+        (await Financials()).Should().Be(before);
     }
     [CartPostgresFact]
     public async Task ReferenceRateMigrationLeavesExistingPurchasesNull()
@@ -383,7 +383,8 @@ public sealed class CartPostgresTests : IAsyncLifetime
         await migrator.MigrateAsync("20261018061504_AddCourseCartPaymentRetries");
         var json = await db.Database.SqlQuery<string>($"SELECT \"Items\"::text AS \"Value\" FROM \"CourseCarts\" WHERE \"Id\" = {cart.Id}").SingleAsync();
         var items = System.Text.Json.JsonSerializer.Deserialize<LegacyCartJsonItem[]>(json);
-        items!.Select(x => new CartItem(x.ExternalCourseId, x.Title, x.BasePriceInNoor, x.PriceInNoor)).Should().Equal(cart.Items);
+        items!.Select(x => (x.ExternalCourseId, x.Title, x.BasePriceInNoor, x.PriceInNoor))
+            .Should().Equal(cart.Items.Select(x => (x.ExternalItemId, x.Title, x.PriceInNoor, x.AllocatedAmountInNoor)));
         await migrator.MigrateAsync();
         (await Store.FindAsync(cart.Id, _buyer.Id.Value, default)).Should().BeNull();
         (await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM \"CartItems\"").SingleAsync()).Should().Be(0);
@@ -445,8 +446,12 @@ public sealed class CartPostgresTests : IAsyncLifetime
 
         await migrator.MigrateAsync();
         var restored = await Store.FindAsync(cart.Id, _buyer.Id.Value, default);
-        restored!.Items.Should().Equal(cart.Items);
-        (await Store.PayAsync(cart.Id, _buyer.Id.Value, cart.ReservationId, default)).IsSuccess.Should().BeTrue();
+        restored!.Items.Select(x => (x.ExternalItemId, x.Title, x.PriceInNoor, x.AllocatedAmountInNoor))
+            .Should().Equal(cart.Items.Select(x => (x.ExternalItemId, x.Title, x.PriceInNoor, x.AllocatedAmountInNoor)));
+        // عبور دوباره از مهاجرت، نسخهٔ snapshot را به صفر برمی‌گرداند؛ پرداخت بدون quote تازه ممنوع است.
+        var stalePay = await Store.PayAsync(cart.Id, _buyer.Id.Value, cart.ReservationId, default);
+        stalePay.IsSuccess.Should().BeFalse();
+        stalePay.ErrorCode.Should().Be(CartErrorCodes.StaleQuote);
     }
 
     /// <summary>قالب JSON سبد پیش از نرمال‌سازی؛ نام کلید همان ستون قدیمی است.</summary>
@@ -478,7 +483,9 @@ public sealed class CartPostgresTests : IAsyncLifetime
         CartQuoteItem[] quote = [new("a", "قیمت تازه", 200, 10, 20, 170), new("b", "رایگان", 100, 100, 0, 0)];
         await Store.SetQuoteAsync(cart.Id, _buyer.Id.Value, quote, reopened.ReservationId, default);
         var loaded = (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!;
-        loaded.Items.Should().Equal(quote.Select(x => new CartItem(x.ExternalItemId, x.Title, x.BasePriceInNoor, x.PriceInNoor)));
+        loaded.Items.Should().Equal(quote.Select(x => new CartItem(
+            x.ExternalItemId, x.Title, x.BasePriceInNoor, x.PriceInNoor,
+            x.Type, x.ParentExternalId, x.Quantity, x.ItemDiscountInNoor, x.CouponDiscountInNoor)));
         loaded.ItemDiscountInNoor.Should().Be(110);
         loaded.CouponDiscountInNoor.Should().Be(20);
         loaded.Items.Sum(x => x.AllocatedAmountInNoor).Should().Be(170);
@@ -1560,12 +1567,16 @@ public sealed class CartPostgresTests : IAsyncLifetime
         var adminReady = Cart.CreateAdminOrder(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, [new CartItemInput("adm", ProductItemType.Course, 1)], Guid.NewGuid(), null, FinancialScope.TarheElahi);
         adminReady.SetQuote([new("adm", "Admin", 50, 0, 0, 50)]);
 
-        db.AddRange(readyNewer, expiredPreparing, awaitingOlder, confirmedTopUp, adminReady);
+        var now = DateTime.UtcNow;
+        var past = now.AddMinutes(-45);
+        await InsertLegacyCartRowAsync(db, readyNewer.Id, _buyer.Id.Value, _buyer.ExternalUserId, ["1:course:r"], "Ready", null, null, null, now, now.AddMinutes(30), now);
+        await InsertLegacyCartRowAsync(db, expiredPreparing.Id, _buyer.Id.Value, _buyer.ExternalUserId, ["1:course:p"], "Preparing", null, null, null, past, past.AddMinutes(30), past);
+        await InsertLegacyCartRowAsync(db, awaitingOlder.Id, _buyer.Id.Value, _buyer.ExternalUserId, ["1:course:a"], "Preparing", null, null, null, now.AddMinutes(-5), now.AddMinutes(25), now.AddMinutes(-5));
+        db.Add(confirmedTopUp);
         await db.SaveChangesAsync();
-
-        var past = DateTime.UtcNow.AddMinutes(-45);
         await db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE \"Carts\" SET \"ExpiresAtUtc\" = {past} WHERE \"Id\" = {expiredPreparing.Id}");
+            $"UPDATE \"Carts\" SET \"Status\" = 'AwaitingTopUp', \"TopUpRequestId\" = {confirmedTopUp.Id.Value} WHERE \"Id\" = {awaitingOlder.Id}");
+        await InsertLegacyCartRowAsync(db, adminReady.Id, _buyer.Id.Value, _buyer.ExternalUserId, ["1:course:adm"], "Ready", null, adminReady.CreatedByAdminUserId, null, now, now.AddMinutes(30), now);
 
         await migrator.MigrateAsync();
 
@@ -1591,4 +1602,31 @@ public sealed class CartPostgresTests : IAsyncLifetime
         indexDef.Should().Contain("UNIQUE INDEX");
         indexDef.Should().Contain("\"CreatedByAdminUserId\" IS NULL");
     }
+
+    private static Task InsertLegacyCartRowAsync(
+        ApplicationDbContext db,
+        Guid id,
+        Guid buyerId,
+        string buyerExternalUserId,
+        string[] signatures,
+        string status,
+        Guid? topUpRequestId,
+        Guid? createdByAdminUserId,
+        string? adminFreeReason,
+        DateTime createdAtUtc,
+        DateTime expiresAtUtc,
+        DateTime updatedAtUtc) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "Carts" (
+                "Id", "ScopeId", "BuyerId", "BuyerExternalUserId", "RequestedItemSignatures",
+                "ItemDiscountInNoor", "CouponDiscountInNoor", "ShippingAmountInNoor",
+                "Status", "TopUpRequestId", "ReservationId", "Synchronized", "SyncAttempts",
+                "CreatedAtUtc", "ExpiresAtUtc", "UpdatedAtUtc", "CreatedByAdminUserId", "AdminFreeReason"
+            ) VALUES (
+                {id}, {FinancialScope.TarheElahi}, {buyerId}, {buyerExternalUserId}, {signatures},
+                0, 0, 0,
+                {status}, {topUpRequestId}, {id}, false, 0,
+                {createdAtUtc}, {expiresAtUtc}, {updatedAtUtc}, {createdByAdminUserId}, {adminFreeReason}
+            );
+            """);
 }

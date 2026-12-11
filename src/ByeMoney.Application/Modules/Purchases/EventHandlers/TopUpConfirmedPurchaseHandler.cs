@@ -115,6 +115,12 @@ public class TopUpConfirmedPurchaseHandler : INotificationHandler<TopUpConfirmed
         var itemsToPurchase = new List<(CoursePurchase Purchase, TarhElahiCourseDto Course, ProductSnapshot Snapshot, decimal PriceInNoor)>();
 
         var referenceRate = await PurchaseReferenceRateReader.ReadAsync(_settings, cancellationToken);
+        if (referenceRate is null)
+        {
+            _logger.LogError(
+                "Auto-purchase on TopUpConfirmed skipped: reference Noor rate is missing or invalid. Wallet remains credited.");
+            return;
+        }
 
         foreach (var item in unpurchasedItems)
         {

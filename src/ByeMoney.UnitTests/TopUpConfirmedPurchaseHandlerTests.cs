@@ -58,17 +58,13 @@ public class TopUpConfirmedPurchaseHandlerTests
             _loggerMock.Object,
             _settingsMock.Object,
             _topUpRepoMock.Object);
+        _settingsMock.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("137");
     }
 
     [Theory]
     [InlineData("137", 137)]
     [InlineData("991", 991)]
-    [InlineData(null, null)]
-    [InlineData("invalid", null)]
-    [InlineData("0", null)]
-    [InlineData("-1", null)]
-    [InlineData("1.5", null)]
-    [InlineData("1000000000000000000", null)]
     public async Task Handle_WhenCourseIsPurchasable_ShouldHonorFrozenSnapshot_AndExecutePurchase_AndDebitWallet_AndWriteBalancedLedgerEntries_AndNotify(string? rateValue, int? expectedRate)
     {
         _settingsMock.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
@@ -287,6 +283,27 @@ public class TopUpConfirmedPurchaseHandlerTests
         _walletRepoMock.Verify(w => w.Update(It.IsAny<WalletEntity>()), Times.Never);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         _notifierMock.Verify(n => n.NotifyAsync(It.IsAny<CoursePurchase>(), It.IsAny<string>(), It.IsAny<ProductSnapshot>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenReferenceRateIsMissing_DoesNotPurchaseAndKeepsWalletCredited()
+    {
+        _settingsMock.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        var userId = UserId.New();
+        var user = User.CreateFromStrapi("strapi-user-1", "09123456789", confirmed: true, blocked: false);
+        _userRepoMock.Setup(r => r.GetByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        var notification = new TopUpConfirmed(
+            TopUpRequestId.New(),
+            userId,
+            1000m,
+            [new PendingItemSnapshot(PendingItemType.Course, "course-1", 1_000m)]);
+
+        await _handler.Handle(notification, CancellationToken.None);
+
+        _tarhElahiClientMock.Verify(c => c.GetCourseAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _coursePurchaseRepoMock.Verify(r => r.AddAsync(It.IsAny<CoursePurchase>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

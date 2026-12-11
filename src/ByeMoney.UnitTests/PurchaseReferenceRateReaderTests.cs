@@ -39,4 +39,27 @@ public sealed class PurchaseReferenceRateReaderTests
 
         await read.Should().ThrowAsync<InvalidOperationException>();
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("1.5")]
+    [InlineData("1000000000000000000")]
+    public void StoredRate_RejectsBlankZeroAndNonInteger(string? value)
+    {
+        RialToNoorRate.TryParse(value, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task MissingRate_IsNotTreatedAsZero()
+    {
+        var settings = new Mock<ISystemSettingRepository>();
+        settings.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+
+        (await PurchaseReferenceRateReader.ReadAsync(settings.Object, default)).Should().BeNull();
+    }
 }

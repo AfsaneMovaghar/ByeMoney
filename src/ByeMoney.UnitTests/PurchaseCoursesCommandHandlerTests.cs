@@ -41,6 +41,8 @@ public class PurchaseCoursesCommandHandlerTests
                 await action();
                 return ByeMoney.Domain.Common.Result.Success();
             });
+        _settingsMock.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("137");
         _handler = new PurchaseCoursesCommandHandler(
             _userRepoMock.Object,
             _tarhElahiClientMock.Object,
@@ -56,12 +58,6 @@ public class PurchaseCoursesCommandHandlerTests
     [Theory]
     [InlineData("137", 137)]
     [InlineData("991", 991)]
-    [InlineData(null, null)]
-    [InlineData("invalid", null)]
-    [InlineData("0", null)]
-    [InlineData("-1", null)]
-    [InlineData("1.5", null)]
-    [InlineData("1000000000000000000", null)]
     public async Task Handle_ComplimentaryPurchaseWithEmptyWallet_ShouldPersistZeroPriceAndNotify(string? rateValue, int? expectedRate)
     {
         _settingsMock.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
@@ -114,12 +110,6 @@ public class PurchaseCoursesCommandHandlerTests
     [Theory]
     [InlineData("137", 137)]
     [InlineData("991", 991)]
-    [InlineData(null, null)]
-    [InlineData("invalid", null)]
-    [InlineData("0", null)]
-    [InlineData("-1", null)]
-    [InlineData("1.5", null)]
-    [InlineData("1000000000000000000", null)]
     public async Task Handle_BasketOfTwoValidCourses_ShouldDebitWalletTotal_WriteBalancedLedgerEntriesForEach_AndTriggerNotifications(string? rateValue, int? expectedRate)
     {
         _settingsMock.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
@@ -337,5 +327,25 @@ public class PurchaseCoursesCommandHandlerTests
         // Assert
         await act.Should().ThrowAsync<InvalidOperationException>();
         _notifierMock.Verify(n => n.NotifyAsync(It.IsAny<CoursePurchase>(), It.IsAny<string>(), It.IsAny<ProductSnapshot>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("0")]
+    [InlineData("invalid")]
+    public async Task Handle_MissingReferenceRate_DoesNotPersistCoursePurchase(string? rateValue)
+    {
+        _settingsMock.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rateValue);
+        var userId = UserId.New();
+        var user = User.CreateFromStrapi("strapi-user-1", "09123456789", confirmed: true, blocked: false);
+        _userRepoMock.Setup(r => r.GetByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+
+        var result = await _handler.Handle(
+            new PurchaseCoursesCommand(userId.Value, ["course-1"], true, "Admin gift"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        _coursePurchaseRepoMock.Verify(r => r.AddAsync(It.IsAny<CoursePurchase>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 }

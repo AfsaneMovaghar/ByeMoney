@@ -29,7 +29,21 @@ public sealed class Cart
 
     public decimal ItemDiscountInNoor { get; private set; }
     public decimal CouponDiscountInNoor { get; private set; }
+
+    /// <summary>
+    /// نسخهٔ snapshot تخفیف و هزینهٔ تأمین روی اقلام.
+    /// صفر یعنی سبد قبل از این نسخه quote شده و تخفیف قلم ممکن است پیش‌فرض migration باشد.
+    /// </summary>
+    public int SalesSnapshotVersion { get; private set; }
+
+    public const int CurrentSalesSnapshotVersion = 1;
+
     public decimal ShippingAmountInNoor { get; private set; }
+    public decimal? PackagingAmountInNoor { get; private set; }
+    public decimal? EstimatedCarrierCostIrr { get; private set; }
+    public decimal? ActualCarrierCostIrr { get; private set; }
+    public string? ActualCarrierCostCurrency { get; private set; }
+    public DateTime? ActualCarrierCostRecordedAtUtc { get; private set; }
     public string? ShippingRuleLabel { get; private set; }
 
     /// <summary>
@@ -77,6 +91,58 @@ public sealed class Cart
     public string? AdminFreeReason { get; private set; }
 
     public bool IsAdminFree => AdminFreeReason is not null;
+
+    /// <summary>
+    /// فقط quote همین نسخه، با تخفیف قلمِ برابر با جمع سبد، مجاز به فریز شدن در خرید است.
+    /// سبد قدیمی بعد از migration نسخهٔ صفر و تخفیف قلم پیش‌فرض صفر دارد و نباید پرداخت شود.
+    /// </summary>
+    public bool CanFreezeSalesSnapshot() =>
+        SalesSnapshotVersion == CurrentSalesSnapshotVersion &&
+        Items.Sum(x => x.ItemDiscountInNoor) == ItemDiscountInNoor &&
+        Items.Sum(x => x.CouponDiscountInNoor) == CouponDiscountInNoor;
+
+    /// <summary>
+    /// ثبت یا به‌روزرسانی هزینهٔ واقعی حمل (مثلاً از پاسخ Postex).
+    /// اگر مقدار جدید با مقدار قبلی برابر باشد، تغییری ایجاد نمی‌کند (idempotent).
+    /// اگر مقدار قبلی وجود داشته و مقدار جدید متفاوت باشد، مقدار جدید را ثبت و مقدار قبلی را برمی‌گرداند تا در لاگ ساختاریافته ثبت شود.
+    /// </summary>
+    public ActualCarrierCostUpdateResult RecordActualCarrierCost(decimal actualCostIrr, string currency, DateTime recordedAtUtc)
+    {
+        if (actualCostIrr < 0 || string.IsNullOrWhiteSpace(currency))
+        {
+            return new ActualCarrierCostUpdateResult(false, false, ActualCarrierCostIrr, ActualCarrierCostCurrency);
+        }
+
+        var normalizedCurrency = currency.Trim().ToUpperInvariant();
+        if (normalizedCurrency.Length > 10)
+        {
+            normalizedCurrency = normalizedCurrency[..10];
+        }
+
+        var truncatedCost = decimal.Truncate(actualCostIrr);
+        var previousCost = ActualCarrierCostIrr;
+        var previousCurrency = ActualCarrierCostCurrency;
+
+        if (previousCost.HasValue &&
+            previousCost.Value == truncatedCost &&
+            string.Equals(previousCurrency, normalizedCurrency, StringComparison.Ordinal))
+        {
+            return new ActualCarrierCostUpdateResult(false, false, previousCost, previousCurrency);
+        }
+
+        var hadDifferentPrevious = previousCost.HasValue;
+        ActualCarrierCostIrr = truncatedCost;
+        ActualCarrierCostCurrency = normalizedCurrency;
+        ActualCarrierCostRecordedAtUtc = recordedAtUtc;
+        UpdatedAtUtc = DateTime.UtcNow;
+        return new ActualCarrierCostUpdateResult(true, hadDifferentPrevious, previousCost, previousCurrency);
+    }
+
+    public readonly record struct ActualCarrierCostUpdateResult(
+        bool Changed,
+        bool OverwroteDifferentValue,
+        decimal? PreviousCostIrr,
+        string? PreviousCurrency);
 
     public decimal Total => IsAdminFree
         ? 0m
@@ -166,7 +232,9 @@ public sealed class Cart
         ShippingAddress? shippingAddress = null,
         string? shippingOriginId = null,
         string? shippingOriginLabel = null,
-        int? shippingOriginCityId = null)
+        int? shippingOriginCityId = null,
+        decimal? packagingAmountInNoor = null,
+        decimal? estimatedCarrierCostIrr = null)
     {
         if (Status != CartStatus.Preparing)
         {
@@ -213,13 +281,19 @@ public sealed class Cart
             IsAdminFree ? 0m : x.PriceInNoor,
             x.Type,
             x.ParentExternalId,
-            x.Quantity)
+            x.Quantity,
+            x.ItemDiscountInNoor,
+            x.CouponDiscountInNoor,
+            x.UnitSupplyCostAmount,
+            x.UnitSupplyCostCurrency)
         {
             Parcel = x.Type == ProductItemType.Product && x.Parcel is { IsComplete: true } ? x.Parcel : null
         }));
         ItemDiscountInNoor = items.Sum(x => x.ItemDiscountInNoor);
         CouponDiscountInNoor = items.Sum(x => x.CouponDiscountInNoor);
         ShippingAmountInNoor = IsAdminFree ? 0m : shippingAmountInNoor;
+        PackagingAmountInNoor = hasProduct ? (IsAdminFree ? 0m : packagingAmountInNoor) : 0m;
+        EstimatedCarrierCostIrr = hasProduct ? estimatedCarrierCostIrr : null;
         ShippingRuleLabel = string.IsNullOrWhiteSpace(shippingRuleLabel) ? null : shippingRuleLabel.Trim();
         ShippingAddress = hasProduct ? shippingAddress : null;
         // الزام مبدأ در prepare زنده (CartPricingClient) و ساخت مرسوله است؛ اینجا فقط فریز می‌شود.
@@ -232,6 +306,7 @@ public sealed class Cart
             throw new ArgumentException("Allocations plus shipping must match cart total.");
         }
 
+        SalesSnapshotVersion = CurrentSalesSnapshotVersion;
         Status = CartStatus.Ready;
         UpdatedAtUtc = DateTime.UtcNow;
     }
@@ -271,6 +346,7 @@ public sealed class Cart
         _items.Clear();
         ItemDiscountInNoor = 0;
         CouponDiscountInNoor = 0;
+        SalesSnapshotVersion = 0;
         ShippingAmountInNoor = 0;
         ShippingRuleLabel = null;
         ShippingOriginId = null;

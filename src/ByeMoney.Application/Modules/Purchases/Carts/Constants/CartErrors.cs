@@ -10,6 +10,7 @@ public static class CartErrors
     public static string OriginCityMismatch => Read("Cart_OriginCityMismatch");
     public static string NotFound => Read("Cart_NotFound");
     public static string InsufficientBalance => Read("Cart_InsufficientBalance");
+    public static string StaleQuote => Read("Cart_StaleQuote");
     public static string Unavailable => Read("Cart_Unavailable");
     public static string OutOfStock => Read("Cart_OutOfStock");
 

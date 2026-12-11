@@ -45,6 +45,13 @@ public interface IPhysicalDeliveryStore
         IReadOnlyCollection<string> providers, int limit, CancellationToken ct);
 
     Task<T> ExecuteLockedAsync<T>(Guid buyerId, Guid cartId, Func<Task<T>> work, CancellationToken ct);
+
+    /// <summary>
+    /// ثبت هزینهٔ واقعی حمل روی سبد (فقط وقتی مقدار قبلی null باشد یا مقدار جدید برابر باشد).
+    /// </summary>
+    Task RecordActualCarrierCostAsync(
+        Guid cartId, decimal? actualCostIrr, string? currency, DateTime recordedAtUtc, CancellationToken ct) =>
+        Task.CompletedTask;
 }
 
 /// <summary>قلم نامزد تغییر خودکار وضعیت تحویل؛ بدون ردیابی تا خواندن داخل قفل انجام شود.</summary>

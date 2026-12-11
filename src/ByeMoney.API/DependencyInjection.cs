@@ -119,6 +119,12 @@ public static class DependencyInjection
 
             options.AddPolicy(PolicyNames.RequireWalletView, policy =>
                 policy.Requirements.Add(new PermissionRequirement(Permissions.Wallet.View)));
+
+            options.AddPolicy(PolicyNames.RequireFinancialReportsView, policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                policy.Requirements.Add(new PermissionRequirement(Permissions.Reports.FinancialView));
+            });
         });
 
         services.AddControllers();

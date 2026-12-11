@@ -40,6 +40,9 @@ public static class DependencyInjection
         services.AddScoped<IUserProvisioningService, UserProvisioningService>();
         services.AddScoped<ICoursePurchaseRepository, CoursePurchaseRepository>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.History.Interfaces.IPurchaseHistoryReader, PurchaseHistoryReader>();
+        services.AddScoped<ByeMoney.Application.Modules.Purchases.Reports.Interfaces.IProductSalesLinesReportReader, ProductSalesLinesReportReader>();
+        services.AddScoped<ByeMoney.Application.Modules.Purchases.Reports.Interfaces.IPhysicalOrderMarginsReportReader, PhysicalOrderMarginsReportReader>();
+        services.AddScoped<ByeMoney.Application.Modules.Purchases.Reports.Interfaces.ISalesProfitSummaryReader, SalesProfitSummaryReader>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.Orders.Interfaces.IOrderReader, OrderReader>();
         services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
         services.AddHostedService<CoursePurchaseNotificationRetryBackgroundService>();
