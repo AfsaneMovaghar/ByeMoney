@@ -180,11 +180,12 @@ public sealed class OrderNotificationPublisher(
         Guid batchId,
         decimal amountNoor,
         string? reason,
+        string? externalUserId = null,
         CancellationToken ct = default)
     {
         var rawId = $"gift:{batchId:D}";
         var amountText = amountNoor % 1 == 0
-            ? ((long)amountNoor).ToString("N0", CultureInfo.InvariantCulture)
+            ? amountNoor.ToString("N0", CultureInfo.InvariantCulture)
             : amountNoor.ToString("0.##", CultureInfo.InvariantCulture);
         var reasonPart = string.IsNullOrWhiteSpace(reason)
             ? string.Empty
@@ -203,7 +204,8 @@ public sealed class OrderNotificationPublisher(
             rawId,
             $"{rawId}:granted:{userId:D}",
             ct,
-            sms);
+            sms,
+            externalUserId);
     }
 
     public Task NotifyOrderPaymentRejectedAsync(
@@ -298,7 +300,8 @@ public sealed class OrderNotificationPublisher(
         string rawId,
         string eventKey,
         CancellationToken ct,
-        TarhElahiSmsDto? sms = null)
+        TarhElahiSmsDto? sms = null,
+        string? externalUserId = null)
     {
         if (!string.Equals(scopeId, FinancialScope.TarheElahi, StringComparison.Ordinal))
         {
@@ -307,15 +310,18 @@ public sealed class OrderNotificationPublisher(
 
         try
         {
-            var user = await userRepository.GetByIdAsync(new UserId(buyerId), ct);
-            if (string.IsNullOrWhiteSpace(user?.ExternalUserId))
+            var resolvedExternalUserId = !string.IsNullOrWhiteSpace(externalUserId)
+                ? externalUserId.Trim()
+                : (await userRepository.GetByIdAsync(new UserId(buyerId), ct))?.ExternalUserId;
+
+            if (string.IsNullOrWhiteSpace(resolvedExternalUserId))
             {
                 return;
             }
 
             await notificationClient.SendNotificationAsync(new TarhElahiUserNotificationDto
             {
-                ExternalUserId = user.ExternalUserId,
+                ExternalUserId = resolvedExternalUserId,
                 Type = type,
                 Title = title,
                 Message = message,

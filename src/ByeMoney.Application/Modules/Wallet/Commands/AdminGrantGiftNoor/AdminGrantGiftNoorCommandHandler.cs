@@ -138,18 +138,26 @@ public sealed class AdminGrantGiftNoorCommandHandler(
         await giftGrantRepository.AddBatchAsync(batch, ct);
         await unitOfWork.SaveChangesAsync(ct);
 
-        if (notificationPublisher is not null)
+        if (notificationPublisher is not null && targetUsers.Count > 0)
         {
-            foreach (var user in targetUsers)
-            {
-                await notificationPublisher.NotifyGiftNoorGrantedAsync(
-                    user.Id.Value,
-                    batch.ScopeId,
-                    batch.Id,
-                    batch.AmountNoorPerUser,
-                    batch.Reason,
-                    ct);
-            }
+            await Parallel.ForEachAsync(
+                targetUsers,
+                new ParallelOptions
+                {
+                    MaxDegreeOfParallelism = 8,
+                    CancellationToken = ct,
+                },
+                async (user, token) =>
+                {
+                    await notificationPublisher.NotifyGiftNoorGrantedAsync(
+                        user.Id.Value,
+                        batch.ScopeId,
+                        batch.Id,
+                        batch.AmountNoorPerUser,
+                        batch.Reason,
+                        user.ExternalUserId,
+                        token);
+                });
         }
 
         var response = new AdminGrantGiftNoorResponse(

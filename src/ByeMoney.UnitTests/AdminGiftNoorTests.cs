@@ -1,5 +1,6 @@
 using ByeMoney.Application.Common.Interfaces;
 using ByeMoney.Application.Modules.Identity.Users.Interfaces;
+using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.Wallet.Commands.AdminGrantGiftNoor;
 using ByeMoney.Application.Modules.Wallet.DTOs;
 using ByeMoney.Application.Modules.Wallet.Interfaces;
@@ -29,7 +30,7 @@ public sealed class AdminGiftNoorTests
     private readonly List<LedgerEntry> _recordedLedger = [];
     private GiftGrantBatch? _storedBatch;
 
-    private AdminGrantGiftNoorCommandHandler CreateHandler()
+    private AdminGrantGiftNoorCommandHandler CreateHandler(IOrderNotificationPublisher? notificationPublisher = null)
     {
         _provisioning.Setup(x => x.GetOrCreateSystemAccountAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(_systemAccount);
@@ -47,7 +48,7 @@ public sealed class AdminGiftNoorTests
 
         var postingService = new ByeMoney.Application.Modules.Wallet.Services.WalletPostingService(_ledgerRepo.Object, _walletRepo.Object);
         var noorCreditService = new ByeMoney.Application.Modules.Wallet.Services.NoorCreditService(_provisioning.Object, postingService);
-        return new AdminGrantGiftNoorCommandHandler(_userProvisioning.Object, _giftGrantRepo.Object, noorCreditService, _unitOfWork.Object);
+        return new AdminGrantGiftNoorCommandHandler(_userProvisioning.Object, _giftGrantRepo.Object, noorCreditService, _unitOfWork.Object, notificationPublisher);
     }
 
     [Fact]
@@ -299,6 +300,43 @@ public sealed class AdminGiftNoorTests
         // درخواست معتبر
         var validResult = await validator.ValidateAsync(new AdminGrantGiftNoorCommand(["u1", "u2"], 500m, "علت موجه", "key-valid", null));
         validResult.IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task NotificationPublisher_CalledOncePerRecipient_AndSkippedOnIdempotentReplay()
+    {
+        var notifier = new Mock<IOrderNotificationPublisher>();
+        var handler = CreateHandler(notifier.Object);
+        var user1 = User.CreateFromStrapi("usr-10", confirmed: true, blocked: false);
+        var user2 = User.CreateFromStrapi("usr-20", confirmed: true, blocked: false);
+
+        _userProvisioning.Setup(x => x.EnsureUserFromExternalAsync("usr-10", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserProvisioningResult(user1, Created: false));
+        _userProvisioning.Setup(x => x.EnsureUserFromExternalAsync("usr-20", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserProvisioningResult(user2, Created: false));
+
+        var wallet1 = Wallet.Create(Account.CreateUserAccount(user1.Id, FinancialScope.TarheElahi).Id, user1.Id, FinancialScope.TarheElahi);
+        var wallet2 = Wallet.Create(Account.CreateUserAccount(user2.Id, FinancialScope.TarheElahi).Id, user2.Id, FinancialScope.TarheElahi);
+
+        _provisioning.Setup(x => x.GetOrCreateUserWalletAsync(user1.Id, FinancialScope.TarheElahi, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProvisionedUserWallet(Account.CreateUserAccount(user1.Id, FinancialScope.TarheElahi), wallet1));
+        _provisioning.Setup(x => x.GetOrCreateUserWalletAsync(user2.Id, FinancialScope.TarheElahi, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProvisionedUserWallet(Account.CreateUserAccount(user2.Id, FinancialScope.TarheElahi), wallet2));
+
+        var cmd = new AdminGrantGiftNoorCommand(["usr-10", "usr-20"], 300m, "هدیه گروهی", "key-notif-replay", null);
+
+        var first = await handler.Handle(cmd, CancellationToken.None);
+        first.IsSuccess.Should().BeTrue();
+
+        notifier.Verify(x => x.NotifyGiftNoorGrantedAsync(
+            user1.Id.Value, FinancialScope.TarheElahi, It.IsAny<Guid>(), 300m, "هدیه گروهی", "usr-10", It.IsAny<CancellationToken>()), Times.Once);
+        notifier.Verify(x => x.NotifyGiftNoorGrantedAsync(
+            user2.Id.Value, FinancialScope.TarheElahi, It.IsAny<Guid>(), 300m, "هدیه گروهی", "usr-20", It.IsAny<CancellationToken>()), Times.Once);
+
+        var replay = await handler.Handle(cmd, CancellationToken.None);
+        replay.IsSuccess.Should().BeTrue();
+
+        notifier.VerifyNoOtherCalls();
     }
 }
 
