@@ -34,7 +34,7 @@ public interface IOrderNotificationPublisher
         Guid batchId,
         decimal amountNoor,
         string? reason,
-        string? externalUserId = null,
+        string externalUserId,
         CancellationToken ct = default);
     Task NotifyOrderPaymentRejectedAsync(Guid buyerId, string scopeId, Guid? cartId, Guid topUpId, string? reason, CancellationToken ct = default);
     Task NotifyOrderPaymentFailedAsync(Guid buyerId, string scopeId, Guid? cartId, Guid topUpId, bool reversed, CancellationToken ct = default);

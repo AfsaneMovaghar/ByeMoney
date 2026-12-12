@@ -12,6 +12,7 @@ using ByeMoney.Domain.Modules.Wallet;
 using ByeMoney.Domain.Modules.Wallet.Gifts;
 using ByeMoney.Domain.Modules.Wallet.Ledgers;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace ByeMoney.Application.Modules.Wallet.Commands.AdminGrantGiftNoor;
 
@@ -20,7 +21,8 @@ public sealed class AdminGrantGiftNoorCommandHandler(
     IGiftGrantRepository giftGrantRepository,
     INoorCreditService noorCreditService,
     IUnitOfWork unitOfWork,
-    IOrderNotificationPublisher? notificationPublisher = null) : IRequestHandler<AdminGrantGiftNoorCommand, AdminGrantGiftNoorResult>
+    IOrderNotificationPublisher? notificationPublisher = null,
+    ILogger<AdminGrantGiftNoorCommandHandler>? logger = null) : IRequestHandler<AdminGrantGiftNoorCommand, AdminGrantGiftNoorResult>
 {
     public async Task<AdminGrantGiftNoorResult> Handle(AdminGrantGiftNoorCommand request, CancellationToken ct)
     {
@@ -140,24 +142,34 @@ public sealed class AdminGrantGiftNoorCommandHandler(
 
         if (notificationPublisher is not null && targetUsers.Count > 0)
         {
-            await Parallel.ForEachAsync(
-                targetUsers,
-                new ParallelOptions
-                {
-                    MaxDegreeOfParallelism = 8,
-                    CancellationToken = ct,
-                },
-                async (user, token) =>
-                {
-                    await notificationPublisher.NotifyGiftNoorGrantedAsync(
-                        user.Id.Value,
-                        batch.ScopeId,
-                        batch.Id,
-                        batch.AmountNoorPerUser,
-                        batch.Reason,
-                        user.ExternalUserId,
-                        token);
-                });
+            try
+            {
+                await Parallel.ForEachAsync(
+                    targetUsers,
+                    new ParallelOptions
+                    {
+                        MaxDegreeOfParallelism = 8,
+                        CancellationToken = CancellationToken.None,
+                    },
+                    async (user, token) =>
+                    {
+                        await notificationPublisher.NotifyGiftNoorGrantedAsync(
+                            user.Id.Value,
+                            batch.ScopeId,
+                            batch.Id,
+                            batch.AmountNoorPerUser,
+                            batch.Reason,
+                            user.ExternalUserId,
+                            token);
+                    });
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(
+                    ex,
+                    "Gift Noor grant {BatchId} was committed, but post-commit notification failed.",
+                    batch.Id);
+            }
         }
 
         var response = new AdminGrantGiftNoorResponse(

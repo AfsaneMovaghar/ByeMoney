@@ -486,7 +486,7 @@ public sealed class OrderNotificationPublisherTests
         var cartId = Guid.NewGuid();
         var opId = Guid.NewGuid();
 
-        await publisher.NotifyGiftNoorGrantedAsync(user.Id.Value, FinancialScope.TarheElahi, batchId, 150m, "هدیه ویژه");
+        await publisher.NotifyGiftNoorGrantedAsync(user.Id.Value, FinancialScope.TarheElahi, batchId, 150m, "هدیه ویژه", user.ExternalUserId);
         await publisher.NotifyPhysicalCancelledAsync(user.Id.Value, FinancialScope.TarheElahi, cartId, opId, byAdmin: true, "لغو", refundAmountNoor: 200m);
         await publisher.NotifyClosedParcelRefundedAsync(user.Id.Value, FinancialScope.TarheElahi, cartId, opId, "بسته بدون تسویه", refundAmountNoor: 300m);
 

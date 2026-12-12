@@ -48,7 +48,7 @@
 
 | مسیر | جریان‌ها | احراز |
 |---|---|---|
-| بای‌مانی ← استرپی | آماده‌سازی، بررسی، ثبت و آزادسازی سبد، بازگرداندن موجودی، خواندن کاربر/دوره/فصل/محصول، اعلان تحویل `purchases/confirm`، خواندن کد حامل شهر | `BYEMONEY_SERVICE_KEY` (I03) |
+| بای‌مانی ← استرپی | آماده‌سازی، بررسی، ثبت و آزادسازی سبد، بازگرداندن موجودی، خواندن کاربر/دوره/فصل/محصول، اعلان تحویل `purchases/confirm`، اعلان کاربر `notifications`، خواندن کد حامل شهر | `BYEMONEY_SERVICE_KEY` (I03) |
 | استرپی ← بای‌مانی | نتیجه و بازیابی درگاه، استعلام تأیید، باز، بازگشایی و خواندن پروندهٔ رسیدگی | `STRAPI_TO_BYEMONEY_SERVICE_KEY` (I03) |
 | استرپی ← بای‌مانی | `auth/sync` پس از ویرایش پروفایل | طبق کد؛ در پذیرش ثبت شود |
 | سرور Next ← بای‌مانی | ایجاد شارژ درگاه، ثبت نتیجهٔ درگاه پس از تأیید، مسیرهای ادمین (D20) | JWT نشست؛ نتیجهٔ درگاه و بازیابی آن با `FRONTEND_TO_BYEMONEY_SERVICE_KEY` (I03) |
@@ -380,6 +380,12 @@ Snapshot هدف: ProductSource، ExternalItemId، ExternalParentId، ItemType، 
 `POST /api/integrations/byemoney/v1/purchases/confirm` در Strapi با کلید سرویس I03 موجود است. سرویس `byeMoneyPurchaseService` شناسه را از `purchaseId` و برای سازگاری از `dealId`، خریدار را از `buyerExternalUserId` یا `strapiUserId`، و دوره را از `courseId` یا `item.externalId` می‌خواند. شناسهٔ خریدار و دوره، documentId هستند؛ این aliasها قرارداد سبد را جایگزین نمی‌کنند.
 
 پاسخ شامل `success,purchaseId,status,message` است. خرید ثبت‌شده با همان شناسه/کاربر/دوره، `already_granted` می‌دهد؛ شناسه با کاربر/دوره متفاوت تعارض دارد. کنترل تکرار گیرنده جای جلوگیری از برداشت دوباره در بای‌مانی نیست. تحویل سبد چنددوره از مسیر commit در I09-C انجام می‌شود.
+
+### اعلان کاربر — فاز اول، ۲۰۲۶-۱۲-۱۲
+
+`POST /api/integrations/byemoney/v1/notifications` با کلید سرویس `BYEMONEY_SERVICE_KEY` (I03) صدا زده می‌شود. بای‌مانی این فراخوانی را پس از commit موفق و به‌صورت بهترین‌تلاش (best-effort) انجام می‌دهد. فاز اول Outbox و تلاش مجدد پایدار ندارد؛ شکست ارسال یا قطع کلاینت، عمل مالی ثبت‌شده را برنمی‌گرداند و پاسخ موفق همان عملیات را به خطا تبدیل نمی‌کند.
+
+بدنه شامل `externalUserId`، `type`، `title`، `message`، `link`، `rawId`، `eventKey` و در صورت نیاز `sms` است. شیء `sms` به شکل `{ "kind": "gift" | "refund", "amountNoor": <عدد> }` است: `gift` برای اهدای نور هدیه و `refund` برای برگشت نور. `amountNoor` مبلغ نور همان رویداد است.
 
 ## I09 — تحویل قابل بازیابی و Outbox
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using ByeMoney.Application.Modules.Identity.Users.Interfaces;
+using ByeMoney.Application.Modules.Purchases.Notifications.Constants;
 using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.TarhElahiIntegration.DTOs;
 using ByeMoney.Application.Modules.TarhElahiIntegration.Interfaces;
@@ -27,13 +28,13 @@ public sealed class OrderNotificationPublisher(
             : Format(OrderNotifications.OrderShippedWithTrackingMessage, trackingCode.Trim());
 
         return SendSafeAsync(
-            buyerId, scopeId, "shipped",
+            buyerId, scopeId, TarhElahiNotificationCodes.TypeShipped,
             OrderNotifications.OrderShippedTitle,
             message,
             hint: null,
             $"/profile/orders/{rawId}",
             rawId,
-            $"{rawId}:shipped:{codePart}",
+            $"{rawId}:{TarhElahiNotificationCodes.TypeShipped}:{codePart}",
             ct);
     }
 
@@ -42,13 +43,13 @@ public sealed class OrderNotificationPublisher(
     {
         var rawId = $"cart:{cartId:D}";
         return SendSafeAsync(
-            buyerId, scopeId, "delivered",
+            buyerId, scopeId, TarhElahiNotificationCodes.TypeDelivered,
             OrderNotifications.OrderDeliveredTitle,
             OrderNotifications.OrderDeliveredMessage,
             hint: null,
             $"/profile/orders/{rawId}",
             rawId,
-            $"{rawId}:delivered",
+            $"{rawId}:{TarhElahiNotificationCodes.TypeDelivered}",
             ct);
     }
 
@@ -57,7 +58,7 @@ public sealed class OrderNotificationPublisher(
     {
         var rawId = $"cart:{cartId:D}";
         return SendSafeAsync(
-            buyerId, scopeId, "order_status",
+            buyerId, scopeId, TarhElahiNotificationCodes.TypeOrderStatus,
             OrderNotifications.CarrierReturnedTitle,
             OrderNotifications.CarrierReturnedMessage,
             hint: null,
@@ -79,7 +80,7 @@ public sealed class OrderNotificationPublisher(
         };
 
         return SendSafeAsync(
-            buyerId, scopeId, "order_status",
+            buyerId, scopeId, TarhElahiNotificationCodes.TypeOrderStatus,
             OrderNotifications.CarrierReturnResolvedTitle,
             message,
             hint: null,
@@ -129,17 +130,17 @@ public sealed class OrderNotificationPublisher(
         }
 
         var sms = refundAmountNoor is > 0
-            ? new TarhElahiSmsDto { Kind = "refund", AmountNoor = refundAmountNoor.Value }
+            ? new TarhElahiSmsDto { Kind = TarhElahiNotificationCodes.SmsKindRefund, AmountNoor = refundAmountNoor.Value }
             : null;
 
         return SendSafeAsync(
-            buyerId, scopeId, "canceled",
+            buyerId, scopeId, TarhElahiNotificationCodes.TypeCanceled,
             title,
             message,
             hint: null,
             $"/profile/orders/{rawId}",
             rawId,
-            $"{rawId}:canceled:{operationId:D}",
+            $"{rawId}:{TarhElahiNotificationCodes.TypeCanceled}:{operationId:D}",
             ct,
             sms);
     }
@@ -159,17 +160,17 @@ public sealed class OrderNotificationPublisher(
             : Format(OrderNotifications.ParenthesizedNoteSuffix, reason.Trim());
         var message = Format(OrderNotifications.ClosedParcelRefundedMessage, reasonPart);
         var sms = refundAmountNoor is > 0
-            ? new TarhElahiSmsDto { Kind = "refund", AmountNoor = refundAmountNoor.Value }
+            ? new TarhElahiSmsDto { Kind = TarhElahiNotificationCodes.SmsKindRefund, AmountNoor = refundAmountNoor.Value }
             : null;
 
         return SendSafeAsync(
-            buyerId, scopeId, "refunded",
+            buyerId, scopeId, TarhElahiNotificationCodes.TypeRefunded,
             OrderNotifications.ClosedParcelRefundedTitle,
             message,
             hint: null,
             $"/profile/orders/{rawId}",
             rawId,
-            $"{rawId}:refunded:{operationId:D}",
+            $"{rawId}:{TarhElahiNotificationCodes.TypeRefunded}:{operationId:D}",
             ct,
             sms);
     }
@@ -180,9 +181,14 @@ public sealed class OrderNotificationPublisher(
         Guid batchId,
         decimal amountNoor,
         string? reason,
-        string? externalUserId = null,
+        string externalUserId,
         CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(externalUserId))
+        {
+            return Task.CompletedTask;
+        }
+
         var rawId = $"gift:{batchId:D}";
         var amountText = amountNoor % 1 == 0
             ? amountNoor.ToString("N0", CultureInfo.InvariantCulture)
@@ -192,11 +198,11 @@ public sealed class OrderNotificationPublisher(
             : Format(OrderNotifications.ParenthesizedNoteSuffix, reason.Trim());
         var message = Format(OrderNotifications.GiftNoorGrantedMessage, amountText, reasonPart);
         var sms = amountNoor > 0
-            ? new TarhElahiSmsDto { Kind = "gift", AmountNoor = amountNoor }
+            ? new TarhElahiSmsDto { Kind = TarhElahiNotificationCodes.SmsKindGift, AmountNoor = amountNoor }
             : null;
 
         return SendSafeAsync(
-            userId, scopeId, "confirmed",
+            userId, scopeId, TarhElahiNotificationCodes.TypeConfirmed,
             OrderNotifications.GiftNoorGrantedTitle,
             message,
             hint: null,
@@ -205,7 +211,7 @@ public sealed class OrderNotificationPublisher(
             $"{rawId}:granted:{userId:D}",
             ct,
             sms,
-            externalUserId);
+            externalUserId.Trim());
     }
 
     public Task NotifyOrderPaymentRejectedAsync(
@@ -218,13 +224,13 @@ public sealed class OrderNotificationPublisher(
         var message = Format(OrderNotifications.PaymentRejectedMessage, reasonPart);
 
         return SendSafeAsync(
-            buyerId, scopeId, "rejected",
+            buyerId, scopeId, TarhElahiNotificationCodes.TypeRejected,
             OrderNotifications.PaymentRejectedTitle,
             message,
             hint: null,
             $"/profile/orders/{rawId}",
             rawId,
-            $"{rawId}:rejected:{topUpId:D}",
+            $"{rawId}:{TarhElahiNotificationCodes.TypeRejected}:{topUpId:D}",
             ct);
     }
 
@@ -238,13 +244,13 @@ public sealed class OrderNotificationPublisher(
         var link = cartId.HasValue ? "/cart" : $"/profile/orders/{rawId}";
 
         return SendSafeAsync(
-            buyerId, scopeId, "payment_failed",
+            buyerId, scopeId, TarhElahiNotificationCodes.TypePaymentFailed,
             OrderNotifications.PaymentFailedTitle,
             message,
             hint: OrderNotifications.PaymentFailedHint,
             link,
             rawId,
-            $"{rawId}:payment_failed:{topUpId:D}",
+            $"{rawId}:{TarhElahiNotificationCodes.TypePaymentFailed}:{topUpId:D}",
             ct);
     }
 
@@ -253,13 +259,13 @@ public sealed class OrderNotificationPublisher(
     {
         var rawId = OrderRawId(cartId, topUpId);
         return SendSafeAsync(
-            buyerId, scopeId, "pending_verification",
+            buyerId, scopeId, TarhElahiNotificationCodes.TypePendingVerification,
             OrderNotifications.PaymentUnderReviewTitle,
             OrderNotifications.PaymentUnderReviewMessage,
             hint: null,
             $"/profile/orders/{rawId}",
             rawId,
-            $"{rawId}:pending_verification:{caseId}",
+            $"{rawId}:{TarhElahiNotificationCodes.TypePendingVerification}:{caseId}",
             ct);
     }
 
@@ -271,7 +277,7 @@ public sealed class OrderNotificationPublisher(
 
         return SendSafeAsync(
             buyerId, scopeId,
-            confirmed ? "confirmed" : "rejected",
+            confirmed ? TarhElahiNotificationCodes.TypeConfirmed : TarhElahiNotificationCodes.TypeRejected,
             confirmed ? OrderNotifications.ReviewResolvedConfirmedTitle : OrderNotifications.ReviewResolvedOtherTitle,
             confirmed
                 ? OrderNotifications.ReviewResolvedConfirmedMessage
