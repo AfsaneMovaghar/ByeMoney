@@ -17,6 +17,7 @@ using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Common.Generic;
 using ByeMoney.Domain.Modules.Identity.Users;
 using ByeMoney.Domain.Modules.Purchases;
+using ByeMoney.Domain.Modules.Settings;
 using ByeMoney.Domain.Modules.Wallet.Accounts;
 using ByeMoney.Domain.Modules.Wallet.Ledgers;
 using ByeMoney.Domain.Modules.Wallet.Wallets;
@@ -213,6 +214,8 @@ public sealed class AdminCartOrderTests
             .ReturnsAsync(new UserProvisioningResult(buyer, Created: false));
         var settings = new Mock<ISystemSettingRepository>();
         settings.Setup(x => x.GetRialToNoorConversionRateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(137);
+        settings.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("137");
         var carts = new CartService(store.Object, pricing.Object, users.Object, Mock.Of<IWalletRepository>(),
             settings.Object, Mock.Of<ICoursePurchaseRepository>(), Mock.Of<ITopUpRequestRepository>());
         var sync = new UserProfileSyncService(provisioning.Object, Mock.Of<ITarhElahiIntegrationClient>(),

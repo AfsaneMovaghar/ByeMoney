@@ -195,6 +195,8 @@ public class DuplicatePurchasePreventionTests
         var unitOfWorkMock = new Mock<IUnitOfWork>();
         var notifierMock = new Mock<ICoursePurchaseNotifier>();
         var settingsMock = new Mock<ISystemSettingRepository>();
+        settingsMock.Setup(s => s.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("10000");
 
         userRepoMock.Setup(r => r.GetByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(user);
 
@@ -264,6 +266,8 @@ public class DuplicatePurchasePreventionTests
         var unitOfWorkMock = new Mock<IUnitOfWork>();
         var notifierMock = new Mock<ICoursePurchaseNotifier>();
         var settingsMock = new Mock<ISystemSettingRepository>();
+        settingsMock.Setup(s => s.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("10000");
 
         userRepoMock.Setup(r => r.GetByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(user);
         tarhElahiClientMock.Setup(c => c.GetCourseAsync("concurrent-course", It.IsAny<CancellationToken>())).ReturnsAsync(course);
