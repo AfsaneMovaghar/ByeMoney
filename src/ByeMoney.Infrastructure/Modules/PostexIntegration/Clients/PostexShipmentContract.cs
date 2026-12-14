@@ -26,12 +26,11 @@ internal static class PostexShipmentContract
     public const bool ShipsLiquid = false;
 
     /// <summary>
-    /// خدمات اضافه خاموش‌اند تا با استعلام یکی بمانند.
+    /// خدمات اضافهٔ برچسب و پیامک خاموش‌اند؛ <c>request_packaging</c> از
+    /// <c>Cart.RequestPostexPackaging</c> فریزشده در لحظهٔ prepare خوانده می‌شود.
     /// نام شیء در ساخت <c>added_service</c> و در استعلام <c>value_added_service</c> است.
     /// </summary>
     public const bool RequestLabel = false;
-
-    public const bool RequestPackaging = false;
 
     public const bool RequestSmsNotification = false;
 

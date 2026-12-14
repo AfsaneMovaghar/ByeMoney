@@ -318,4 +318,108 @@ public sealed class CartRefreshTests
         _store.Verify(x => x.FailAsync(cart.Id, _buyer.Id.Value, false, cart.ReservationId, It.IsAny<CancellationToken>()), Times.Once);
         purchases.Verify(x => x.AddAsync(It.IsAny<CoursePurchase>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Fact]
+    public async Task PrepareAsync_FreezesRequestPostexPackaging_AndUpdatesOnReopen()
+    {
+        CartItemInput[] items = [new("prod-1", ProductItemType.Product, 1)];
+        var cart = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, "buyer", items, null, FinancialScope.TarheElahi);
+        var address = new ShippingAddress("v1", "تهران", "تهران", "1234567890", "خیابان ۱", "خریدار", "09120000000", "city-1");
+        CartQuoteItem[] quoteItems = [new("prod-1", "کالا", 100m, 0m, 0m, 100m, ProductItemType.Product, null, 1)];
+
+        _store.Setup(x => x.AcquireBuyerPrepareLockAsync(_buyer.Id.Value, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NoopDisposable.Instance);
+        _store.Setup(x => x.CreateAsync(It.IsAny<Cart>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<Cart>.Success(cart));
+        _store.Setup(x => x.FindAsync(cart.Id, _buyer.Id.Value, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cart);
+        _store.Setup(x => x.ReopenAsync(cart.Id, _buyer.Id.Value, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Callback(() => cart.Reopen())
+            .ReturnsAsync(() => Result<Cart>.Success(cart));
+        _store.Setup(x => x.SetQuoteAsync(
+                cart.Id, _buyer.Id.Value,
+                It.IsAny<IReadOnlyList<CartQuoteItem>>(), It.IsAny<decimal>(), It.IsAny<string?>(),
+                It.IsAny<ShippingAddress?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int?>(),
+                It.IsAny<decimal?>(), It.IsAny<decimal?>(), It.IsAny<bool>(),
+                It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Callback((Guid _, Guid _, IReadOnlyList<CartQuoteItem> qItems, decimal sAmt, string? sRule,
+                ShippingAddress? addr, string? oId, string? oLbl, int? oCity,
+                decimal? pkgAmt, decimal? estIrr, bool reqPkg, Guid _, CancellationToken _) =>
+                cart.SetQuote(qItems, sAmt, sRule, addr, oId, oLbl, oCity, pkgAmt, estIrr, reqPkg))
+            .ReturnsAsync(cart);
+        _store.Setup(x => x.SetQuoteAsync(
+                cart.Id, _buyer.Id.Value,
+                It.IsAny<IReadOnlyList<CartQuoteItem>>(), It.IsAny<decimal>(), It.IsAny<string?>(),
+                It.IsAny<ShippingAddress?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int?>(),
+                It.IsAny<decimal?>(), It.IsAny<decimal?>(),
+                It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Callback((Guid _, Guid _, IReadOnlyList<CartQuoteItem> qItems, decimal sAmt, string? sRule,
+                ShippingAddress? addr, string? oId, string? oLbl, int? oCity,
+                decimal? pkgAmt, decimal? estIrr, Guid _, CancellationToken _) =>
+                cart.SetQuote(qItems, sAmt, sRule, addr, oId, oLbl, oCity, pkgAmt, estIrr))
+            .ReturnsAsync(cart);
+
+        _pricing.Setup(x => x.TransitionAsync(It.IsAny<CartTransitionRequest>(), "check", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Success());
+
+        _pricing.SetupSequence(x => x.PrepareAsync(It.IsAny<CartQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<CartQuote>.Success(new CartQuote(
+                cart.ReservationId, "buyer", null, quoteItems,
+                OriginalTotalInNoor: 100m, ShippingAmountInNoor: 10m, ShippingRuleLabel: "برآورد پستکس",
+                PriceInNoor: 110m, ShippingAddress: address, ShippingOriginId: "ramsar",
+                PackagingAmountInNoor: 0m, EstimatedCarrierCostIrr: 500_000m,
+                RequestPostexPackaging: true)))
+            .ReturnsAsync(() => Result<CartQuote>.Success(new CartQuote(
+                cart.ReservationId, "buyer", null, quoteItems,
+                OriginalTotalInNoor: 100m, ShippingAmountInNoor: 15m, ShippingRuleLabel: "ارسال ثابت داخلی",
+                PriceInNoor: 115m, ShippingAddress: address, ShippingOriginId: "ramsar",
+                PackagingAmountInNoor: 5m, EstimatedCarrierCostIrr: null,
+                RequestPostexPackaging: false)));
+
+        var first = await Service().PrepareAsync(_buyer.Id.Value, cart.Id, items, null, default);
+        first.IsSuccess.Should().BeTrue();
+        cart.RequestPostexPackaging.Should().BeTrue();
+
+        cart.Fail();
+        cart.RecordSynchronization(true, null);
+
+        var second = await Service().PrepareAsync(_buyer.Id.Value, cart.Id, items, null, default);
+        second.IsSuccess.Should().BeTrue();
+        cart.RequestPostexPackaging.Should().BeFalse();
+        cart.PackagingAmountInNoor.Should().Be(5m);
+    }
+
+    [Fact]
+    public async Task PaidCart_PreservesFrozenRequestPostexPackaging_AndCannotBeMutated()
+    {
+        CartItemInput[] items = [new("prod-1", ProductItemType.Product, 1)];
+        var cart = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, "buyer", items, null, FinancialScope.TarheElahi);
+        var address = new ShippingAddress("v1", "تهران", "تهران", "1234567890", "خیابان ۱", "خریدار", "09120000000", "city-1");
+        CartQuoteItem[] quoteItems = [new("prod-1", "کالا", 100m, 0m, 0m, 100m, ProductItemType.Product, null, 1)];
+        cart.SetQuote(quoteItems, 10m, "برآورد پستکس", address, "ramsar", "رامسر", null, 0m, 500_000m, requestPostexPackaging: true);
+        cart.MarkPaid();
+
+        cart.SetQuote(quoteItems, 0m, "ارسال رایگان", address, "ramsar", "رامسر", null, 0m, null, requestPostexPackaging: false);
+        cart.RequestPostexPackaging.Should().BeTrue();
+
+        var reopen = () => cart.Reopen();
+        reopen.Should().Throw<InvalidOperationException>();
+        cart.RequestPostexPackaging.Should().BeTrue();
+
+        _store.Setup(x => x.AcquireBuyerPrepareLockAsync(_buyer.Id.Value, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NoopDisposable.Instance);
+        _store.Setup(x => x.CreateAsync(It.IsAny<Cart>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict));
+
+        var result = await Service().PrepareAsync(_buyer.Id.Value, cart.Id, items, null, default);
+        result.IsFailure.Should().BeTrue();
+        cart.RequestPostexPackaging.Should().BeTrue();
+        _pricing.Verify(x => x.PrepareAsync(It.IsAny<CartQuoteRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private sealed class NoopDisposable : IAsyncDisposable
+    {
+        public static readonly NoopDisposable Instance = new();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }

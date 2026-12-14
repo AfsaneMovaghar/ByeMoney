@@ -619,6 +619,27 @@ public sealed class CreatePhysicalShipmentTests
         client.Calls.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PassesFrozenRequestPostexPackagingToShipmentClient(bool frozenRequestPackaging)
+    {
+        var purchase = CreatePreparing();
+        var store = new FakeDeliveryStore(purchase, SampleAddress(), requestPostexPackaging: frozenRequestPackaging);
+        var repository = new FakeRepository(purchase);
+        var client = new FakeShipmentClient(PhysicalProductPurchase.PostexProvider)
+        {
+            Result = new ShipmentCreateResult(ShipmentCreateOutcome.Created, "1", "IR-1")
+        };
+
+        await new CreatePhysicalShipmentCommandHandler(
+            repository, store, [client], repository,
+            collectionTypes: new FixedCollection("courier_drop_off", "IR_POST", "EXPRESS"))
+            .Handle(new CreatePhysicalShipmentCommand(purchase.CartId), CancellationToken.None);
+
+        client.LastRequest!.RequestPackaging.Should().Be(frozenRequestPackaging);
+    }
+
     private static PhysicalProductPurchase CreatePreparing() =>
         CreatePreparing(SampleParcel());
 
@@ -698,13 +719,15 @@ public sealed class CreatePhysicalShipmentTests
         private readonly ShippingAddress? _address;
         private readonly string? _originId;
         private readonly int? _originCityId;
+        private readonly bool _requestPostexPackaging;
 
         public FakeDeliveryStore(
             PhysicalProductPurchase purchase,
             ShippingAddress? address,
             string? originId = "ramsar",
-            int? originCityId = null)
-            : this([purchase], address, originId, originCityId)
+            int? originCityId = null,
+            bool requestPostexPackaging = false)
+            : this([purchase], address, originId, originCityId, requestPostexPackaging)
         {
         }
 
@@ -712,12 +735,14 @@ public sealed class CreatePhysicalShipmentTests
             IReadOnlyList<PhysicalProductPurchase> purchases,
             ShippingAddress? address,
             string? originId = "ramsar",
-            int? originCityId = null)
+            int? originCityId = null,
+            bool requestPostexPackaging = false)
         {
             _purchases = purchases;
             _address = address;
             _originId = originId;
             _originCityId = originCityId;
+            _requestPostexPackaging = requestPostexPackaging;
         }
 
         public Task<PhysicalPurchaseOwner?> FindOwnerAsync(Guid purchaseId, CancellationToken ct)
@@ -749,6 +774,9 @@ public sealed class CreatePhysicalShipmentTests
 
         public Task<int?> GetCartShippingOriginCityIdAsync(Guid cartId, CancellationToken ct) =>
             Task.FromResult(_originCityId);
+
+        public Task<bool> GetCartRequestPostexPackagingAsync(Guid cartId, CancellationToken ct) =>
+            Task.FromResult(_requestPostexPackaging);
 
         public Task<IReadOnlyList<PhysicalDeliveryCandidate>> GetShippedAsync(
             DateTime shippedAtOrBeforeUtc, IReadOnlyCollection<string> providers, int limit,

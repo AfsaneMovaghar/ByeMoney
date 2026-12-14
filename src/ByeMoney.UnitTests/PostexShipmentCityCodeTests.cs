@@ -201,6 +201,25 @@ public sealed class PostexShipmentCityCodeTests
         parcel.GetProperty("added_service").GetProperty("request_sms_notification").GetBoolean().Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BulkBodySendsRequestPackagingFromRequestAndKeepsLabelAndSmsFalse(bool requestPackaging)
+    {
+        var http = new RecordingHandler();
+        var client = Client(http, new FakeCityCodeReader { Result = DeliveryCityCodeRead.Found(301) });
+
+        await client.CreateOrGetParcelAsync(
+            Request("city-mashhad") with { RequestPackaging = requestPackaging },
+            CancellationToken.None);
+
+        using var body = JsonDocument.Parse(http.LastPostBody!);
+        var added = body.RootElement.GetProperty("parcels").EnumerateArray().Single().GetProperty("added_service");
+        added.GetProperty("request_label").GetBoolean().Should().BeFalse();
+        added.GetProperty("request_packaging").GetBoolean().Should().Be(requestPackaging);
+        added.GetProperty("request_sms_notification").GetBoolean().Should().BeFalse();
+    }
+
     [Fact]
     public async Task BulkBodyListsEveryCartItemAndUsesAggregatedProperties()
     {

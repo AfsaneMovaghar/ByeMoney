@@ -223,6 +223,18 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
         decimal shippingAmountInNoor, string? shippingRuleLabel, ShippingAddress? shippingAddress,
         string? shippingOriginId, string? shippingOriginLabel, int? shippingOriginCityId,
         decimal? packagingAmountInNoor, decimal? estimatedCarrierCostIrr,
+        Guid reservationId, CancellationToken ct) =>
+        SetQuoteAsync(
+            id, buyerId, items, shippingAmountInNoor, shippingRuleLabel, shippingAddress,
+            shippingOriginId, shippingOriginLabel, shippingOriginCityId,
+            packagingAmountInNoor, estimatedCarrierCostIrr, false, reservationId, ct);
+
+    public Task<Cart> SetQuoteAsync(
+        Guid id, Guid buyerId, IReadOnlyList<CartQuoteItem> items,
+        decimal shippingAmountInNoor, string? shippingRuleLabel, ShippingAddress? shippingAddress,
+        string? shippingOriginId, string? shippingOriginLabel, int? shippingOriginCityId,
+        decimal? packagingAmountInNoor, decimal? estimatedCarrierCostIrr,
+        bool requestPostexPackaging,
         Guid reservationId, CancellationToken ct) => Run(async (_, db) =>
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -234,7 +246,7 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
             cart.SetQuote(
                 items, shippingAmountInNoor, shippingRuleLabel, shippingAddress,
                 shippingOriginId, shippingOriginLabel, shippingOriginCityId,
-                packagingAmountInNoor, estimatedCarrierCostIrr);
+                packagingAmountInNoor, estimatedCarrierCostIrr, requestPostexPackaging);
         }
 
         await db.SaveChangesAsync(ct);

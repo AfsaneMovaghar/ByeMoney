@@ -367,6 +367,11 @@ namespace ByeMoney.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<bool>("RequestPostexPackaging")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.PrimitiveCollection<string[]>("RequestedItemSignatures")
                         .IsRequired()
                         .HasColumnType("text[]");

@@ -26,6 +26,10 @@ public interface IPhysicalDeliveryStore
     /// <summary>شهر مبدأ فریزشده؛ null یعنی سفارش قدیمی و مانع ساخت مرسوله نیست.</summary>
     Task<int?> GetCartShippingOriginCityIdAsync(Guid cartId, CancellationToken ct);
 
+    /// <summary>درخواست بسته‌بندی پستکس فریزشدهٔ سبد؛ سفارش قدیمی پیش‌فرض false دارد.</summary>
+    Task<bool> GetCartRequestPostexPackagingAsync(Guid cartId, CancellationToken ct) =>
+        Task.FromResult(false);
+
     /// <summary>
     /// قلم‌های Shipped با زمان ارسال تا <paramref name="shippedAtOrBeforeUtc"/>؛ قدیمی‌ترها اول برمی‌گردند.
     /// <paramref name="providers"/> کلیدهای منبع برای استعلام بیرونی است؛ فهرست خالی یعنی همهٔ منابع.

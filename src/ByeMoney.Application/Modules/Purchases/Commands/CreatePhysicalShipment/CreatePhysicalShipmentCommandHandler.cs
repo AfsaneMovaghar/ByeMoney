@@ -68,11 +68,12 @@ public sealed class CreatePhysicalShipmentCommandHandler(
             throw new DomainException(OrderErrors.ShipmentOriginCityMismatch);
         }
 
+        var requestPackaging = await deliveryStore.GetCartRequestPostexPackagingAsync(request.CartId, ct);
         var dispatch = await ResolveDispatchAsync(ct);
         var claimed = await ClaimAsync(request.CartId, request.BoxTypeId, owner, ct);
 
         var createResult = await client.CreateOrGetParcelAsync(
-            BuildRequest(request.CartId, claimed.Parcel, address, originId, dispatch), ct);
+            BuildRequest(request.CartId, claimed.Parcel, address, originId, dispatch, requestPackaging), ct);
 
         if (createResult.Outcome == ShipmentCreateOutcome.Uncertain)
         {
@@ -340,7 +341,8 @@ public sealed class CreatePhysicalShipmentCommandHandler(
         ShipmentParcelDetails parcel,
         ShippingAddress address,
         string originId,
-        ShipmentDispatch dispatch) =>
+        ShipmentDispatch dispatch,
+        bool requestPackaging) =>
         new(
             new ShipmentParty(
                 address.RecipientName,
@@ -358,7 +360,8 @@ public sealed class CreatePhysicalShipmentCommandHandler(
             OriginId: originId.Trim(),
             CollectionType: dispatch.CollectionType,
             CourierCode: dispatch.CourierCode,
-            ServiceType: dispatch.ServiceType);
+            ServiceType: dispatch.ServiceType,
+            RequestPackaging: requestPackaging);
 
     private sealed record ShipmentDispatch(string CollectionType, string CourierCode, string ServiceType)
     {

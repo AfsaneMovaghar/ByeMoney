@@ -144,7 +144,8 @@ public sealed class CartPricingClient(HttpClient http) : ICartPricingClient
             hasProduct ? originLabel : null,
             hasProduct ? wire.ShippingOriginCityId : null,
             hasProduct ? wire.PackagingAmountInNoor : 0m,
-            hasProduct ? wire.EstimatedCarrierCostIrr : null);
+            hasProduct ? wire.EstimatedCarrierCostIrr : null,
+            hasProduct && wire.RequestPostexPackaging == true);
     }
 
     private static decimal? NormalizeSupplyCostAmount(decimal? amount) =>

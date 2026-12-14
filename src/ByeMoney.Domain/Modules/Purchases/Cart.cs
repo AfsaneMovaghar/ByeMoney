@@ -40,6 +40,7 @@ public sealed class Cart
 
     public decimal ShippingAmountInNoor { get; private set; }
     public decimal? PackagingAmountInNoor { get; private set; }
+    public bool RequestPostexPackaging { get; private set; }
     public decimal? EstimatedCarrierCostIrr { get; private set; }
     public decimal? ActualCarrierCostIrr { get; private set; }
     public string? ActualCarrierCostCurrency { get; private set; }
@@ -234,7 +235,8 @@ public sealed class Cart
         string? shippingOriginLabel = null,
         int? shippingOriginCityId = null,
         decimal? packagingAmountInNoor = null,
-        decimal? estimatedCarrierCostIrr = null)
+        decimal? estimatedCarrierCostIrr = null,
+        bool requestPostexPackaging = false)
     {
         if (Status != CartStatus.Preparing)
         {
@@ -293,6 +295,7 @@ public sealed class Cart
         CouponDiscountInNoor = items.Sum(x => x.CouponDiscountInNoor);
         ShippingAmountInNoor = IsAdminFree ? 0m : shippingAmountInNoor;
         PackagingAmountInNoor = hasProduct ? (IsAdminFree ? 0m : packagingAmountInNoor) : 0m;
+        RequestPostexPackaging = hasProduct && requestPostexPackaging;
         EstimatedCarrierCostIrr = hasProduct ? estimatedCarrierCostIrr : null;
         ShippingRuleLabel = string.IsNullOrWhiteSpace(shippingRuleLabel) ? null : shippingRuleLabel.Trim();
         ShippingAddress = hasProduct ? shippingAddress : null;
@@ -348,6 +351,7 @@ public sealed class Cart
         CouponDiscountInNoor = 0;
         SalesSnapshotVersion = 0;
         ShippingAmountInNoor = 0;
+        RequestPostexPackaging = false;
         ShippingRuleLabel = null;
         ShippingOriginId = null;
         ShippingOriginLabel = null;

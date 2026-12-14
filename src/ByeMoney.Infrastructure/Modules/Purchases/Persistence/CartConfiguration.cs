@@ -24,6 +24,7 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
         b.Property(x => x.RequestedItemSignatures).HasColumnType("text[]");
         b.Property(x => x.ShippingAmountInNoor).HasPrecision(18, 4).HasDefaultValue(0m);
         b.Property(x => x.PackagingAmountInNoor).HasPrecision(18, 4);
+        b.Property(x => x.RequestPostexPackaging).HasDefaultValue(false);
         b.Property(x => x.EstimatedCarrierCostIrr).HasPrecision(18, 0);
         b.Property(x => x.ActualCarrierCostIrr).HasPrecision(18, 0);
         b.Property(x => x.ActualCarrierCostCurrency).HasMaxLength(10);

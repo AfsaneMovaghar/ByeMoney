@@ -107,6 +107,38 @@ public sealed class CartPricingClientTests
     }
 
     [Theory]
+    [InlineData("", false)]
+    [InlineData(""" ,"requestPostexPackaging":false""", false)]
+    [InlineData(""" ,"requestPostexPackaging":true""", true)]
+    [InlineData(""" ,"requestPostexPackaging":null""", false)]
+    public async Task ProductQuoteReadsOptionalRequestPostexPackaging(string extraJson, bool expected)
+    {
+        var client = Client(new CapturingHandler(QuoteJson(
+            ProductItemJson,
+            FullAddressJson + extraJson)));
+
+        var result = await client.PrepareAsync(
+            new CartQuoteRequest(CartId, "buyer", null, [new CartItemInput("p", ProductItemType.Product, 1)]), default);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.RequestPostexPackaging.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task CourseOnlyQuoteIgnoresRequestPostexPackaging()
+    {
+        const string courseJson = """{"externalCourseId":"c","type":"course","title":"Course","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""";
+        var client = Client(new CapturingHandler(QuoteJson(
+            courseJson,
+            FullAddressJson + """ ,"requestPostexPackaging":true""")));
+
+        var result = await client.PrepareAsync(new CartQuoteRequest(CartId, "buyer", null, [new CartItemInput("c")]), default);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.RequestPostexPackaging.Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData(""" "addressSnapshot":null,"addressVersion":null """)]
     [InlineData(""" "addressSnapshot":{"province":"P","city":"C","fullAddress":"Street 1","recipientName":"R","recipientPhone":"09120000000"},"addressVersion":null,"shippingOriginId":"ramsar" """)]

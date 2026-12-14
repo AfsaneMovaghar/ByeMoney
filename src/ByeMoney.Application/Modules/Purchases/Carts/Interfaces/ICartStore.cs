@@ -24,6 +24,14 @@ public interface ICartStore
         decimal? packagingAmountInNoor, decimal? estimatedCarrierCostIrr,
         Guid reservationId, CancellationToken ct) =>
         SetQuoteAsync(id, buyerId, items, shippingAmountInNoor, shippingRuleLabel, shippingAddress, shippingOriginId, shippingOriginLabel, shippingOriginCityId, reservationId, ct);
+    Task<Cart> SetQuoteAsync(
+        Guid id, Guid buyerId, IReadOnlyList<CartQuoteItem> items,
+        decimal shippingAmountInNoor, string? shippingRuleLabel, ShippingAddress? shippingAddress,
+        string? shippingOriginId, string? shippingOriginLabel, int? shippingOriginCityId,
+        decimal? packagingAmountInNoor, decimal? estimatedCarrierCostIrr,
+        bool requestPostexPackaging,
+        Guid reservationId, CancellationToken ct) =>
+        SetQuoteAsync(id, buyerId, items, shippingAmountInNoor, shippingRuleLabel, shippingAddress, shippingOriginId, shippingOriginLabel, shippingOriginCityId, packagingAmountInNoor, estimatedCarrierCostIrr, reservationId, ct);
     Task<Result<Cart>> PayAsync(
         Guid id,
         Guid buyerId,

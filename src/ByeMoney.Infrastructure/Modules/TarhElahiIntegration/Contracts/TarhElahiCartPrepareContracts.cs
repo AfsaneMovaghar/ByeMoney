@@ -38,7 +38,8 @@ internal sealed record TarhElahiCartPrepareResponse(
     string? ShippingOriginLabel = null,
     int? ShippingOriginCityId = null,
     decimal? PackagingAmountInNoor = null,
-    decimal? EstimatedCarrierCostIrr = null);
+    decimal? EstimatedCarrierCostIrr = null,
+    bool? RequestPostexPackaging = null);
 
 /// <summary>
 /// آدرس تحویل در پاسخ prepare (I09-PH). <c>postalCode</c> اختیاری است.

@@ -398,7 +398,7 @@ public sealed class PostexShipmentClient(
                     added_service = new
                     {
                         request_label = PostexShipmentContract.RequestLabel,
-                        request_packaging = PostexShipmentContract.RequestPackaging,
+                        request_packaging = request.RequestPackaging,
                         request_sms_notification = PostexShipmentContract.RequestSmsNotification
                     }
                 }

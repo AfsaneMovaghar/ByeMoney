@@ -515,6 +515,26 @@ public sealed class CartPostgresTests : IAsyncLifetime
     }
 
     [CartPostgresFact]
+    public async Task RequestPostexPackagingIsPersistedAndReplacedOnReopen()
+    {
+        var address = new ShippingAddress("v1", "ProvinceA", "CityA", null, "StreetA 1", "RecipientA", "09120000001", "city-a");
+        var cart = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, [new CartItemInput("book", ProductItemType.Product, 1)], null, FinancialScope.TarheElahi);
+        (await Store.CreateAsync(cart, default)).IsSuccess.Should().BeTrue();
+        CartQuoteItem[] quote = [new("book", "Book", 50, 0, 0, 50, ProductItemType.Product, null, 1)];
+
+        await Store.SetQuoteAsync(cart.Id, _buyer.Id.Value, quote, 10m, "برآورد پستکس", address, "ramsar", "رامسر", null, 0m, 500_000m, true, cart.ReservationId, default);
+        (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!.RequestPostexPackaging.Should().BeTrue();
+
+        await Store.FailAsync(cart.Id, _buyer.Id.Value, false, cart.ReservationId, default);
+        await Store.RecordSynchronizationAsync(cart.Id, _buyer.Id.Value, true, null, cart.ReservationId, default);
+        var reopened = (await Store.ReopenAsync(cart.Id, _buyer.Id.Value, cart.ReservationId, default)).Value;
+        (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!.RequestPostexPackaging.Should().BeFalse();
+
+        await Store.SetQuoteAsync(cart.Id, _buyer.Id.Value, quote, 15m, "ارسال ثابت داخلی", address, "ramsar", "رامسر", null, 5m, null, false, reopened.ReservationId, default);
+        (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!.RequestPostexPackaging.Should().BeFalse();
+    }
+
+    [CartPostgresFact]
     public async Task CourseOnlyQuoteStoresNoShippingAddress()
     {
         var address = new ShippingAddress("v1", "ProvinceA", "CityA", null, "StreetA 1", "RecipientA", "09120000001");

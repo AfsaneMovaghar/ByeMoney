@@ -55,6 +55,13 @@ public sealed class PhysicalDeliveryStore(
         return cart?.ShippingOriginCityId;
     }
 
+    public Task<bool> GetCartRequestPostexPackagingAsync(Guid cartId, CancellationToken ct) =>
+        db.Set<Cart>()
+            .AsNoTracking()
+            .Where(x => x.Id == cartId)
+            .Select(x => x.RequestPostexPackaging)
+            .SingleOrDefaultAsync(ct);
+
     public async Task<IReadOnlyList<PhysicalDeliveryCandidate>> GetShippedAsync(
         DateTime shippedAtOrBeforeUtc,
         IReadOnlyCollection<string> providers,

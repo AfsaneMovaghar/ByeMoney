@@ -47,7 +47,8 @@ public sealed record ShipmentCreateRequest(
     string? OriginId = null,
     string? CollectionType = null,
     string? CourierCode = null,
-    string? ServiceType = null);
+    string? ServiceType = null,
+    bool RequestPackaging = false);
 
 public enum ShipmentCreateOutcome
 {
