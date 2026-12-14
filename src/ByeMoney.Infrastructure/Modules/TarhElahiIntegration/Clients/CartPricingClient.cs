@@ -100,14 +100,14 @@ public sealed class CartPricingClient(HttpClient http) : ICartPricingClient
 
         var items = wire.Items
             .Select(x => new CartQuoteItem(
-                x.ExternalCourseId,
+                x.ExternalCourseId.Trim(),
                 x.Title,
                 x.BasePriceInNoor,
                 x.ItemDiscountInNoor,
                 x.CouponDiscountInNoor,
                 x.PriceInNoor,
                 x.Type,
-                x.ParentExternalId,
+                x.ParentExternalId?.Trim(),
                 x.Quantity,
                 ToParcel(x),
                 NormalizeSupplyCostAmount(x.UnitSupplyCostAmount),
@@ -234,7 +234,7 @@ public sealed class CartPricingClient(HttpClient http) : ICartPricingClient
         ProductItemType.CourseChapter => !string.IsNullOrWhiteSpace(item.ParentExternalId) && item.Quantity == 1,
         ProductItemType.Course => item.ParentExternalId is null && item.Quantity == 1,
         ProductItemType.Product =>
-            ProductParentRule.IsValid(item.ExternalCourseId ?? string.Empty, item.ParentExternalId) &&
+            ProductParentRule.IsValid((item.ExternalCourseId ?? string.Empty).Trim(), item.ParentExternalId?.Trim()) &&
             item.Quantity >= 1,
         _ => false
     };

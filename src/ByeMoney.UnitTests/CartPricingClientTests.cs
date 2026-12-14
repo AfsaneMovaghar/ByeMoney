@@ -62,6 +62,7 @@ public sealed class CartPricingClientTests
     [InlineData("""{"externalCourseId":"c","type":"course","parentExternalId":"parent","title":"دوره","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
     [InlineData("""{"externalCourseId":"c","type":"course","quantity":2,"title":"دوره","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":20}""")]
     [InlineData("""{"externalCourseId":"c","type":"product","parentExternalId":"c","title":"کالا","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
+    [InlineData("""{"externalCourseId":"c","type":"product","parentExternalId":" c ","title":"کالا","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
     [InlineData("""{"externalCourseId":"c","type":"product","parentExternalId":"   ","title":"کالا","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
     [InlineData("""{"type":"course","title":"دوره","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
     public async Task QuoteViolatingTarhElahiCatalogShapeIsInvalid(string itemJson)
