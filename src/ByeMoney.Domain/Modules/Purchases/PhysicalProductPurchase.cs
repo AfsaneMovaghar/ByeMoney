@@ -13,6 +13,7 @@ public class PhysicalProductPurchase : BaseEntity<PhysicalProductPurchaseId>
     public string SellerId { get; private set; } = null!;
     public UserId BuyerId { get; private set; }
     public string ExternalProductId { get; private set; } = null!;
+    public string? ExternalParentId { get; private set; }
     public string ProductTitle { get; private set; } = null!;
 
     /// <summary>عوامل مرسولهٔ فریزشدهٔ همین قلم؛ برای خرید قدیمی بدون این عوامل null است.</summary>
@@ -196,10 +197,17 @@ public class PhysicalProductPurchase : BaseEntity<PhysicalProductPurchaseId>
         decimal? itemDiscountInNoor = null,
         decimal? couponDiscountInNoor = null,
         decimal? unitSupplyCostAmount = null,
-        string? unitSupplyCostCurrency = null)
+        string? unitSupplyCostCurrency = null,
+        string? externalParentId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(externalProductId);
         ArgumentException.ThrowIfNullOrWhiteSpace(productTitle);
+        var normalizedExternalProductId = externalProductId.Trim();
+        var normalizedExternalParentId = externalParentId?.Trim();
+        if (!ProductParentRule.IsValid(normalizedExternalProductId, normalizedExternalParentId))
+        {
+            throw new DomainException(DomainErrors.ProductSnapshot_InvalidItemTypeOrParent);
+        }
         if (quantity < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(quantity));
@@ -224,7 +232,8 @@ public class PhysicalProductPurchase : BaseEntity<PhysicalProductPurchaseId>
             ScopeId = FinancialScope.Require(scopeId),
             SellerId = FinancialScope.TarheElahi,
             BuyerId = buyerId,
-            ExternalProductId = externalProductId.Trim(),
+            ExternalProductId = normalizedExternalProductId,
+            ExternalParentId = normalizedExternalParentId,
             ProductTitle = productTitle.Trim(),
             Parcel = parcel,
             Quantity = quantity,

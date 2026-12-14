@@ -103,7 +103,8 @@ public static class CartPayment
                     item.ItemDiscountInNoor,
                     item.CouponDiscountInNoor,
                     item.UnitSupplyCostAmount,
-                    item.UnitSupplyCostCurrency);
+                    item.UnitSupplyCostCurrency,
+                    item.ParentExternalId);
 
                 if (amount == 0)
                 {

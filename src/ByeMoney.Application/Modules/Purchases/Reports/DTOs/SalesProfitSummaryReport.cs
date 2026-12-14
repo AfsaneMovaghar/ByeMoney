@@ -49,4 +49,5 @@ public sealed record SalesProfitProductSummaryItem(
     decimal? ProfitBeforeGiftInIrr,
     decimal? NetItemDiscountInNoor,
     decimal? ProfitInNoor,
-    IReadOnlyList<decimal> ReferenceRialPerNoorRates);
+    IReadOnlyList<decimal> ReferenceRialPerNoorRates,
+    string? ExternalParentId = null);

@@ -115,7 +115,7 @@ public sealed class PurchaseHistoryReader(ApplicationDbContext db) : IPurchaseHi
                     row.Buyer.FirstName,
                     row.Buyer.LastName,
                     ProductItemType.Product,
-                    null,
+                    row.Purchase.ExternalParentId,
                     row.Purchase.DeliveryStatus,
                     row.Purchase.ExternalProductId,
                     row.Purchase.Quantity,

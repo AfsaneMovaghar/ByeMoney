@@ -864,6 +864,10 @@ namespace ByeMoney.Infrastructure.Migrations
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("Preparing");
 
+                    b.Property<string>("ExternalParentId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("ExternalProductId")
                         .IsRequired()
                         .HasMaxLength(100)
