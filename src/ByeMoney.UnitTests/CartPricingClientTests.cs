@@ -61,7 +61,9 @@ public sealed class CartPricingClientTests
     [InlineData("""{"externalCourseId":"c","type":"course_chapter","title":"فصل","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
     [InlineData("""{"externalCourseId":"c","type":"course","parentExternalId":"parent","title":"دوره","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
     [InlineData("""{"externalCourseId":"c","type":"course","quantity":2,"title":"دوره","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":20}""")]
-    [InlineData("""{"externalCourseId":"c","type":"product","parentExternalId":"parent","title":"کالا","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
+    [InlineData("""{"externalCourseId":"c","type":"product","parentExternalId":"c","title":"کالا","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
+    [InlineData("""{"externalCourseId":"c","type":"product","parentExternalId":" c ","title":"کالا","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
+    [InlineData("""{"externalCourseId":"c","type":"product","parentExternalId":"   ","title":"کالا","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
     [InlineData("""{"type":"course","title":"دوره","basePriceInNoor":10,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":10}""")]
     public async Task QuoteViolatingTarhElahiCatalogShapeIsInvalid(string itemJson)
     {
@@ -184,6 +186,27 @@ public sealed class CartPricingClientTests
         result.IsSuccess.Should().BeTrue();
         result.Value.Items.Single().Parcel.Should().Be(
             new ParcelFacts(750, 15, 10, 20, 60_000_000, true, 5));
+    }
+
+    [Fact]
+    public async Task ProductVariantQuoteCarriesParentExternalIdAndParcelFacts()
+    {
+        const string variantId = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
+        const string variantItem = """{"externalCourseId":"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d","type":"product","parentExternalId":"prod-cheese","quantity":2,"title":"پنیر محلی - ۲ کیلویی","basePriceInNoor":200,"itemDiscountInNoor":0,"couponDiscountInNoor":0,"priceInNoor":400,"unitSupplyCostAmount":900000,"unitSupplyCostCurrency":"IRR","parcel":{"weightGrams":4000,"lengthCm":20,"widthCm":15,"heightCm":20,"declaredValueIrr":40000000,"isFragile":false,"boxTypeId":6}}""";
+        var client = Client(new CapturingHandler(QuoteJson(variantItem, FullAddressJson)));
+
+        var result = await client.PrepareAsync(
+            new CartQuoteRequest(CartId, "buyer", null, [new CartItemInput(variantId, ProductItemType.Product, 2)]), default);
+
+        result.IsSuccess.Should().BeTrue();
+        var item = result.Value.Items.Single();
+        item.ExternalItemId.Should().Be(variantId);
+        item.ParentExternalId.Should().Be("prod-cheese");
+        item.Title.Should().Be("پنیر محلی - ۲ کیلویی");
+        item.Quantity.Should().Be(2);
+        item.UnitSupplyCostAmount.Should().Be(900000);
+        item.UnitSupplyCostCurrency.Should().Be("IRR");
+        item.Parcel.Should().Be(new ParcelFacts(4000, 20, 15, 20, 40_000_000, false, 6));
     }
 
     [Theory]

@@ -74,6 +74,7 @@ public class PhysicalProductPurchaseConfiguration : IEntityTypeConfiguration<Phy
         builder.HasIndex(x => x.BuyerId);
 
         builder.Property(x => x.ExternalProductId).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.ExternalParentId).HasMaxLength(ProductParentRule.MaxParentIdLength);
         builder.Property(x => x.ProductTitle).HasMaxLength(255).IsRequired();
         builder.Property(x => x.Quantity).IsRequired();
         builder.OwnsOne(x => x.Parcel, parcel =>

@@ -248,7 +248,7 @@ public sealed class Cart
             !IsWholeNonNegativeNoor(shippingAmountInNoor) ||
             items.Any(HasInvalidPrice) ||
             items.GroupBy(x => (x.ExternalItemId, x.Type)).Any(g => g.Count() > 1) ||
-            items.Any(x => !Enum.IsDefined(x.Type) || !ProductParentRule.IsValid(x.ExternalItemId, x.ParentExternalId)))
+            items.Any(x => !Enum.IsDefined(x.Type) || !ProductParentRule.IsValid(x.ExternalItemId.Trim(), x.ParentExternalId?.Trim())))
         {
             throw new ArgumentException(nameof(items));
         }
@@ -277,12 +277,12 @@ public sealed class Cart
 
         _items.Clear();
         _items.AddRange(items.Select(x => new CartItem(
-            x.ExternalItemId,
+            x.ExternalItemId.Trim(),
             x.Title,
             x.BasePriceInNoor,
             IsAdminFree ? 0m : x.PriceInNoor,
             x.Type,
-            x.ParentExternalId,
+            x.ParentExternalId?.Trim(),
             x.Quantity,
             x.ItemDiscountInNoor,
             x.CouponDiscountInNoor,

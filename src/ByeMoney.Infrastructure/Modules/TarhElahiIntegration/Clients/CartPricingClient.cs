@@ -100,14 +100,14 @@ public sealed class CartPricingClient(HttpClient http) : ICartPricingClient
 
         var items = wire.Items
             .Select(x => new CartQuoteItem(
-                x.ExternalCourseId,
+                x.ExternalCourseId.Trim(),
                 x.Title,
                 x.BasePriceInNoor,
                 x.ItemDiscountInNoor,
                 x.CouponDiscountInNoor,
                 x.PriceInNoor,
                 x.Type,
-                x.ParentExternalId,
+                x.ParentExternalId?.Trim(),
                 x.Quantity,
                 ToParcel(x),
                 NormalizeSupplyCostAmount(x.UnitSupplyCostAmount),
@@ -228,13 +228,15 @@ public sealed class CartPricingClient(HttpClient http) : ICartPricingClient
     }
 
     /// <summary>
-    /// قاعدهٔ کاتالوگ طرح الهی: فصل والد دارد و تک‌تایی است، دوره والد ندارد و تک‌تایی است، کالا والد ندارد.
+    /// قاعدهٔ کاتالوگ طرح الهی: فصل والد دارد و تک‌تایی است، دوره والد ندارد و تک‌تایی است، کالا می‌تواند والد اختیاری (برای تنوع) داشته باشد.
     /// </summary>
     private static bool HasValidCatalogShape(TarhElahiCartPrepareResponseItem item) => item.Type switch
     {
         ProductItemType.CourseChapter => !string.IsNullOrWhiteSpace(item.ParentExternalId) && item.Quantity == 1,
         ProductItemType.Course => item.ParentExternalId is null && item.Quantity == 1,
-        ProductItemType.Product => item.ParentExternalId is null && item.Quantity >= 1,
+        ProductItemType.Product =>
+            ProductParentRule.IsValid((item.ExternalCourseId ?? string.Empty).Trim(), item.ParentExternalId?.Trim()) &&
+            item.Quantity >= 1,
         _ => false
     };
 

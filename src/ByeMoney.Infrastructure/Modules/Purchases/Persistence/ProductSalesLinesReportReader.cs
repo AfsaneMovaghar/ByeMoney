@@ -44,7 +44,9 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
 
         if (externalProductId is not null)
         {
-            query = query.Where(x => x.pp.ExternalProductId == externalProductId);
+            query = query.Where(x =>
+                x.pp.ExternalProductId == externalProductId ||
+                x.pp.ExternalParentId == externalProductId);
         }
 
         if (!string.IsNullOrEmpty(normalizedSearch))
@@ -52,6 +54,7 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
             var lowerTerm = normalizedSearch.ToLowerInvariant();
             query = query.Where(x =>
                 x.pp.ExternalProductId.ToLower().Contains(lowerTerm) ||
+                (x.pp.ExternalParentId != null && x.pp.ExternalParentId.ToLower().Contains(lowerTerm)) ||
                 (x.pp.ProductTitle ?? "")
                     .Replace("ي", "ی")
                     .Replace("ك", "ک")
@@ -73,6 +76,7 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
                 x.pp.ScopeId,
                 PurchasedAtUtc = x.pp.CreatedAtUtc,
                 x.pp.ExternalProductId,
+                x.pp.ExternalParentId,
                 x.pp.ProductTitle,
                 x.pp.Quantity,
                 x.pp.CancelledQuantity,
@@ -157,7 +161,8 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
                 profit.ProfitCompletenessStatus,
                 profit.MissingComponents,
                 profit.NetItemDiscountInNoor,
-                profit.ProductProfitInNoor);
+                profit.ProductProfitInNoor,
+                x.ExternalParentId);
         }).ToList();
 
         return new PurchasePage<ProductSalesLineReportItem>(items, page, pageSize, totalCount);

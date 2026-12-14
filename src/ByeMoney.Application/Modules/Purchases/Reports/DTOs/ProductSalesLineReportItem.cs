@@ -53,4 +53,5 @@ public sealed record ProductSalesLineReportItem(
     string ProfitCompletenessStatus,
     IReadOnlyList<string> MissingComponents,
     decimal? NetItemDiscountInNoor,
-    decimal? ProductProfitInNoor);
+    decimal? ProductProfitInNoor,
+    string? ExternalParentId = null);

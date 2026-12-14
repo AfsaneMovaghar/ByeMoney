@@ -338,6 +338,29 @@ public class SalesProfitSummaryTests
         report.Products.Single(item => item.ExternalProductId == "ready").ProfitInNoor.Should().Be(9.9m);
     }
 
+    [Fact]
+    public void Summary_PreservesExternalParentId_ForVariantsAndNullForStandalone()
+    {
+        var profit1 = PhysicalProductProfitCalculator.Compute(1, 0, 100m, 0m, 0m, 500000m, 10000m, 0m, 0m, 0m);
+        var profit2 = PhysicalProductProfitCalculator.Compute(1, 0, 200m, 0m, 0m, 900000m, 10000m, 0m, 0m, 0m);
+        var profitStandalone = PhysicalProductProfitCalculator.Compute(1, 0, 50m, 0m, 0m, 200000m, 10000m, 0m, 0m, 0m);
+
+        var report = SalesProfitSummaryAggregator.Aggregate(
+            FromUtc,
+            ToUtc,
+            FinancialScope.TarheElahi,
+            [Order(0m, 0m, 0m, profit1, profit2, profitStandalone)],
+            [
+                new SalesProfitProductLine("cheese-1kg", "پنیر ۱ کیلویی", FromUtc, profit1, "parent-cheese"),
+                new SalesProfitProductLine("cheese-2kg", "پنیر ۲ کیلویی", FromUtc.AddMinutes(1), profit2, "parent-cheese"),
+                new SalesProfitProductLine("butter", "کره", FromUtc.AddMinutes(2), profitStandalone, null)
+            ]);
+
+        report.Products.Single(p => p.ExternalProductId == "cheese-1kg").ExternalParentId.Should().Be("parent-cheese");
+        report.Products.Single(p => p.ExternalProductId == "cheese-2kg").ExternalParentId.Should().Be("parent-cheese");
+        report.Products.Single(p => p.ExternalProductId == "butter").ExternalParentId.Should().BeNull();
+    }
+
     private static PhysicalOrderMarginFigures Order(
         decimal shippingCharged,
         decimal shippingRefunded,

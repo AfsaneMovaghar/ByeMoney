@@ -49,6 +49,7 @@ public sealed class SalesProfitSummaryReader(ApplicationDbContext db) : ISalesPr
             {
                 purchase.CartId,
                 purchase.ExternalProductId,
+                purchase.ExternalParentId,
                 purchase.ProductTitle,
                 purchase.CreatedAtUtc,
                 purchase.Quantity,
@@ -94,7 +95,8 @@ public sealed class SalesProfitSummaryReader(ApplicationDbContext db) : ISalesPr
                 line.ExternalProductId,
                 line.ProductTitle,
                 line.CreatedAtUtc,
-                profit));
+                profit,
+                line.ExternalParentId));
 
             if (!linesByCart.TryGetValue(line.CartId, out var cartLines))
             {

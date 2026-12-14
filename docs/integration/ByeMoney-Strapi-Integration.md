@@ -232,7 +232,7 @@ source/type قرارداد فعلی‌اند؛ slug برای مسیر نمایش
 |---|---|
 | فصل | `source=tarh_elahi`، `type=course_chapter`، `externalId=chapter.integrationId`، `parentExternalId=course.documentId`، `title=chapter.title`، `priceNoor=chapter.price`، `duration=chapter.duration` با پیش‌فرض `00:00`، `updatedAt=course.updatedAt` |
 | نمایش/فروش‌پذیری فصل | `slug` از slug والد و شماره نمایشی فصل؛ `published` از publishedAt والد؛ `available` از انتشار و isChaptered والد |
-| محصول | `source=tarh_elahi`، `type=product`، `externalId=product.documentId`، `parentExternalId=null`، عنوان/slug/updatedAt از محصول، `priceNoor=product.price` و `stock` از موجودی |
+| محصول | `source=tarh_elahi`، `type=product`، `externalId=product.documentId` (یا شناسهٔ یکتای تنوع برای تنوع محصول)، `parentExternalId=null` برای محصول مستقل و `parentProduct.documentId` برای تنوع محصول، عنوان/slug/updatedAt از محصول، `priceNoor=product.price` و `stock` از موجودی |
 | فروش‌پذیری محصول | `published` از publishedAt؛ `available` از انتشار، isAvailable و stock؛ مقدارهای پیش‌فرض فعلی جای پذیرش صحت داده را نمی‌گیرند |
 
 خروجی موجود محصول، `purchasePriceNoor` nullable را نیز از `product.purchasePrice` برمی‌گرداند؛ طبق D07 این مشاهده الزام کنترل کف قیمت یا افزودن آن به Snapshot خرید فاز اول ایجاد نمی‌کند. شناسهٔ عددی component و slug هویت مالی فصل نیستند؛ شناسهٔ قدیمی enrolledChapters فقط با نگاشت داخلی Strapi حفظ می‌شود.
@@ -490,7 +490,7 @@ Paid و دادهٔ لازم برای ارسال در همان تراکنش مح�
 
 افزونهٔ بای‌مانی، ۲۱ اکتبر:
 
-- ورودی checkout بای‌مانی فقط `cartId,items,couponCode` است (BND-09). آداپتور `CartPricingClient` سبد فقط دوره/فصل تک‌تایی را با قالب قدیمی `externalCourseIds` و سبد دارای کالا یا تعداد بیش از یک را با `items` به prepare استرپی می‌فرستد و ردیف پاسخ (`externalCourseId`) را به `externalItemId` عام نگاشت می‌کند؛ قرارداد سرور به سرور استرپی تغییر نکرده است. `type` پاسخ prepare به enum دامنهٔ `Course|CourseChapter|Product` نگاشت می‌شود. قاعدهٔ کاتالوگ طرح الهی (فصل والد دارد و تک‌تایی است، دوره والد ندارد و تک‌تایی است، کالا والد ندارد) فقط در همین آداپتور بررسی می‌شود و نقض آن `CART_INVALID` است؛ Domain فقط قاعدهٔ عام «والد اختیاری، حداکثر ۱۰۰ نویسه و نابرابر با شناسهٔ خود قلم» را نگه می‌دارد. هویت، قیمت یا والد از بدنهٔ کاربر خوانده نمی‌شود.
+- ورودی checkout بای‌مانی فقط `cartId,items,couponCode` است (BND-09). آداپتور `CartPricingClient` سبد فقط دوره/فصل تک‌تایی را با قالب قدیمی `externalCourseIds` و سبد دارای کالا یا تعداد بیش از یک را با `items` به prepare استرپی می‌فرستد و ردیف پاسخ (`externalCourseId`) را به `externalItemId` عام نگاشت می‌کند؛ قرارداد سرور به سرور استرپی تغییر نکرده است. `type` پاسخ prepare به enum دامنهٔ `Course|CourseChapter|Product` نگاشت می‌شود. قاعدهٔ کاتالوگ طرح الهی (فصل والد دارد و تک‌تایی است، دوره والد ندارد و تک‌تایی است، کالا می‌تواند والد اختیاری برای تنوع داشته باشد و در تنوع `parentExternalId` برابر `documentId` محصول والد است) فقط در همین آداپتور بررسی می‌شود و نقض آن `CART_INVALID` است؛ Domain فقط قاعدهٔ عام «والد اختیاری، حداکثر ۱۰۰ نویسه و نابرابر با شناسهٔ خود قلم» را نگه می‌دارد و آن را در `PhysicalProductPurchase` نیز (مانند `CoursePurchase` و `CartItem`) ذخیره و کنترل می‌کند. هویت، قیمت یا والد از بدنهٔ کاربر خوانده نمی‌شود.
 - Snapshot خرید علاوه بر ستون‌های قبلی، `ItemType` و `ExternalParentId` دارد. مبلغ واقعی پرداخت فصل از تخصیص معتبر prepare به Snapshot و Ledger می‌رود؛ قیمت ثابت ردیف و تخفیف سطح سبد I09-C حفظ می‌شوند. سهم نور عادی/هدیهٔ پرداخت واقعی هر قلم (فصل هم) روی همان رکورد خرید پایدار است (D08، ۲۰۲۶-۱۱-۰۳).
 - `items[]` در `CartResponse` و اقلام فهرست پیگیری I11-T، `itemType=Course|CourseChapter|Product` و `parentExternalId` می‌گیرند. فهرست خریدهای موفق و رسید I11-P نیز همین دو فیلد را دارند. از BND-09 نام عام جایگزین نام‌های دوره‌ای شده است: `externalItemId` (قلم سبد، قلم سفارش، قلم رسید سفارش و رسید I11-P، به‌جای `externalCourseId`/`courseExternalId`/`externalId`) و `itemTitle` (فهرست و رسید I11-P به‌جای `courseTitle`)؛ برای فصل، شناسهٔ خود فصل است و والد فقط در `parentExternalId` می‌آید.
 - check استرپی پیش از برداشت، فروش‌پذیری و مالکیت قدیمی را بررسی می‌کند؛ خرید محلی کل والد نیز مانع پرداخت فصل است. هم‌زمانی سبدهای یک خریدار با قفل موجود و ایندکس یکتای `UserId,ExternalProductId` کنترل می‌شود. ایندکس تاریخی در مدل EF بازنمایی و وجود واقعی و یکتایی آن در PostgreSQL توسعه بررسی شد.
@@ -508,7 +508,7 @@ Paid و دادهٔ لازم برای ارسال در همان تراکنش مح�
 | فیلد خروجی هدف | معنا و منبع |
 |---|---|
 | `reservationId` | برابر `cartId` درخواست سرویس استرپی؛ همان شناسهٔ رزرو I09-C |
-| `items[].externalId,type,parentExternalId,title` | هویت و نوع معتبر کاتالوگ؛ والد فقط برای فصل |
+| `items[].externalId,type,parentExternalId,title` | هویت و نوع معتبر کاتالوگ؛ والد برای فصل (`course.documentId`) و برای تنوع محصول (`documentId` محصول والد؛ در محصول مستقل `null`) |
 | `items[].quantity,unitPriceInNoor,lineTotalInNoor` | تعداد، قیمت ثابت واحد پایهٔ کاتالوگ و جمع ردیف برابر حاصل‌ضرب آن دو؛ بدون تقسیم تخفیف بین ردیف‌ها |
 | `originalTotalInNoor,itemDiscountInNoor,couponDiscountInNoor` | جمع پایه و دو تخفیف فقط در سطح سفارش؛ قواعد فعلی قیمت‌گذاری دوره/فصل و کوپن حفظ شوند |
 | `shippingAmountInNoor,shippingRuleLabel` | خروجی ذخیره‌شدهٔ سرویس مستقل ارسال؛ بعد از ثبت دوباره محاسبه نمی‌شود |

@@ -3,12 +3,15 @@ using ByeMoney.Application.Modules.Purchases.Carts.Services;
 using ByeMoney.Application.Modules.Purchases.Commands.PrepareCart;
 using ByeMoney.Application.Modules.Purchases.History.DTOs;
 using ByeMoney.Application.Modules.Purchases.History.Services;
+using ByeMoney.Application.Modules.Purchases.Orders.DTOs;
+using ByeMoney.Application.Modules.Purchases.Orders.Services;
 using ByeMoney.Application.Modules.Wallet.DTOs;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Identity.Users;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet.Accounts;
 using ByeMoney.Domain.Modules.Wallet.Wallets;
+using ByeMoney.Domain.Resources;
 using FluentAssertions;
 
 namespace ByeMoney.UnitTests;
@@ -401,6 +404,105 @@ public sealed class PhysicalProductCartFinancialTests
         request.Items[1].Type.Should().Be(ProductItemType.Product);
         request.Items[1].Quantity.Should().Be(3);
         request.CouponCode.Should().Be("OFF10");
+    }
+
+    [Theory]
+    [InlineData("prod-1", "prod-1")]
+    [InlineData("prod-1", " prod-1 ")]
+    [InlineData("prod-1", "   ")]
+    [InlineData("prod-1", "")]
+    public void PhysicalProductPurchaseCreate_RejectsInvalidOrSelfEqualExternalParentId(
+        string externalProductId,
+        string invalidParentId)
+    {
+        var act = () => PhysicalProductPurchase.Create(
+            PhysicalProductPurchaseId.New(),
+            Guid.NewGuid(),
+            UserId.New(),
+            externalProductId,
+            "کالا",
+            1,
+            100m,
+            100m,
+            FinancialScope.TarheElahi,
+            externalParentId: invalidParentId);
+
+        act.Should().Throw<DomainException>()
+            .WithMessage(DomainErrors.ProductSnapshot_InvalidItemTypeOrParent);
+    }
+
+    [Fact]
+    public void PhysicalProductPurchaseCreate_RejectsTooLongExternalParentId()
+    {
+        var tooLongParent = new string('p', ProductParentRule.MaxParentIdLength + 1);
+        var act = () => PhysicalProductPurchase.Create(
+            PhysicalProductPurchaseId.New(),
+            Guid.NewGuid(),
+            UserId.New(),
+            "prod-1",
+            "کالا",
+            1,
+            100m,
+            100m,
+            FinancialScope.TarheElahi,
+            externalParentId: tooLongParent);
+
+        act.Should().Throw<DomainException>()
+            .WithMessage(DomainErrors.ProductSnapshot_InvalidItemTypeOrParent);
+    }
+
+    [Fact]
+    public void CartPayment_CopiesExternalParentIdForVariant_AndLeavesNullForStandaloneProduct()
+    {
+        var buyer = UserId.New();
+        var userAccount = Account.CreateUserAccount(buyer, FinancialScope.TarheElahi);
+        var wallet = Wallet.Create(userAccount.Id, buyer, FinancialScope.TarheElahi);
+        wallet.ApplyCredit(500m);
+        var systemAccount = Account.CreateSystemAccount(FinancialScope.TarheElahi);
+
+        var cart = Cart.Create(Guid.NewGuid(), buyer.Value, "buyer-variant", [
+            new CartItemInput("variant-2kg", ProductItemType.Product, 1),
+            new CartItemInput("standalone-1", ProductItemType.Product, 1)
+        ], null, FinancialScope.TarheElahi);
+
+        cart.SetQuote([
+            new CartQuoteItem("variant-2kg", "پنیر - ۲ کیلویی", 200m, 0m, 0m, 200m, ProductItemType.Product, "parent-cheese", 1),
+            new CartQuoteItem("standalone-1", "کره محلی", 100m, 0m, 0m, 100m, ProductItemType.Product, null, 1)
+        ], shippingAmountInNoor: 0m);
+
+        var payment = CartPayment.Apply(cart, new ProvisionedUserWallet(userAccount, wallet), systemAccount);
+
+        var variantPurchase = payment.PhysicalPurchases.Single(p => p.ExternalProductId == "variant-2kg");
+        var standalonePurchase = payment.PhysicalPurchases.Single(p => p.ExternalProductId == "standalone-1");
+        variantPurchase.ExternalParentId.Should().Be("parent-cheese");
+        standalonePurchase.ExternalParentId.Should().BeNull();
+
+        var variantReceipt = PurchaseHistoryMapping.ToReceipt(new PurchaseReceiptData(null, cart, variantPurchase));
+        var standaloneReceipt = PurchaseHistoryMapping.ToReceipt(new PurchaseReceiptData(null, cart, standalonePurchase));
+        variantReceipt.ParentExternalId.Should().Be("parent-cheese");
+        standaloneReceipt.ParentExternalId.Should().BeNull();
+
+        // OrderMapping & OrderReceiptMapping read ExternalParentId directly from PhysicalProductPurchase even without CartItem.ParentExternalId
+        var cartWithoutParentOnItems = Cart.Create(cart.Id, buyer.Value, "buyer-variant", [
+            new CartItemInput("variant-2kg", ProductItemType.Product, 1),
+            new CartItemInput("standalone-1", ProductItemType.Product, 1)
+        ], null, FinancialScope.TarheElahi);
+        cartWithoutParentOnItems.SetQuote([
+            new CartQuoteItem("variant-2kg", "پنیر - ۲ کیلویی", 200m, 0m, 0m, 200m, ProductItemType.Product, null, 1),
+            new CartQuoteItem("standalone-1", "کره محلی", 100m, 0m, 0m, 100m, ProductItemType.Product, null, 1)
+        ], shippingAmountInNoor: 0m);
+        cartWithoutParentOnItems.MarkPaid();
+        var snapshot = new OrderSnapshot(
+            [cartWithoutParentOnItems],
+            [],
+            [],
+            [],
+            [variantPurchase, standalonePurchase],
+            []);
+
+        var order = OrderMapping.Build(snapshot).Single().Details;
+        order.Items.Single(x => x.ExternalItemId == "variant-2kg").ParentExternalId.Should().Be("parent-cheese");
+        order.Items.Single(x => x.ExternalItemId == "standalone-1").ParentExternalId.Should().BeNull();
     }
 }
 

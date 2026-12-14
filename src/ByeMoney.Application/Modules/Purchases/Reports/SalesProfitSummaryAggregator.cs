@@ -9,7 +9,8 @@ public readonly record struct SalesProfitProductLine(
     string ExternalProductId,
     string ProductTitle,
     DateTime PurchasedAtUtc,
-    PhysicalProductProfit Profit);
+    PhysicalProductProfit Profit,
+    string? ExternalParentId = null);
 
 public static class SalesProfitSummaryAggregator
 {
@@ -192,6 +193,7 @@ public static class SalesProfitSummaryAggregator
         private readonly SortedSet<decimal> _rates = new();
         private string _title = string.Empty;
         private DateTime _titleAtUtc;
+        private string? _externalParentId;
 
         public void Add(SalesProfitProductLine line)
         {
@@ -216,6 +218,11 @@ public static class SalesProfitSummaryAggregator
             {
                 _titleAtUtc = line.PurchasedAtUtc;
                 _title = line.ProductTitle ?? string.Empty;
+                _externalParentId = line.ExternalParentId ?? _externalParentId;
+            }
+            else if (_externalParentId is null && line.ExternalParentId is not null)
+            {
+                _externalParentId = line.ExternalParentId;
             }
 
             if (line.Profit.ProductProfitInNoor is not decimal profitNoor ||
@@ -250,7 +257,8 @@ public static class SalesProfitSummaryAggregator
                 hasCompleteLine ? _completeProfit : null,
                 _itemDiscountComplete ? _itemDiscount : null,
                 _profitInNoorComplete ? _profitInNoor : null,
-                _rates.ToArray());
+                _rates.ToArray(),
+                _externalParentId);
         }
     }
 }

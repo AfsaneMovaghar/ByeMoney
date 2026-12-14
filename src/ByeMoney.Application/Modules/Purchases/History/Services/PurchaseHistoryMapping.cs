@@ -74,7 +74,7 @@ public static class PurchaseHistoryMapping
                 physical.DeliveredAtUtc,
                 summary,
                 ProductItemType.Product.ToString(),
-                null);
+                physical.ExternalParentId);
         }
 
         var purchase = data.Purchase!;
