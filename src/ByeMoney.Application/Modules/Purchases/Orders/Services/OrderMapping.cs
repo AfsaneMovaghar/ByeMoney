@@ -337,7 +337,7 @@ public static class OrderMapping
         return new OrderItem(physical.ExternalProductId, physical.ProductTitle,
             quote?.PriceInNoor ?? physical.UnitPriceInNoor, physical.PaidAmountInNoor,
             physical.Id.Value, physical.LedgerTransactionId, physical.CreatedAtUtc,
-            status.ToString(), delivery.ToString(), nameof(ProductItemType.Product), null,
+            status.ToString(), delivery.ToString(), nameof(ProductItemType.Product), quote?.ParentExternalId,
             physical.Quantity, physical.DeliveryStatus.ToString(), physical.CancelledQuantity,
             physical.RefundedRegularInNoor, physical.RefundedGiftInNoor,
             physical.TrackingCode, physical.TrackingProvider,

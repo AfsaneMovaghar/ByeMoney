@@ -44,7 +44,12 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
 
         if (externalProductId is not null)
         {
-            query = query.Where(x => x.pp.ExternalProductId == externalProductId);
+            query = query.Where(x =>
+                x.pp.ExternalProductId == externalProductId ||
+                x.c.Items.Any(ci =>
+                    ci.ItemType == ProductItemType.Product &&
+                    ci.ExternalItemId == x.pp.ExternalProductId &&
+                    ci.ParentExternalId == externalProductId));
         }
 
         if (!string.IsNullOrEmpty(normalizedSearch))

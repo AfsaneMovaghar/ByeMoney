@@ -227,13 +227,15 @@ public sealed class CartPricingClient(HttpClient http) : ICartPricingClient
     }
 
     /// <summary>
-    /// قاعدهٔ کاتالوگ طرح الهی: فصل والد دارد و تک‌تایی است، دوره والد ندارد و تک‌تایی است، کالا والد ندارد.
+    /// قاعدهٔ کاتالوگ طرح الهی: فصل والد دارد و تک‌تایی است، دوره والد ندارد و تک‌تایی است، کالا می‌تواند والد اختیاری (برای تنوع) داشته باشد.
     /// </summary>
     private static bool HasValidCatalogShape(TarhElahiCartPrepareResponseItem item) => item.Type switch
     {
         ProductItemType.CourseChapter => !string.IsNullOrWhiteSpace(item.ParentExternalId) && item.Quantity == 1,
         ProductItemType.Course => item.ParentExternalId is null && item.Quantity == 1,
-        ProductItemType.Product => item.ParentExternalId is null && item.Quantity >= 1,
+        ProductItemType.Product =>
+            ProductParentRule.IsValid(item.ExternalCourseId ?? string.Empty, item.ParentExternalId) &&
+            item.Quantity >= 1,
         _ => false
     };
 
