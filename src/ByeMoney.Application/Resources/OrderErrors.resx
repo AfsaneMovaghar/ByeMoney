@@ -60,4 +60,10 @@
   <data name="CarrierAlert_NoteTooLong" xml:space="preserve"><value>یادداشت تعیین تکلیف هشدار نمی‌تواند بیشتر از ۱۰۰۰ نویسه باشد.</value></data>
   <data name="CarrierAlert_NotAlerted" xml:space="preserve"><value>برای این قلم هشدار خسارت یا مفقودی ثبت نشده است.</value></data>
   <data name="CarrierAlert_ResolutionConflict" xml:space="preserve"><value>این هشدار پیش‌تر با نتیجه یا یادداشت دیگری تعیین تکلیف شده است.</value></data>
+  <data name="InvalidManualCarrierCost" xml:space="preserve">
+    <value>هزینهٔ پست را به‌صورت مبلغ صحیح و غیرمنفی به تومان وارد کنید.</value>
+  </data>
+  <data name="ManualCarrierCostNotAllowed" xml:space="preserve">
+    <value>ثبت هزینهٔ دستی فقط برای سفارش ارسال‌شده با روش دستی امکان‌پذیر است.</value>
+  </data>
 </root>

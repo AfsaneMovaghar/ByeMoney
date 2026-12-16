@@ -3,6 +3,7 @@ using ByeMoney.API.Contracts.Purchases;
 using ByeMoney.Application.Modules.Purchases.Carts.DTOs;
 using ByeMoney.Application.Modules.Purchases.Commands.AdminCartOrder;
 using ByeMoney.Application.Modules.Purchases.Commands.CreatePhysicalShipment;
+using ByeMoney.Application.Modules.Purchases.Commands.RecordManualCarrierCost;
 using ByeMoney.Domain.Modules.Identity.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -57,5 +58,20 @@ public sealed class AdminCartOrdersController(ISender sender) : ControllerBase
         return Ok(await sender.Send(
             new CreatePhysicalShipmentCommand(
                 cartId, request?.Provider, request?.BoxTypeId), ct));
+    }
+
+    /// <summary>ثبت یا اصلاح هزینهٔ واقعی ارسال دستی در سطح سبد.</summary>
+    [HttpPut("{cartId:guid}/manual-carrier-cost")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RecordManualCarrierCost(
+        Guid cartId, [FromBody] RecordManualCarrierCostApiRequest request, CancellationToken ct)
+    {
+        await sender.Send(new RecordManualCarrierCostCommand(cartId, request.ActualCarrierCostInToman), ct);
+        return NoContent();
     }
 }

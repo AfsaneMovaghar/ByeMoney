@@ -5,6 +5,7 @@ using ByeMoney.Application.Modules.Purchases.Carts.DTOs;
 using ByeMoney.Application.Modules.Purchases.Carts.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Commands.AdminCancelPhysicalPurchase;
 using ByeMoney.Application.Modules.Purchases.Commands.CancelMyPhysicalOrder;
+using ByeMoney.Application.Modules.Purchases.Commands.RecordManualCarrierCost;
 using ByeMoney.Application.Modules.Purchases.Commands.ResolvePhysicalRestock;
 using ByeMoney.Application.Modules.Purchases.Commands.RetryPhysicalRestock;
 using ByeMoney.Application.Modules.Purchases.Commands.UpdatePhysicalDeliveryStatus;
@@ -177,6 +178,40 @@ public sealed class PhysicalCancellationPostgresTests : IAsyncLifetime
         refunded.RefundedRegularInNoor.Should().Be(70m);
         refunded.RefundedGiftInNoor.Should().Be(30m);
         (await BalanceAsync()).Should().Be((1000m, 40m));
+    }
+
+    [CartPostgresFact]
+    public async Task ManualCarrierCost_RecordsOnceOnCartAndCanBeEditedAfterDelivery()
+    {
+        var cart = await PaidCartAsync(
+            [new Line("book", "کتاب", 40m, 0m, 1), new Line("pen", "خودکار", 30m, 0m, 1)],
+            shipping: 20m, coupon: null);
+        var book = await PurchaseAsync(cart.Id, "book");
+        var pen = await PurchaseAsync(cart.Id, "pen");
+        var balance = await BalanceAsync();
+
+        Func<Task> recordBeforeShipping = () => RecordManualCarrierCostAsync(cart.Id, 85_000m);
+        await recordBeforeShipping.Should().ThrowAsync<ConflictDomainException>();
+        await SendDeliveryStatusAsync(book.Id.Value, nameof(PhysicalDeliveryStatus.Shipped));
+        await SendDeliveryStatusAsync(pen.Id.Value, nameof(PhysicalDeliveryStatus.Shipped));
+
+        (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!.ActualCarrierCostIrr.Should().BeNull();
+        await RecordManualCarrierCostAsync(cart.Id, 85_000m);
+        var recorded = (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!;
+        recorded.ActualCarrierCostIrr.Should().Be(850_000m);
+        recorded.ActualCarrierCostCurrency.Should().Be("IRR");
+        recorded.ActualCarrierCostRecordedAtUtc.Should().NotBeNull();
+        await RecordManualCarrierCostAsync(cart.Id, 85_000m);
+        (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!
+            .ActualCarrierCostRecordedAtUtc.Should().Be(recorded.ActualCarrierCostRecordedAtUtc);
+
+        await SendDeliveryStatusAsync(book.Id.Value, nameof(PhysicalDeliveryStatus.Delivered));
+        await SendDeliveryStatusAsync(pen.Id.Value, nameof(PhysicalDeliveryStatus.Delivered));
+        await RecordManualCarrierCostAsync(cart.Id, 0m);
+        var updated = (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!;
+        updated.ActualCarrierCostIrr.Should().Be(0m);
+        updated.ShippingAmountInNoor.Should().Be(20m);
+        (await BalanceAsync()).Should().Be(balance);
     }
 
     [CartPostgresFact]
@@ -1015,6 +1050,13 @@ public sealed class PhysicalCancellationPostgresTests : IAsyncLifetime
         var provider = trackingCode is null ? null : PhysicalProductPurchase.ManualProvider;
         return await scope.ServiceProvider.GetRequiredService<ISender>()
             .Send(new UpdatePhysicalDeliveryStatusCommand(purchaseId, status, trackingCode, provider));
+    }
+
+    private async Task RecordManualCarrierCostAsync(Guid cartId, decimal amountInToman)
+    {
+        using var scope = _provider.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ISender>()
+            .Send(new RecordManualCarrierCostCommand(cartId, amountInToman));
     }
 
     private async Task<bool> TrySendDeliveryStatusAsync(Guid purchaseId, string status)

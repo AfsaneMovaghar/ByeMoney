@@ -51,7 +51,7 @@ public interface IPhysicalDeliveryStore
     Task<T> ExecuteLockedAsync<T>(Guid buyerId, Guid cartId, Func<Task<T>> work, CancellationToken ct);
 
     /// <summary>
-    /// ثبت هزینهٔ واقعی حمل روی سبد (فقط وقتی مقدار قبلی null باشد یا مقدار جدید برابر باشد).
+    /// ثبت یا اصلاح هزینهٔ واقعی حمل روی سبد. مقدار خالی یا تکراری دادهٔ موجود را تغییر نمی‌دهد.
     /// </summary>
     Task RecordActualCarrierCostAsync(
         Guid cartId, decimal? actualCostIrr, string? currency, DateTime recordedAtUtc, CancellationToken ct) =>

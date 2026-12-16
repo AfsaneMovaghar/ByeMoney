@@ -17,6 +17,8 @@ public static class OrderErrors
     public static string InvalidDeliveryStatus => Get(nameof(InvalidDeliveryStatus));
     public static string InvalidTrackingCode => Get(nameof(InvalidTrackingCode));
     public static string InvalidTrackingProvider => Get(nameof(InvalidTrackingProvider));
+    public static string InvalidManualCarrierCost => Get(nameof(InvalidManualCarrierCost));
+    public static string ManualCarrierCostNotAllowed => Get(nameof(ManualCarrierCostNotAllowed));
     public static string InvalidProviderParcelId => Get(nameof(InvalidProviderParcelId));
     public static string ShipmentProviderUnavailable => Get(nameof(ShipmentProviderUnavailable));
     public static string ShipmentAddressRequired => Get(nameof(ShipmentAddressRequired));

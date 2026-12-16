@@ -38,7 +38,8 @@ public sealed class GetAdminOrderQueryHandler(IOrderReader reader, ICurrentUserS
             MapShippingAddress(cart),
             createdByAdmin,
             cart?.AdminFreeReason,
-            MapShippingOrigin(cart));
+            MapShippingOrigin(cart),
+            cart?.ActualCarrierCostIrr);
     }
 
     private static OrderShippingAddress? MapShippingAddress(Cart? cart)

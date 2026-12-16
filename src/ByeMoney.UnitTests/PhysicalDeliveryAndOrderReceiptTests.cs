@@ -3,6 +3,7 @@ using ByeMoney.API.Controllers;
 using ByeMoney.Application.Common.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Carts.DTOs;
 using ByeMoney.Application.Modules.Purchases.Carts.Services;
+using ByeMoney.Application.Modules.Purchases.Commands.RecordManualCarrierCost;
 using ByeMoney.Application.Modules.Purchases.Commands.UpdatePhysicalDeliveryStatus;
 using ByeMoney.Application.Modules.Purchases.History.DTOs;
 using ByeMoney.Application.Modules.Purchases.History.Services;
@@ -31,6 +32,22 @@ public sealed class PhysicalDeliveryAndOrderReceiptTests
     private const decimal ProductAmount = 70m;
     private const decimal Shipping = 25m;
     private const decimal CartTotal = 175m;
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("-100", false)]
+    [InlineData("1.5", false)]
+    [InlineData("900719925474100", false)]
+    [InlineData("0", true)]
+    [InlineData("85000", true)]
+    public async Task ManualCarrierCost_ValidatesWholeTomanIncludingZero(string? amount, bool expectedValid)
+    {
+        decimal? value = amount is null ? null : decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture);
+        var result = await new RecordManualCarrierCostCommandValidator()
+            .ValidateAsync(new RecordManualCarrierCostCommand(Guid.NewGuid(), value));
+
+        result.IsValid.Should().Be(expectedValid);
+    }
 
     [Fact]
     public void NewPhysicalPurchaseStartsPreparingAndMovesForwardOnly()

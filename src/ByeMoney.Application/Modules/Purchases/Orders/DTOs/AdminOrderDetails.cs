@@ -10,4 +10,5 @@ public sealed record AdminOrderDetails(
     OrderShippingAddress? ShippingAddress = null,
     string? CreatedByAdminExternalUserId = null,
     string? AdminFreeReason = null,
-    ShippingOriginView? ShippingOrigin = null);
+    ShippingOriginView? ShippingOrigin = null,
+    decimal? ActualCarrierCostIrr = null);
