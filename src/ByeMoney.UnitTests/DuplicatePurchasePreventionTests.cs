@@ -41,6 +41,8 @@ public class DuplicatePurchasePreventionTests
         var userRepoMock = new Mock<IUserRepository>();
         var walletRepoMock = new Mock<IWalletRepository>();
         var settingsMock = new Mock<ISystemSettingRepository>();
+        settingsMock.Setup(s => s.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("10000");
         var purchasesMock = new Mock<ICoursePurchaseRepository>();
         var topUpsMock = new Mock<ITopUpRequestRepository>();
 
@@ -91,6 +93,8 @@ public class DuplicatePurchasePreventionTests
         var userRepoMock = new Mock<IUserRepository>();
         var walletRepoMock = new Mock<IWalletRepository>();
         var settingsMock = new Mock<ISystemSettingRepository>();
+        settingsMock.Setup(s => s.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("10000");
         var purchasesMock = new Mock<ICoursePurchaseRepository>();
         var topUpsMock = new Mock<ITopUpRequestRepository>();
 
@@ -147,6 +151,8 @@ public class DuplicatePurchasePreventionTests
         var userRepoMock = new Mock<IUserRepository>();
         var walletRepoMock = new Mock<IWalletRepository>();
         var settingsMock = new Mock<ISystemSettingRepository>();
+        settingsMock.Setup(s => s.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("10000");
         var purchasesMock = new Mock<ICoursePurchaseRepository>();
         var topUpsMock = new Mock<ITopUpRequestRepository>();
 
@@ -195,6 +201,8 @@ public class DuplicatePurchasePreventionTests
         var unitOfWorkMock = new Mock<IUnitOfWork>();
         var notifierMock = new Mock<ICoursePurchaseNotifier>();
         var settingsMock = new Mock<ISystemSettingRepository>();
+        settingsMock.Setup(s => s.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("10000");
         settingsMock.Setup(s => s.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
             .ReturnsAsync("10000");
 
@@ -266,6 +274,8 @@ public class DuplicatePurchasePreventionTests
         var unitOfWorkMock = new Mock<IUnitOfWork>();
         var notifierMock = new Mock<ICoursePurchaseNotifier>();
         var settingsMock = new Mock<ISystemSettingRepository>();
+        settingsMock.Setup(s => s.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("10000");
         settingsMock.Setup(s => s.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
             .ReturnsAsync("10000");
 
@@ -346,6 +356,8 @@ public class DuplicatePurchasePreventionTests
         var userRepoMock = new Mock<IUserRepository>();
         var walletRepoMock = new Mock<IWalletRepository>();
         var settingsMock = new Mock<ISystemSettingRepository>();
+        settingsMock.Setup(s => s.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("10000");
         var purchasesMock = new Mock<ICoursePurchaseRepository>();
         var topUpsMock = new Mock<ITopUpRequestRepository>();
 
@@ -430,6 +442,8 @@ public class DuplicatePurchasePreventionTests
         var userRepoMock = new Mock<IUserRepository>();
         var walletRepoMock = new Mock<IWalletRepository>();
         var settingsMock = new Mock<ISystemSettingRepository>();
+        settingsMock.Setup(s => s.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("10000");
         var purchasesMock = new Mock<ICoursePurchaseRepository>();
         var topUpsMock = new Mock<ITopUpRequestRepository>();
 

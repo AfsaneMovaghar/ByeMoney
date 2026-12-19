@@ -10,6 +10,7 @@ using ByeMoney.Application.Modules.Wallet.Interfaces;
 using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Modules.Identity.Users;
 using ByeMoney.Domain.Modules.Purchases;
+using ByeMoney.Domain.Modules.Settings;
 using ByeMoney.Domain.Modules.Wallet.TopUps;
 using FluentAssertions;
 using Moq;
@@ -27,6 +28,7 @@ public sealed class CartRefreshTests
         users.Setup(x => x.GetByIdAsync(_buyer.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_buyer);
         var settings = new Mock<ISystemSettingRepository>();
         settings.Setup(x => x.GetRialToNoorConversionRateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(137);
+        settings.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>())).ReturnsAsync("137");
         return new(_store.Object, _pricing.Object, users.Object, Mock.Of<IWalletRepository>(), settings.Object,
             Mock.Of<ICoursePurchaseRepository>(), Mock.Of<ITopUpRequestRepository>());
     }
@@ -152,6 +154,7 @@ public sealed class CartRefreshTests
         users.Setup(x => x.GetByIdAsync(_buyer.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_buyer);
         var settings = new Mock<ISystemSettingRepository>();
         settings.Setup(x => x.GetRialToNoorConversionRateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(137);
+        settings.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>())).ReturnsAsync("137");
 
         var service = new CartService(_store.Object, _pricing.Object, users.Object,
             Mock.Of<IWalletRepository>(), settings.Object, Mock.Of<ICoursePurchaseRepository>(), topUps.Object);
@@ -212,6 +215,7 @@ public sealed class CartRefreshTests
         users.Setup(x => x.GetByIdAsync(_buyer.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_buyer);
         var settings = new Mock<ISystemSettingRepository>();
         settings.Setup(x => x.GetRialToNoorConversionRateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(137);
+        settings.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>())).ReturnsAsync("137");
 
         var service = new CartService(_store.Object, _pricing.Object, users.Object,
             Mock.Of<IWalletRepository>(), settings.Object, Mock.Of<ICoursePurchaseRepository>(), topUps.Object);
@@ -271,6 +275,7 @@ public sealed class CartRefreshTests
         users.Setup(x => x.GetByIdAsync(_buyer.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_buyer);
         var settings = new Mock<ISystemSettingRepository>();
         settings.Setup(x => x.GetRialToNoorConversionRateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(137);
+        settings.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>())).ReturnsAsync("137");
 
         var service = new CartService(_store.Object, _pricing.Object, users.Object,
             Mock.Of<IWalletRepository>(), settings.Object, Mock.Of<ICoursePurchaseRepository>(), topUps.Object);

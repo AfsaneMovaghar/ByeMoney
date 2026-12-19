@@ -13,9 +13,11 @@ using ByeMoney.Application.Modules.Wallet.Commands.CreateTopUpRequest;
 using ByeMoney.Application.Modules.Wallet.Interfaces;
 using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Modules.Identity.Users;
+using ByeMoney.Domain.Modules.Settings;
 using ByeMoney.Domain.Modules.Wallet;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet.TopUps;
+using Microsoft.Extensions.Logging;
 
 namespace ByeMoney.Application.Modules.Purchases.Carts.Services;
 
@@ -27,7 +29,8 @@ public sealed class CartService(
     ISystemSettingRepository settings,
     ICoursePurchaseRepository purchases,
     ITopUpRequestRepository topUps,
-    IShippingOriginCityReader? originCities = null)
+    IShippingOriginCityReader? originCities = null,
+    ILogger<CartService>? logger = null)
 {
     internal static bool OriginMatches(IShippingOriginCityReader? cities, string? originId, int? quotedCityId) =>
         quotedCityId is null || cities?.GetCityId(originId) == quotedCityId;
@@ -110,7 +113,7 @@ public sealed class CartService(
             return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
         }
 
-        return Result<CartResponse>.Success(await ResponseAsync(existing, ct));
+        return await ResponseAsync(existing, ct);
     }
 
     private async Task<Result<CartResponse>> PrepareCoreAsync(
@@ -357,7 +360,7 @@ public sealed class CartService(
             }
         }
 
-        return Result<CartResponse>.Success(await ResponseAsync(cart, ct));
+        return await ResponseAsync(cart, ct);
     }
 
     private async Task<Result> ReleaseAndCloseOtherActiveCartAsync(
@@ -423,7 +426,7 @@ public sealed class CartService(
 
         if (existing.Status is CartStatus.AwaitingTopUp or CartStatus.Paid)
         {
-            return Result<CartResponse>.Success(await ResponseAsync(existing, ct));
+            return await ResponseAsync(existing, ct);
         }
 
         if (existing.Status is CartStatus.Preparing or CartStatus.Ready)
@@ -438,7 +441,7 @@ public sealed class CartService(
                 var latest = await FindVisibleAsync(id, buyerId, ct);
                 if (latest is { Status: CartStatus.AwaitingTopUp or CartStatus.Paid })
                 {
-                    return Result<CartResponse>.Success(await ResponseAsync(latest, ct));
+                    return await ResponseAsync(latest, ct);
                 }
 
                 return Copy<CartResponse>(released);
@@ -456,7 +459,7 @@ public sealed class CartService(
             }
 
             var updated = await FindVisibleAsync(id, buyerId, ct) ?? result.Value;
-            return Result<CartResponse>.Success(await ResponseAsync(updated, ct));
+            return await ResponseAsync(updated, ct);
         }
 
         await SynchronizeAsync(id, buyerId, ct);
@@ -468,13 +471,21 @@ public sealed class CartService(
             return Result<CartResponse>.Failure(CartErrors.Unavailable, CartErrorCodes.Unavailable);
         }
 
-        return Result<CartResponse>.Success(await ResponseAsync(cart!, ct));
+        return await ResponseAsync(cart!, ct);
     }
 
-    public async Task<CartResponse?> GetActiveAsync(Guid buyerId, CancellationToken ct)
+    public async Task<Result<CartResponse?>> GetActiveAsync(Guid buyerId, CancellationToken ct)
     {
         var cart = await store.FindActiveAsync(buyerId, FinancialScope.TarheElahi, ct);
-        return cart is null ? null : await ResponseAsync(cart, ct);
+        if (cart is null)
+        {
+            return Result<CartResponse?>.Success(null);
+        }
+
+        var response = await ResponseAsync(cart, ct);
+        return response.IsSuccess
+            ? Result<CartResponse?>.Success(response.Value)
+            : Copy<CartResponse?, CartResponse>(response);
     }
 
     public async Task<Result<CartResponse>> GetAsync(Guid buyerId, Guid id, CancellationToken ct)
@@ -485,7 +496,7 @@ public sealed class CartService(
             return Result<CartResponse>.NotFound(CartErrors.NotFound, CartErrorCodes.NotFound);
         }
 
-        return Result<CartResponse>.Success(await ResponseAsync(cart, ct));
+        return await ResponseAsync(cart, ct);
     }
 
     public async Task<Result<CartResponse>> PurchaseAsync(Guid buyerId, Guid id, CancellationToken ct, Guid? reservationId = null)
@@ -528,6 +539,12 @@ public sealed class CartService(
             }
         }
 
+        var referenceRate = await ReadReferenceRateOrLogAsync(cart, ct);
+        if (referenceRate is null)
+        {
+            return Result<CartResponse>.Failure(CartErrors.PurchaseUnavailable, CartErrorCodes.Unavailable);
+        }
+
         var check = await pricing.TransitionAsync(new(cart.ReservationId, cart.BuyerExternalUserId), "check", ct);
         if (check.IsFailure)
         {
@@ -544,12 +561,6 @@ public sealed class CartService(
             }
 
             return Copy<CartResponse>(check);
-        }
-
-        var referenceRate = await PurchaseReferenceRateReader.ReadAsync(settings, ct);
-        if (referenceRate is null)
-        {
-            return Result<CartResponse>.Failure(ApplicationErrors.TopUpRequest_InvalidRate, CartErrorCodes.Invalid);
         }
 
         var result = await store.PayAsync(id, buyerId, cart.ReservationId, ct, referenceRate);
@@ -637,16 +648,36 @@ public sealed class CartService(
         await SynchronizeAsync(cart.Id, cart.BuyerId.Value, ct);
     }
 
-    private async Task<CartResponse> ResponseAsync(Cart cart, CancellationToken ct)
+    private async Task<decimal?> ReadReferenceRateOrLogAsync(Cart cart, CancellationToken ct)
+    {
+        var rate = await PurchaseReferenceRateReader.ReadAsync(settings, ct);
+        if (rate is null)
+        {
+            logger?.LogError(
+                "Cart operation blocked because reference rate setting {SettingKey} is missing or invalid. CartId={CartId}, Status={Status}.",
+                SystemSettingConstants.Keys.RialToNoor,
+                cart.Id,
+                cart.Status);
+        }
+
+        return rate;
+    }
+
+    private async Task<Result<CartResponse>> ResponseAsync(Cart cart, CancellationToken ct)
     {
         var wallet = await wallets.GetByUserIdAsync(cart.BuyerId, cart.ScopeId, ct);
         var balance = wallet?.TotalBalance ?? 0m;
         var shortfall = cart.Status == CartStatus.Ready ? decimal.Ceiling(Math.Max(0, cart.Total - balance)) : 0m;
-        var rate = shortfall > 0 ? await settings.GetRialToNoorConversionRateAsync(ct) : 0m;
-
-        if (shortfall > 0 && (rate <= 0 || decimal.Truncate(rate) != rate))
+        var rate = 0m;
+        if (shortfall > 0)
         {
-            throw new InvalidOperationException(CartErrors.Invalid);
+            var referenceRate = await ReadReferenceRateOrLogAsync(cart, ct);
+            if (referenceRate is null)
+            {
+                return Result<CartResponse>.Failure(CartErrors.PurchaseUnavailable, CartErrorCodes.Unavailable);
+            }
+
+            rate = referenceRate.Value;
         }
 
         var items = new List<CartItemResponse>();
@@ -676,7 +707,7 @@ public sealed class CartService(
             ? await topUps.GetByIdAsync(new TopUpRequestId(topUpId), ct)
             : null;
 
-        return new CartResponse(
+        return Result<CartResponse>.Success(new CartResponse(
             cart.Id,
             cart.Status.ToString(),
             cart.CouponCode,
@@ -699,7 +730,7 @@ public sealed class CartService(
             topUp?.GatewayResultKind,
             MapShippingOrigin(cart),
             MapShippingAddress(cart),
-            cart.ShippingAddress?.Version);
+            cart.ShippingAddress?.Version));
     }
 
     private static ShippingOriginView? MapShippingOrigin(Cart cart)

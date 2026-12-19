@@ -12,6 +12,7 @@ public static class CartErrors
     public static string InsufficientBalance => Read("Cart_InsufficientBalance");
     public static string StaleQuote => Read("Cart_StaleQuote");
     public static string Unavailable => Read("Cart_Unavailable");
+    public static string PurchaseUnavailable => Read("Cart_PurchaseUnavailable");
     public static string OutOfStock => Read("Cart_OutOfStock");
 
     public static string InsufficientStock(int availableQuantity) =>

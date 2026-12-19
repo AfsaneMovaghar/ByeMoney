@@ -339,17 +339,84 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
     {
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        await db.Set<Domain.Modules.Settings.SystemSetting>().ExecuteDeleteAsync();
+        var settings = scope.ServiceProvider.GetRequiredService<ISystemSettingRepository>();
         var service = scope.ServiceProvider.GetRequiredService<CartService>();
-        var before = await Financials();
-        var first = await Ready(["missing"]);
-        (await service.PurchaseAsync(_buyer.Id.Value, first.Id, default)).IsSuccess.Should().BeFalse();
-        db.Add(Domain.Modules.Settings.SystemSetting.Create("ConversionRate:RialToNoor", "invalid"));
-        await db.SaveChangesAsync();
-        (await service.PurchaseAsync(_buyer.Id.Value, first.Id, default)).IsSuccess.Should().BeFalse();
 
+        var wallet = await db.Set<Wallet>().SingleAsync(x => x.UserId == _buyer.Id);
+        // خرید با کسری موجودی و شارژ تأییدشده برای بررسی حفظ وضعیت AwaitingTopUp و بازیابی خرید
+        var readyCart = await Ready(["missing"]);
+        await db.Set<Domain.Modules.Settings.SystemSetting>().ExecuteDeleteAsync();
+
+        var before = await Financials();
+        var missingResult = await service.PurchaseAsync(_buyer.Id.Value, readyCart.Id, default);
+        missingResult.IsFailure.Should().BeTrue();
+        missingResult.ErrorCode.Should().Be(CartErrorCodes.Unavailable);
+        missingResult.ErrorMessage.Should().Be(CartErrors.PurchaseUnavailable);
+
+        foreach (var badValue in new[] { "invalid", "0", "-1", "1.5" })
+        {
+            await SetLegacySystemSettingAsync(db, "ConversionRate:RialToNoor", badValue, DateTime.UtcNow);
+            var invalidResult = await service.PurchaseAsync(_buyer.Id.Value, readyCart.Id, default);
+            invalidResult.IsFailure.Should().BeTrue();
+            invalidResult.ErrorCode.Should().Be(CartErrorCodes.Unavailable);
+            invalidResult.ErrorMessage.Should().Be(CartErrors.PurchaseUnavailable);
+        }
+
+        // خطای نرخ نباید پیش از بررسی آن استرپی را صدا بزند یا وضعیت سبد را تغییر دهد
+        _pricing.Verify(x => x.TransitionAsync(It.IsAny<CartTransitionRequest>(), "check", It.IsAny<CancellationToken>()), Times.Never);
+        (await Store.FindAsync(readyCart.Id, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.Ready);
         (await db.Set<CoursePurchase>().AsNoTracking().CountAsync()).Should().Be(0);
         (await Financials()).Should().Be(before);
+
+        // محاسبه کسری با نرخ نامعتبر باید Result ساختاریافته برگرداند، نه Exception
+        var shortCart = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, ["short"], null, FinancialScope.TarheElahi);
+        await db.Set<Cart>().Where(x => x.Id == readyCart.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, CartStatus.Failed));
+        (await Store.CreateAsync(shortCart, default)).IsSuccess.Should().BeTrue();
+        shortCart = await Store.SetQuoteAsync(shortCart.Id, _buyer.Id.Value,
+            [new("short", "دوره گران", wallet.WithdrawableBalance + 50, 0, 0, wallet.WithdrawableBalance + 50)],
+            shortCart.ReservationId, default);
+        var getShort = await service.GetAsync(_buyer.Id.Value, shortCart.Id, default);
+        getShort.IsFailure.Should().BeTrue();
+        getShort.ErrorCode.Should().Be(CartErrorCodes.Unavailable);
+        var getActiveShort = await service.GetActiveAsync(_buyer.Id.Value, default);
+        getActiveShort.IsFailure.Should().BeTrue();
+        getActiveShort.ErrorCode.Should().Be(CartErrorCodes.Unavailable);
+        (await Store.FindAsync(shortCart.Id, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.Ready);
+
+        // شبیه‌سازی شارژ تأییدشده روی سبد AwaitingTopUp با نرخ نامعتبر، سپس اصلاح نرخ و تکمیل بدون اثر مالی تکراری
+        var topUp = TopUpRequest.CreateGateway(_buyer.Id, 50m, 137m, FinancialScope.TarheElahi);
+        topUp.AttachToCart(shortCart.Id);
+        topUp.ConfirmGateway("pg-rate-tx", "pg-rate-rrn", "SEP").IsSuccess.Should().BeTrue();
+        await InsertLegacyTopUpRowAsync(db, topUp, DateTime.UtcNow);
+        wallet.ApplyCredit(50m);
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE \"Carts\" SET \"Status\" = 'AwaitingTopUp', \"TopUpRequestId\" = {topUp.Id.Value} WHERE \"Id\" = {shortCart.Id}");
+
+        var creditedBalance = (await Financials()).Balance;
+        var blockedAfterTopUp = await service.PurchaseAsync(_buyer.Id.Value, shortCart.Id, default);
+        blockedAfterTopUp.IsFailure.Should().BeTrue();
+        blockedAfterTopUp.ErrorCode.Should().Be(CartErrorCodes.Unavailable);
+        (await Store.FindAsync(shortCart.Id, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.AwaitingTopUp);
+        (await TopUpIdsOfCartAsync(shortCart.Id)).Should().Equal(topUp.Id.Value);
+        (await Financials()).Balance.Should().Be(creditedBalance);
+        (await db.Set<CoursePurchase>().AsNoTracking().CountAsync()).Should().Be(0);
+        _pricing.Verify(x => x.TransitionAsync(It.IsAny<CartTransitionRequest>(), "check", It.IsAny<CancellationToken>()), Times.Never);
+
+        await settings.SetValueAsync("ConversionRate:RialToNoor", "137");
+        var recovered = await service.PurchaseAsync(_buyer.Id.Value, shortCart.Id, default);
+        recovered.IsSuccess.Should().BeTrue();
+        recovered.Value.Status.Should().Be(nameof(CartStatus.Paid));
+        var afterPaid = await Financials();
+        afterPaid.Purchases.Should().Be(1);
+        _pricing.Verify(x => x.TransitionAsync(It.IsAny<CartTransitionRequest>(), "check", It.IsAny<CancellationToken>()), Times.Once);
+
+        // تکرار خرید موفق قبلی حتی با نرخ نامعتبر باید Idempotent بماند
+        await SetLegacySystemSettingAsync(db, "ConversionRate:RialToNoor", "invalid", DateTime.UtcNow);
+        var replay = await service.PurchaseAsync(_buyer.Id.Value, shortCart.Id, default);
+        replay.IsSuccess.Should().BeTrue();
+        replay.Value.Status.Should().Be(nameof(CartStatus.Paid));
+        (await Financials()).Should().Be(afterPaid);
     }
     [CartPostgresFact]
     public async Task ReferenceRateMigrationLeavesExistingPurchasesNull()
@@ -360,8 +427,7 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync("20261018095758_MoveCourseCartDiscountsToCart");
-        await scope.ServiceProvider.GetRequiredService<ISystemSettingRepository>()
-            .SetValueAsync("ConversionRate:RialToNoor", "991");
+        await SetLegacySystemSettingAsync(db, "ConversionRate:RialToNoor", "991", DateTime.UtcNow);
         // رویهٔ مصوب ۲۰۲۶-۱۰-۳۱: دادهٔ سبد پیش از عبور از مهاجرت ادغام پاک می‌شود؛ خرید، شارژ و Ledger حفظ‌اند.
         await db.Database.ExecuteSqlRawAsync("DELETE FROM \"CourseCarts\"");
         await migrator.MigrateAsync();
@@ -1531,12 +1597,12 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
         using var scope = _provider.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<CartService>();
 
-        (await service.GetActiveAsync(_buyer.Id.Value, default)).Should().BeNull();
+        (await service.GetActiveAsync(_buyer.Id.Value, default)).Value.Should().BeNull();
 
         // سفارش دستی ادمین در سبد فعال خریدار برنمی‌گردد
         var adminCart = Cart.CreateAdminOrder(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, [new CartItemInput("admin-c", ProductItemType.Course, 1)], Guid.NewGuid(), null, FinancialScope.TarheElahi);
         (await Store.CreateAsync(adminCart, default)).IsSuccess.Should().BeTrue();
-        (await service.GetActiveAsync(_buyer.Id.Value, default)).Should().BeNull();
+        (await service.GetActiveAsync(_buyer.Id.Value, default)).Value.Should().BeNull();
 
         var buyerCart = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, [new CartItemInput("book", ProductItemType.Product, 1)], null, FinancialScope.TarheElahi);
         (await Store.CreateAsync(buyerCart, default)).IsSuccess.Should().BeTrue();
@@ -1554,7 +1620,9 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
                 $"UPDATE \"Carts\" SET \"ExpiresAtUtc\" = {past} WHERE \"Id\" = {buyerCart.Id}");
         }
 
-        var active = await service.GetActiveAsync(_buyer.Id.Value, default);
+        var activeResult = await service.GetActiveAsync(_buyer.Id.Value, default);
+        activeResult.IsSuccess.Should().BeTrue();
+        var active = activeResult.Value;
         active.Should().NotBeNull();
         active!.CartId.Should().Be(buyerCart.Id);
         active.Status.Should().Be("Ready");
@@ -1664,5 +1732,18 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
                 {topUp.ExternalTransactionId}, {topUp.BankReferenceNumber}, {topUp.GatewayName}, {topUp.ConfirmedAtUtc},
                 {topUp.IsExceptionalConfirmation}, '[]'::jsonb, '[]'::jsonb, {topUp.ReviewRevision}, {createdAtUtc}
             );
+            """);
+
+    private static Task SetLegacySystemSettingAsync(
+        ApplicationDbContext db,
+        string key,
+        string value,
+        DateTime updatedAtUtc) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "SystemSettings" ("Key", "Value", "UpdatedAtUtc")
+            VALUES ({key}, {value}, {updatedAtUtc})
+            ON CONFLICT ("Key") DO UPDATE
+            SET "Value" = EXCLUDED."Value",
+                "UpdatedAtUtc" = EXCLUDED."UpdatedAtUtc";
             """);
 }

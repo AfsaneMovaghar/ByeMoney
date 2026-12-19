@@ -12,6 +12,7 @@ using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Common.Generic;
 using ByeMoney.Domain.Modules.Identity.Users;
 using ByeMoney.Domain.Modules.Purchases;
+using ByeMoney.Domain.Modules.Settings;
 using FluentAssertions;
 using Moq;
 
@@ -81,6 +82,7 @@ public sealed class CartOriginCityGuardTests
             var settings = new Mock<ISystemSettingRepository>();
             users.Setup(x => x.GetByIdAsync(Buyer.Id, It.IsAny<CancellationToken>())).ReturnsAsync(Buyer);
             settings.Setup(x => x.GetRialToNoorConversionRateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1000m);
+            settings.Setup(x => x.GetValueByKeyAsync(SystemSettingConstants.Keys.RialToNoor, It.IsAny<CancellationToken>())).ReturnsAsync("1000");
             Store.Setup(x => x.CreateAsync(It.IsAny<Cart>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((Cart cart, CancellationToken _) =>
                 {

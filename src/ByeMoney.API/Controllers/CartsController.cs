@@ -39,8 +39,13 @@ public sealed class CartsController(ISender sender) : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> GetActive(CancellationToken ct)
     {
-        var active = await sender.Send(new GetActiveCartQuery(), ct);
-        return active is null ? NoContent() : Ok(active);
+        var result = await sender.Send(new GetActiveCartQuery(), ct);
+        if (result.IsFailure)
+        {
+            return Respond(result);
+        }
+
+        return result.Value is null ? NoContent() : Ok(result.Value);
     }
 
     [HttpGet("{cartId:guid}")]
