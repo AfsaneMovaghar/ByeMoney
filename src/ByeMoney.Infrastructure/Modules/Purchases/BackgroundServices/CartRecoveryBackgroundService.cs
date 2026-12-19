@@ -6,14 +6,43 @@ using Microsoft.Extensions.Logging;
 
 namespace ByeMoney.Infrastructure.Modules.Purchases.BackgroundServices;
 
-public sealed class CartRecoveryBackgroundService(IServiceScopeFactory scopes,
+public sealed class CartRecoveryBackgroundService(IServiceScopeFactory scopes, BatchRecoverySignal signal,
     ILogger<CartRecoveryBackgroundService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+
         while (!ct.IsCancellationRequested)
         {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                var batches = scope.ServiceProvider.GetRequiredService<ICheckoutBatchStore>();
+                foreach (var read in await batches.GetPendingAsync(ct))
+                {
+                    try
+                    {
+                        using var batchScope = scopes.CreateScope();
+                        await batchScope.ServiceProvider.GetRequiredService<BatchProcessor>().Recover(read, ct);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogError(ex, "Batch recovery failed {BatchId}", read.Batch.Id);
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Batch recovery cycle failed");
+            }
             try
             {
                 using var scope = scopes.CreateScope();
@@ -31,7 +60,10 @@ public sealed class CartRecoveryBackgroundService(IServiceScopeFactory scopes,
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) { logger.LogError(ex, "Cart recovery cycle failed"); }
-            try { if (!await timer.WaitForNextTickAsync(ct)) return; }
+            try
+            {
+                await signal.WaitAsync(ct);
+            }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
         }
     }

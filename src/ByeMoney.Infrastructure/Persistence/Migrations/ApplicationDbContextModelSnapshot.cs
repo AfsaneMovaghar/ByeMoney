@@ -305,7 +305,6 @@ namespace ByeMoney.Infrastructure.Migrations
             modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.Cart", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<string>("ActualCarrierCostCurrency")
@@ -329,6 +328,9 @@ namespace ByeMoney.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<Guid>("BuyerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CheckoutBatchId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("CouponCode")
@@ -441,12 +443,176 @@ namespace ByeMoney.Infrastructure.Migrations
 
                     b.HasIndex("Synchronized", "UpdatedAtUtc");
 
+                    b.HasIndex("CheckoutBatchId", "BuyerId", "ScopeId");
+
+                    b.HasIndex("CheckoutBatchId", "Id", "ReservationId")
+                        .IsUnique();
+
                     b.ToTable("Carts", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Carts_BatchChild", "\"CheckoutBatchId\" IS NULL OR (\"Status\" = 'Paid' AND \"TopUpRequestId\" IS NULL AND \"CreatedByAdminUserId\" IS NULL AND \"AdminFreeReason\" IS NULL)");
+
                             t.HasCheckConstraint("CK_Carts_Discounts", "\"ItemDiscountInNoor\" >= 0 AND \"CouponDiscountInNoor\" >= 0 AND \"ShippingAmountInNoor\" >= 0 AND trunc(\"ItemDiscountInNoor\") = \"ItemDiscountInNoor\" AND trunc(\"CouponDiscountInNoor\") = \"CouponDiscountInNoor\" AND trunc(\"ShippingAmountInNoor\") = \"ShippingAmountInNoor\"");
 
                             t.HasCheckConstraint("CK_Carts_ScopeId", "\"ScopeId\" IN ('TARHE_ELAHI', 'BUYMONEY')");
                         });
+                });
+
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.CheckoutBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BuyerExternalUserId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("BuyerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CouponCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastRecoveryErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("NextAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PaymentOperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("QuoteVersion")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReasonCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("RecoveryAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ScopeId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ShippingAddress")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("SyncStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("_selection")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("Selection");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentOperationId")
+                        .IsUnique();
+
+                    b.HasIndex("BuyerId", "ScopeId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CheckoutBatches_Active_BuyerId_ScopeId")
+                        .HasFilter("\"Status\" IN ('Preparing', 'Ready', 'AwaitingTopUp', 'Finalizing')");
+
+                    b.HasIndex("NextAttemptAtUtc", "UpdatedAtUtc");
+
+                    b.ToTable("CheckoutBatches", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CheckoutBatches_PaymentOperation", "(\"Status\" = 'Paid' AND \"PaymentOperationId\" IS NOT NULL AND \"PaymentOperationId\" = \"Id\") OR (\"Status\" <> 'Paid' AND \"PaymentOperationId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_CheckoutBatches_QuoteVersion", "\"Status\" NOT IN ('Ready', 'AwaitingTopUp', 'Finalizing', 'Paid') OR \"QuoteVersion\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_CheckoutBatches_ScopeId", "\"ScopeId\" IN ('TARHE_ELAHI', 'BUYMONEY')");
+                        });
+                });
+
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.CheckoutBatchGroup", b =>
+                {
+                    b.Property<Guid>("CartId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CheckoutBatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("EstimatedCarrierCostIrr")
+                        .HasPrecision(18)
+                        .HasColumnType("numeric(18,0)");
+
+                    b.Property<string>("GroupKey")
+                        .IsRequired()
+                        .HasMaxLength(57)
+                        .HasColumnType("character varying(57)");
+
+                    b.Property<decimal?>("PackagingAmountInNoor")
+                        .HasPrecision(18)
+                        .HasColumnType("numeric(18,0)");
+
+                    b.Property<bool>("RequestPostexPackaging")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ReservationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ShippingOriginCityId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ShippingOriginId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("ShippingOriginLabel")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ShippingRuleLabel")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("_items")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("Items");
+
+                    b.HasKey("CartId");
+
+                    b.HasIndex("ReservationId")
+                        .IsUnique();
+
+                    b.HasIndex("CheckoutBatchId", "GroupKey")
+                        .IsUnique();
+
+                    b.ToTable("CheckoutBatchGroups", (string)null);
                 });
 
             modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.ClosedParcelRefund", b =>
@@ -1416,6 +1582,9 @@ namespace ByeMoney.Infrastructure.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<Guid?>("CheckoutBatchId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ClientReferenceCode")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -1553,6 +1722,9 @@ namespace ByeMoney.Infrastructure.Migrations
 
                     b.HasIndex("CartId");
 
+                    b.HasIndex("CheckoutBatchId")
+                        .IsUnique();
+
                     b.HasIndex("ClientReferenceCode")
                         .IsUnique();
 
@@ -1570,9 +1742,13 @@ namespace ByeMoney.Infrastructure.Migrations
 
                     b.HasIndex("UserId", "Status");
 
+                    b.HasIndex("CheckoutBatchId", "UserId", "ScopeId");
+
                     b.ToTable("TopUpRequests", null, t =>
                         {
                             t.HasCheckConstraint("CK_TopUpRequests_AmountNoor_Positive", "\"AmountNoor\" > 0");
+
+                            t.HasCheckConstraint("CK_TopUpRequests_CheckoutBatchLink", "\"CheckoutBatchId\" IS NULL OR (\"CartId\" IS NULL AND \"PendingItems\" = '[]'::jsonb AND \"PaymentMethod\" = 'Gateway')");
 
                             t.HasCheckConstraint("CK_TopUpRequests_ScopeId", "\"ScopeId\" IN ('TARHE_ELAHI', 'BUYMONEY')");
                         });
@@ -1816,6 +1992,18 @@ namespace ByeMoney.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ByeMoney.Domain.Modules.Purchases.CheckoutBatch", null)
+                        .WithMany()
+                        .HasForeignKey("CheckoutBatchId", "BuyerId", "ScopeId")
+                        .HasPrincipalKey("Id", "BuyerId", "ScopeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ByeMoney.Domain.Modules.Purchases.CheckoutBatchGroup", null)
+                        .WithOne()
+                        .HasForeignKey("ByeMoney.Domain.Modules.Purchases.Cart", "CheckoutBatchId", "Id", "ReservationId")
+                        .HasPrincipalKey("ByeMoney.Domain.Modules.Purchases.CheckoutBatchGroup", "CheckoutBatchId", "CartId", "ReservationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.OwnsMany("ByeMoney.Domain.Modules.Purchases.CartItem", "Items", b1 =>
                         {
                             b1.Property<Guid>("CartId")
@@ -1996,6 +2184,95 @@ namespace ByeMoney.Infrastructure.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("ShippingAddress");
+                });
+
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.CheckoutBatch", b =>
+                {
+                    b.HasOne("ByeMoney.Domain.Modules.Identity.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("BuyerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsOne("ByeMoney.Domain.Modules.Purchases.CheckoutBatchTotals", "Totals", b1 =>
+                        {
+                            b1.Property<Guid>("CheckoutBatchId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<decimal>("CouponDiscountInNoor")
+                                .HasPrecision(18)
+                                .HasColumnType("numeric(18,0)");
+
+                            b1.Property<decimal>("ItemDiscountInNoor")
+                                .HasPrecision(18)
+                                .HasColumnType("numeric(18,0)");
+
+                            b1.Property<decimal>("OriginalTotalInNoor")
+                                .HasPrecision(18)
+                                .HasColumnType("numeric(18,0)");
+
+                            b1.Property<decimal>("PriceInNoor")
+                                .HasPrecision(18)
+                                .HasColumnType("numeric(18,0)");
+
+                            b1.Property<decimal>("ShippingAmountInNoor")
+                                .HasPrecision(18)
+                                .HasColumnType("numeric(18,0)");
+
+                            b1.HasKey("CheckoutBatchId");
+
+                            b1.ToTable("CheckoutBatches");
+
+                            b1.WithOwner()
+                                .HasForeignKey("CheckoutBatchId");
+                        });
+
+                    b.Navigation("Totals");
+                });
+
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.CheckoutBatchGroup", b =>
+                {
+                    b.HasOne("ByeMoney.Domain.Modules.Purchases.CheckoutBatch", null)
+                        .WithMany("Groups")
+                        .HasForeignKey("CheckoutBatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsOne("ByeMoney.Domain.Modules.Purchases.CheckoutBatchTotals", "Totals", b1 =>
+                        {
+                            b1.Property<Guid>("CheckoutBatchGroupCartId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<decimal>("CouponDiscountInNoor")
+                                .HasPrecision(18)
+                                .HasColumnType("numeric(18,0)");
+
+                            b1.Property<decimal>("ItemDiscountInNoor")
+                                .HasPrecision(18)
+                                .HasColumnType("numeric(18,0)");
+
+                            b1.Property<decimal>("OriginalTotalInNoor")
+                                .HasPrecision(18)
+                                .HasColumnType("numeric(18,0)");
+
+                            b1.Property<decimal>("PriceInNoor")
+                                .HasPrecision(18)
+                                .HasColumnType("numeric(18,0)");
+
+                            b1.Property<decimal>("ShippingAmountInNoor")
+                                .HasPrecision(18)
+                                .HasColumnType("numeric(18,0)");
+
+                            b1.HasKey("CheckoutBatchGroupCartId");
+
+                            b1.ToTable("CheckoutBatchGroups");
+
+                            b1.WithOwner()
+                                .HasForeignKey("CheckoutBatchGroupCartId");
+                        });
+
+                    b.Navigation("Totals")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.ClosedParcelRefund", b =>
@@ -2267,6 +2544,12 @@ namespace ByeMoney.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ByeMoney.Domain.Modules.Purchases.CheckoutBatch", null)
+                        .WithMany()
+                        .HasForeignKey("CheckoutBatchId", "UserId", "ScopeId")
+                        .HasPrincipalKey("Id", "BuyerId", "ScopeId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ByeMoney.Domain.Modules.Wallet.Wallets.Wallet", b =>
@@ -2317,6 +2600,11 @@ namespace ByeMoney.Infrastructure.Migrations
             modelBuilder.Entity("ByeMoney.Domain.Modules.Identity.Roles.Role", b =>
                 {
                     b.Navigation("RolePermissions");
+                });
+
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.CheckoutBatch", b =>
+                {
+                    b.Navigation("Groups");
                 });
 
             modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.OrderSettlementPeriod", b =>

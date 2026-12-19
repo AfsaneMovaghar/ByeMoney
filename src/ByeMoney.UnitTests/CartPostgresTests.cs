@@ -25,7 +25,7 @@ using Npgsql;
 
 namespace ByeMoney.UnitTests;
 
-public sealed class CartPostgresTests : IAsyncLifetime
+public sealed partial class CartPostgresTests : IAsyncLifetime
 {
     private readonly string _schema = "cart_test_" + Guid.NewGuid().ToString("N");
     private ServiceProvider _provider = null!;
@@ -346,8 +346,7 @@ public sealed class CartPostgresTests : IAsyncLifetime
         (await service.PurchaseAsync(_buyer.Id.Value, first.Id, default)).IsSuccess.Should().BeFalse();
         db.Add(Domain.Modules.Settings.SystemSetting.Create("ConversionRate:RialToNoor", "invalid"));
         await db.SaveChangesAsync();
-        var second = await Ready(["invalid"]);
-        (await service.PurchaseAsync(_buyer.Id.Value, second.Id, default)).IsSuccess.Should().BeFalse();
+        (await service.PurchaseAsync(_buyer.Id.Value, first.Id, default)).IsSuccess.Should().BeFalse();
 
         (await db.Set<CoursePurchase>().AsNoTracking().CountAsync()).Should().Be(0);
         (await Financials()).Should().Be(before);
@@ -1592,8 +1591,7 @@ public sealed class CartPostgresTests : IAsyncLifetime
         await InsertLegacyCartRowAsync(db, readyNewer.Id, _buyer.Id.Value, _buyer.ExternalUserId, ["1:course:r"], "Ready", null, null, null, now, now.AddMinutes(30), now);
         await InsertLegacyCartRowAsync(db, expiredPreparing.Id, _buyer.Id.Value, _buyer.ExternalUserId, ["1:course:p"], "Preparing", null, null, null, past, past.AddMinutes(30), past);
         await InsertLegacyCartRowAsync(db, awaitingOlder.Id, _buyer.Id.Value, _buyer.ExternalUserId, ["1:course:a"], "Preparing", null, null, null, now.AddMinutes(-5), now.AddMinutes(25), now.AddMinutes(-5));
-        db.Add(confirmedTopUp);
-        await db.SaveChangesAsync();
+        await InsertLegacyTopUpRowAsync(db, confirmedTopUp, now);
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE \"Carts\" SET \"Status\" = 'AwaitingTopUp', \"TopUpRequestId\" = {confirmedTopUp.Id.Value} WHERE \"Id\" = {awaitingOlder.Id}");
         await InsertLegacyCartRowAsync(db, adminReady.Id, _buyer.Id.Value, _buyer.ExternalUserId, ["1:course:adm"], "Ready", null, adminReady.CreatedByAdminUserId, null, now, now.AddMinutes(30), now);
@@ -1647,6 +1645,24 @@ public sealed class CartPostgresTests : IAsyncLifetime
                 0, 0, 0,
                 {status}, {topUpRequestId}, {id}, false, 0,
                 {createdAtUtc}, {expiresAtUtc}, {updatedAtUtc}, {createdByAdminUserId}, {adminFreeReason}
+            );
+            """);
+
+    private static Task InsertLegacyTopUpRowAsync(
+        ApplicationDbContext db,
+        TopUpRequest topUp,
+        DateTime createdAtUtc) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "TopUpRequests" (
+                "Id", "UserId", "ScopeId", "CartId", "AmountNoor", "AmountRial",
+                "PaymentMethod", "ClientReferenceCode", "Status",
+                "ExternalTransactionId", "BankReferenceNumber", "GatewayName", "ConfirmedAtUtc",
+                "IsExceptionalConfirmation", "PendingItems", "ReviewAudit", "ReviewRevision", "CreatedAtUtc"
+            ) VALUES (
+                {topUp.Id.Value}, {topUp.UserId.Value}, {topUp.ScopeId}, {topUp.CartId}, {topUp.AmountNoor}, {topUp.AmountRial},
+                {topUp.PaymentMethod.ToString()}, {topUp.ClientReferenceCode}, {topUp.Status.ToString()},
+                {topUp.ExternalTransactionId}, {topUp.BankReferenceNumber}, {topUp.GatewayName}, {topUp.ConfirmedAtUtc},
+                {topUp.IsExceptionalConfirmation}, '[]'::jsonb, '[]'::jsonb, {topUp.ReviewRevision}, {createdAtUtc}
             );
             """);
 }

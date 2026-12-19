@@ -468,7 +468,7 @@ public sealed class GatewayTopUpService(
         try
         {
             await settlementService.SettleAsync(topUp, ct);
-            if (topUp.PendingItems.Count > 0)
+            if (topUp.PendingItems.Count > 0 || topUp.CheckoutBatchId.HasValue)
                 await publisher.Publish(new TopUpConfirmed(topUp.Id, topUp.UserId, topUp.AmountNoor, topUp.PendingItems), ct);
 
             return new GatewayConfirmationOutcome(Result.Success());

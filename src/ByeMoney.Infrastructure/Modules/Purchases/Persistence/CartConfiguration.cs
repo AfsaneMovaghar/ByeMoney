@@ -15,6 +15,8 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
             table.HasCheckConstraint("CK_Carts_Discounts",
                 "\"ItemDiscountInNoor\" >= 0 AND \"CouponDiscountInNoor\" >= 0 AND \"ShippingAmountInNoor\" >= 0 AND trunc(\"ItemDiscountInNoor\") = \"ItemDiscountInNoor\" AND trunc(\"CouponDiscountInNoor\") = \"CouponDiscountInNoor\" AND trunc(\"ShippingAmountInNoor\") = \"ShippingAmountInNoor\"");
             table.HasCheckConstraint("CK_Carts_ScopeId", FinancialScope.Check());
+            table.HasCheckConstraint("CK_Carts_BatchChild",
+                "\"CheckoutBatchId\" IS NULL OR (\"Status\" = 'Paid' AND \"TopUpRequestId\" IS NULL AND \"CreatedByAdminUserId\" IS NULL AND \"AdminFreeReason\" IS NULL)");
         });
         b.HasKey(x => x.Id);
         b.Property(x => x.ScopeId).HasMaxLength(FinancialScope.MaxLength).IsRequired();
@@ -63,7 +65,11 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
             items.WithOwner().HasForeignKey("CartId");
             items.HasKey("CartId", nameof(CartItem.ExternalItemId), nameof(CartItem.ItemType));
             items.Property(x => x.ExternalItemId).HasMaxLength(100);
-            items.Property(x => x.ItemType).HasConversion<string>().HasMaxLength(30).HasDefaultValue(ProductItemType.Course);
+            items.Property(x => x.ItemType)
+                .HasConversion<string>()
+                .HasMaxLength(30)
+                .HasDefaultValue(ProductItemType.Course)
+                .ValueGeneratedNever();
             items.Property(x => x.ParentExternalId).HasMaxLength(100);
             items.Property(x => x.Title).HasMaxLength(255).IsRequired();
             items.Property(x => x.PriceInNoor).HasPrecision(18, 4);
@@ -98,6 +104,17 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
             .HasDatabaseName("IX_Carts_Active_BuyerId_ScopeId")
             .IsUnique()
             .HasFilter("\"Status\" IN ('Preparing', 'Ready', 'AwaitingTopUp') AND \"CreatedByAdminUserId\" IS NULL");
+        b.HasOne<CheckoutBatch>()
+            .WithMany()
+            .HasForeignKey(x => new { x.CheckoutBatchId, x.BuyerId, x.ScopeId })
+            .HasPrincipalKey(x => new { x.Id, x.BuyerId, x.ScopeId })
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<CheckoutBatchGroup>()
+            .WithOne()
+            .HasForeignKey<Cart>(x => new { x.CheckoutBatchId, x.Id, x.ReservationId })
+            .HasPrincipalKey<CheckoutBatchGroup>(x => new { x.CheckoutBatchId, x.CartId, x.ReservationId })
+            .OnDelete(DeleteBehavior.Restrict);
+
         b.HasOne<User>()
             .WithMany()
             .HasForeignKey(x => x.BuyerId)

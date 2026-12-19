@@ -29,6 +29,8 @@ public sealed class CartService(
     ITopUpRequestRepository topUps,
     IShippingOriginCityReader? originCities = null)
 {
+    internal static bool OriginMatches(IShippingOriginCityReader? cities, string? originId, int? quotedCityId) =>
+        quotedCityId is null || cities?.GetCityId(originId) == quotedCityId;
     public Task<Result<CartResponse>> PrepareAsync(
         Guid buyerId,
         Guid id,
@@ -273,8 +275,7 @@ public sealed class CartService(
                 return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
             }
 
-            if (quote.Value.ShippingOriginCityId is int quotedCityId &&
-                originCities?.GetCityId(quote.Value.ShippingOriginId) != quotedCityId)
+            if (!OriginMatches(originCities, quote.Value.ShippingOriginId, quote.Value.ShippingOriginCityId))
             {
                 var release = await pricing.TransitionAsync(new(cart.ReservationId, cart.BuyerExternalUserId), "release", ct);
                 if (release?.IsSuccess == true)
@@ -521,7 +522,7 @@ public sealed class CartService(
         if (cart.TopUpRequestId is Guid topUpId)
         {
             var topUp = await topUps.GetByIdAsync(new TopUpRequestId(topUpId), ct);
-            if (topUp?.Status != TopUpStatus.Confirmed)
+            if (topUp?.Status != TopUpStatus.Confirmed || topUp.IsExceptionalConfirmation)
             {
                 return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
             }
@@ -582,7 +583,8 @@ public sealed class CartService(
     public async Task SynchronizeAsync(Guid id, Guid buyerId, CancellationToken ct)
     {
         var cart = await FindVisibleAsync(id, buyerId, ct);
-        if (cart is null || cart.Synchronized || cart.Status is not (CartStatus.Paid or CartStatus.Failed or CartStatus.Expired))
+        if (cart is null || cart.CheckoutBatchId.HasValue || cart.Synchronized ||
+            cart.Status is not (CartStatus.Paid or CartStatus.Failed or CartStatus.Expired))
         {
             return;
         }
@@ -734,4 +736,3 @@ public sealed class CartService(
 
     private static Result<T> Copy<T>(Result result) => CartFailureCopy.Copy<T>(result);
 }
-

@@ -1,3 +1,4 @@
+using ByeMoney.Application.Modules.Purchases.Carts.Services;
 using ByeMoney.Application.Common.Interfaces;
 using ByeMoney.Application.Modules.Identity.Users.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Interfaces;
@@ -19,6 +20,7 @@ namespace ByeMoney.Application.Modules.Purchases.EventHandlers;
 
 public class TopUpConfirmedPurchaseHandler : INotificationHandler<TopUpConfirmed>
 {
+    private readonly BatchRecoverySignal? _batchSignal;
     private readonly ISystemSettingRepository _settings;
     private readonly IUserRepository _userRepository;
     private readonly ITarhElahiIntegrationClient _tarhElahiClient;
@@ -40,8 +42,10 @@ public class TopUpConfirmedPurchaseHandler : INotificationHandler<TopUpConfirmed
         ICoursePurchaseNotifier notifier,
         ILogger<TopUpConfirmedPurchaseHandler> logger,
         ISystemSettingRepository settings,
-        ITopUpRequestRepository topUpRequestRepository)
+        ITopUpRequestRepository topUpRequestRepository,
+        BatchRecoverySignal? batchSignal = null)
     {
+        _batchSignal = batchSignal;
         _settings = settings;
         _userRepository = userRepository;
         _tarhElahiClient = tarhElahiClient;
@@ -65,6 +69,13 @@ public class TopUpConfirmedPurchaseHandler : INotificationHandler<TopUpConfirmed
                     "Auto-purchase on TopUpConfirmed skipped: TopUp {TopUpRequestId} was confirmed exceptionally (D19.4).",
                     notification.TopUpRequestId);
             }
+            return;
+        }
+
+        // پردازش رزرو گروهی با خواندن وضعیت قطعی شارژ در چرخهٔ بازیابی انجام می‌شود.
+        if (topUp.CheckoutBatchId.HasValue)
+        {
+            _batchSignal?.Wake();
             return;
         }
 
@@ -215,4 +226,3 @@ public class TopUpConfirmedPurchaseHandler : INotificationHandler<TopUpConfirmed
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }
-

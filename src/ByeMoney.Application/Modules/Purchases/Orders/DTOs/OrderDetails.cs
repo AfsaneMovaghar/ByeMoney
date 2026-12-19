@@ -12,7 +12,8 @@ public record OrderDetails(
     string? CouponCode = null,
     decimal ShippingRegularRefundInNoor = 0m,
     decimal ShippingGiftRefundInNoor = 0m,
-    decimal? ReferenceRialPerNoorAtPurchaseTime = null)
+    decimal? ReferenceRialPerNoorAtPurchaseTime = null,
+    Guid? CheckoutBatchId = null)
 {
     public OrderListItem ToListItem() => new(
         OrderId, SourceType, CartId, CreatedAtUtc, UpdatedAtUtc, FinancialStatus,

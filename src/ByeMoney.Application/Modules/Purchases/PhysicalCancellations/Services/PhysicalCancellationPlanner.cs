@@ -25,7 +25,7 @@ public static class PhysicalCancellationPlanner
         IReadOnlyList<PhysicalCancellationTarget> targets,
         PaymentShares shippingPaid)
     {
-        if (targets.Count == 0)
+        if (targets.Count == 0 || (cart.CheckoutBatchId.HasValue && !cart.Synchronized))
         {
             return Conflict();
         }

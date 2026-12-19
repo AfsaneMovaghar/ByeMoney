@@ -71,6 +71,13 @@
 | Carts | `POST` | `/api/carts/checkout` | احراز هویت شده (JWT) | — |
 | Carts | `POST` | `/api/carts/{cartId:guid}/purchase` | احراز هویت شده (JWT) | — |
 | Carts | `POST` | `/api/carts/{cartId:guid}/topup` | احراز هویت شده (JWT) | — |
+| CheckoutBatches | `GET` | `/api/checkout-batches/active` | احراز هویت شده (JWT) | — |
+| CheckoutBatches | `GET` | `/api/checkout-batches/by-topup/{id:guid}` | احراز هویت شده (JWT) | — |
+| CheckoutBatches | `POST` | `/api/checkout-batches/{id:guid}/cancel` | احراز هویت شده (JWT) | — |
+| CheckoutBatches | `POST` | `/api/checkout-batches/checkout` | احراز هویت شده (JWT) | — |
+| CheckoutBatches | `GET` | `/api/checkout-batches/{id:guid}` | احراز هویت شده (JWT) | — |
+| CheckoutBatches | `POST` | `/api/checkout-batches/{id:guid}/pay` | احراز هویت شده (JWT) | — |
+| CheckoutBatches | `POST` | `/api/checkout-batches/preview` | احراز هویت شده (JWT) | — |
 | Courses | `GET` | `/api/courses/{externalCourseId}/checkout` | احراز هویت شده (JWT) | — |
 | Courses | `POST` | `/api/courses/purchase` | احراز هویت شده (JWT) | — |
 | GatewayTopUp | `GET` | `/api/integrations/topups/by-reference/{clientReferenceCode}/confirmation` | عمومی (Anonymous) | — |

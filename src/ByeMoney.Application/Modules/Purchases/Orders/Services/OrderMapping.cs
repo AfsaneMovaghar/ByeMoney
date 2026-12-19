@@ -159,7 +159,7 @@ public static class OrderMapping
             status.ToString(), Delivery(items).ToString(), summary?.FinalAmountInNoor, expectedKeys.Length,
             cart.Status.ToString(), cart.ExpiresAtUtc, cart.TopUpRequestId, summary, items, MapTopUps(topUps),
             CommittedReservationId(cart), cart.CouponCode, shipping.Regular, shipping.Gift,
-            PaidReferenceRate(status, purchases, physicalPurchases));
+            PaidReferenceRate(status, purchases, physicalPurchases), cart.CheckoutBatchId);
     }
 
     // A paid cart can no longer be reopened, so its current reservation is the one committed to Strapi.

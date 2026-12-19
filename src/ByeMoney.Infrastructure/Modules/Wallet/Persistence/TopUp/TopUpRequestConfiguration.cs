@@ -17,6 +17,8 @@ public class TopUpRequestConfiguration : IEntityTypeConfiguration<TopUpRequest>
                 "CK_TopUpRequests_AmountNoor_Positive",
                 "\"AmountNoor\" > 0");
             table.HasCheckConstraint("CK_TopUpRequests_ScopeId", FinancialScope.Check());
+            table.HasCheckConstraint("CK_TopUpRequests_CheckoutBatchLink",
+                "\"CheckoutBatchId\" IS NULL OR (\"CartId\" IS NULL AND \"PendingItems\" = '[]'::jsonb AND \"PaymentMethod\" = 'Gateway')");
         });
 
         builder.HasKey(t => t.Id);
@@ -46,6 +48,12 @@ public class TopUpRequestConfiguration : IEntityTypeConfiguration<TopUpRequest>
             .HasForeignKey(t => t.CartId)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(t => t.CartId);
+        builder.HasOne<CheckoutBatch>()
+            .WithMany()
+            .HasForeignKey(t => new { t.CheckoutBatchId, t.UserId, t.ScopeId })
+            .HasPrincipalKey(x => new { x.Id, x.BuyerId, x.ScopeId })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(t => t.CheckoutBatchId).IsUnique();
 
         builder.Property(t => t.CreatedByUserId)
             .HasConversion(id => id.HasValue ? id.Value.Value : (Guid?)null, value => value.HasValue ? new UserId(value.Value) : null);

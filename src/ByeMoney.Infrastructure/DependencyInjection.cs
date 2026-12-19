@@ -1,3 +1,4 @@
+using ByeMoney.Application.Modules.Purchases.Carts.Services;
 using ByeMoney.Application.Modules.Settings.Interfaces;
 using ByeMoney.Application.Modules.Identity.Users.Interfaces;
 using ByeMoney.Application.Common.Interfaces;
@@ -47,6 +48,10 @@ public static class DependencyInjection
         services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
         services.AddHostedService<CoursePurchaseNotificationRetryBackgroundService>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.Carts.Interfaces.ICartStore, CartStore>();
+        services.AddScoped<IBatchTransaction, BatchTransaction>();
+        services.AddScoped<BatchProcessor>();
+        services.AddSingleton<BatchRecoverySignal>();
+        services.AddScoped<ByeMoney.Application.Modules.Purchases.Carts.Interfaces.ICheckoutBatchStore, CheckoutBatchStore>();
         services.AddHostedService<CartRecoveryBackgroundService>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces.IPhysicalCancellationStore, PhysicalCancellationStore>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces.IClosedParcelRefundStore, ClosedParcelRefundStore>();

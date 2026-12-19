@@ -44,8 +44,6 @@ public static class CartPayment
             .Append(cart.ShippingAmountInNoor)
             .ToArray();
         var giftShares = new decimal[partAmounts.Length];
-        var ledgerEntries = new List<LedgerEntry>();
-
         if (cart.Total > 0)
         {
             ArgumentNullException.ThrowIfNull(system);
@@ -59,6 +57,50 @@ public static class CartPayment
             giftShares = PaymentShareAllocator.SplitGift(debitResult.GiftDebited, partAmounts);
         }
 
+        var records = Records(cart, wallet, system, referenceRate, partAmounts, giftShares);
+        cart.MarkPaid();
+        return records;
+    }
+
+    public static IReadOnlyList<CartPaymentRecords> ApplyBatch(
+        CheckoutBatch batch, Guid version, ProvisionedUserWallet wallet, Account? system, decimal referenceRate)
+    {
+        var carts = batch.MarkPaid(version);
+        var amounts = carts.SelectMany(c => c.Items.Select(x => x.AllocatedAmountInNoor)
+            .Append(c.ShippingAmountInNoor)).ToArray();
+        var total = batch.Totals!.PriceInNoor;
+        if (amounts.Any(x => x < 0 || decimal.Truncate(x) != x) || amounts.Sum() != total ||
+            carts.Any(c => !c.CanFreezeSalesSnapshot()) || wallet.Account.ScopeId != batch.ScopeId)
+        {
+            throw new InvalidOperationException();
+        }
+
+        var gifts = new decimal[amounts.Length];
+        if (total > 0)
+        {
+            ArgumentNullException.ThrowIfNull(system);
+            LedgerScopeGuard.EnsureSameScope(wallet.Account, system, wallet.Wallet);
+            var debit = wallet.Wallet.Debit(total, WalletDebitPurpose.Purchase);
+            gifts = PaymentShareAllocator.SplitGift(debit.GiftDebited, amounts);
+        }
+
+        var result = new List<CartPaymentRecords>();
+        var start = 0;
+        foreach (var child in carts)
+        {
+            var end = start + child.Items.Count + 1;
+            result.Add(Records(child, wallet, system, referenceRate, amounts[start..end], gifts[start..end])
+                with { Order = child });
+            start = end;
+        }
+        return result;
+    }
+
+    private static CartPaymentRecords Records(Cart cart, ProvisionedUserWallet wallet, Account? system,
+        decimal? referenceRate, decimal[] partAmounts, decimal[] giftShares)
+    {
+        var items = cart.Items;
+        var ledgerEntries = new List<LedgerEntry>();
         for (var i = 0; i < partAmounts.Length; i++)
         {
             if (partAmounts[i] <= 0)
@@ -152,7 +194,6 @@ public static class CartPayment
             }
         }
 
-        cart.MarkPaid();
         return new CartPaymentRecords(purchases, physicalPurchases, ledgerEntries);
     }
 

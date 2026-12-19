@@ -14,14 +14,15 @@ public sealed class PhysicalDeliveryStore(
     public Task<PhysicalPurchaseOwner?> FindOwnerAsync(Guid purchaseId, CancellationToken ct) =>
         db.Set<PhysicalProductPurchase>()
             .AsNoTracking()
-            .Where(x => x.Id == new PhysicalProductPurchaseId(purchaseId))
+            .Where(x => x.Id == new PhysicalProductPurchaseId(purchaseId) &&
+                !db.Set<Cart>().Any(c => c.Id == x.CartId && c.CheckoutBatchId != null && !c.Synchronized))
             .Select(x => new PhysicalPurchaseOwner(x.BuyerId.Value, x.CartId))
             .SingleOrDefaultAsync(ct);
 
     public Task<PhysicalPurchaseOwner?> FindCartOwnerAsync(Guid cartId, CancellationToken ct) =>
         db.Set<Cart>()
             .AsNoTracking()
-            .Where(x => x.Id == cartId)
+            .Where(x => x.Id == cartId && (x.CheckoutBatchId == null || x.Synchronized))
             .Select(x => new PhysicalPurchaseOwner(x.BuyerId.Value, x.Id))
             .SingleOrDefaultAsync(ct);
 
@@ -58,7 +59,7 @@ public sealed class PhysicalDeliveryStore(
     public Task<bool> GetCartRequestPostexPackagingAsync(Guid cartId, CancellationToken ct) =>
         db.Set<Cart>()
             .AsNoTracking()
-            .Where(x => x.Id == cartId)
+            .Where(x => x.Id == cartId && (x.CheckoutBatchId == null || x.Synchronized))
             .Select(x => x.RequestPostexPackaging)
             .SingleOrDefaultAsync(ct);
 

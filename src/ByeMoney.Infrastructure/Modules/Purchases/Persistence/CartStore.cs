@@ -85,12 +85,18 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                 var existing = await db.Set<Cart>().FindAsync([cart.Id], ct);
                 if (existing is not null)
                 {
-                    return existing.BuyerId == cart.BuyerId &&
+                    return existing.CheckoutBatchId is null && existing.BuyerId == cart.BuyerId &&
                            existing.ScopeId == cart.ScopeId &&
                            existing.Matches(cart.RequestedItemSignatures, cart.CouponCode) &&
                            existing.HasSameAdminOrder(cart)
                         ? Result<Cart>.Success(existing)
                         : Conflict();
+                }
+
+                if (cart.CreatedByAdminUserId is null &&
+                    await CheckoutBatchStore.ActiveBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct))
+                {
+                    return Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout);
                 }
 
                 db.Add(cart);
@@ -109,6 +115,7 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
     public Task<Result<Cart>> CancelAsync(Guid id, Guid buyerId, CancellationToken ct) => Run(async (_, db) =>
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockBuyer(db, buyerId, ct);
         await Lock(db, id, ct);
 
         var cart = await db.Set<Cart>().SingleOrDefaultAsync(x => x.Id == id && x.BuyerId == new UserId(buyerId), ct);
@@ -194,6 +201,12 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                     {
                         return Conflict();
                     }
+                }
+
+                if (cart.CreatedByAdminUserId is null &&
+                    await CheckoutBatchStore.ActiveBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct))
+                {
+                    return Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout);
                 }
 
                 cart.Reopen();
@@ -294,7 +307,7 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                 if (cart.TopUpRequestId is Guid topUpId)
                 {
                     var topUp = await db.Set<TopUpRequest>().FindAsync([new TopUpRequestId(topUpId)], ct);
-                    if (topUp?.Status != TopUpStatus.Confirmed)
+                    if (topUp?.Status != TopUpStatus.Confirmed || topUp.IsExceptionalConfirmation || topUp.CheckoutBatchId.HasValue)
                     {
                         return Conflict();
                     }
@@ -383,6 +396,11 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
         if (cart.TopUpRequestId is Guid topUpId)
         {
             topUp = await db.Set<TopUpRequest>().FindAsync([new TopUpRequestId(topUpId)], ct);
+            if (topUp?.CheckoutBatchId is not null)
+            {
+                return Result<CreateTopUpRequestResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+            }
+
             if (topUp?.Status is TopUpStatus.UnderReview or TopUpStatus.Rejected or TopUpStatus.Unresolved or TopUpStatus.ManuallyRefunded)
             {
                 if (cart.ExpiresAtUtc <= DateTime.UtcNow)
@@ -481,6 +499,7 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
     private Task Mutate(Guid id, Guid buyerId, Action<Cart, ApplicationDbContext> mutate, CancellationToken ct) => Run(async (_, db) =>
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockBuyer(db, buyerId, ct);
         await Lock(db, id, ct);
 
         var cart = await db.Set<Cart>().SingleAsync(x => x.Id == id && x.BuyerId == new UserId(buyerId), ct);
@@ -500,7 +519,7 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                 on EF.Property<Guid?>(c, nameof(Cart.TopUpRequestId))
                 equals (Guid?)EF.Property<Guid>(t, nameof(TopUpRequest.Id)) into topUpGroup
             from t in topUpGroup.DefaultIfEmpty()
-            where !c.Synchronized && (
+            where c.CheckoutBatchId == null && !c.Synchronized && (
                 c.Status == CartStatus.Paid ||
                 c.Status == CartStatus.Failed ||
                 c.Status == CartStatus.Expired ||

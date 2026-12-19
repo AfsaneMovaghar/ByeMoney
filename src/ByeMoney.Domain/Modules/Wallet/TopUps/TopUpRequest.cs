@@ -4,6 +4,7 @@ using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Identity.Users;
 using ByeMoney.Domain.Modules.Wallet;
+using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Resources;
 
 namespace ByeMoney.Domain.Modules.Wallet.TopUps;
@@ -29,6 +30,7 @@ public class TopUpRequest : BaseEntity<TopUpRequestId>
     public string? IdempotencyKey { get; private set; }
     /// <summary>سبدی که این شارژ برای پرداخت آن ساخته شده؛ برای شارژ مستقل null است و سابقهٔ شارژهای هر سبد از همین ستون خوانده می‌شود.</summary>
     public Guid? CartId { get; private set; }
+    public Guid? CheckoutBatchId { get; private set; }
     /// <summary>مقدار نور شارژ؛ پس از تأیید برای ثبت اعتبار کیف پول مبنا قرار می‌گیرد.</summary>
     public decimal AmountNoor { get; private set; }
     /// <summary>روش پرداخت، مانند کارت‌به‌کارت یا درگاه؛ برای انتخاب قواعد پیگیری و تأیید استفاده می‌شود.</summary>
@@ -314,11 +316,30 @@ public class TopUpRequest : BaseEntity<TopUpRequestId>
         };
     }
 
-    public void AttachToCart(Guid cartId) => CartId = cartId;
+    public void AttachToCart(Guid cartId)
+    {
+        if (CheckoutBatchId.HasValue)
+        {
+            throw new InvalidOperationException("A batch top-up cannot be linked to a cart.");
+        }
+
+        CartId = cartId;
+    }
+
+    internal void AttachToCheckoutBatch(CheckoutBatch batch)
+    {
+        if (CheckoutBatchId.HasValue || CartId.HasValue || PendingItems.Count != 0 ||
+            UserId != batch.BuyerId || ScopeId != batch.ScopeId || PaymentMethod != PaymentMethod.Gateway)
+        {
+            throw new InvalidOperationException("Invalid checkout batch top-up link.");
+        }
+
+        CheckoutBatchId = batch.Id;
+    }
 
     public bool IsOrderLinkedForScope(string scopeId) =>
         string.Equals(ScopeId, scopeId, StringComparison.Ordinal) &&
-        (CartId.HasValue || PendingItems.Count > 0);
+        (CartId.HasValue || CheckoutBatchId.HasValue || PendingItems.Count > 0);
 
     public static TopUpRequest CreateGateway(
         UserId userId,

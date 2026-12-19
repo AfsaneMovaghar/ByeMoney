@@ -71,6 +71,7 @@ public sealed class Cart
     /// </summary>
     public ShippingAddress? ShippingAddress { get; private set; }
     public CartStatus Status { get; private set; }
+    public Guid? CheckoutBatchId { get; private set; }
     public Guid? TopUpRequestId { get; private set; }
     public Guid ReservationId { get; private set; }
     public bool Synchronized { get; private set; }
@@ -362,6 +363,13 @@ public sealed class Cart
         LastSyncErrorCode = null;
         UpdatedAtUtc = DateTime.UtcNow;
         ExpiresAtUtc = DateTime.UtcNow.AddMinutes(30);
+    }
+
+    internal void MarkPaidForBatch(Guid batchId, Guid reservationId)
+    {
+        MarkPaid();
+        CheckoutBatchId = batchId;
+        ReservationId = reservationId;
     }
 
     public void MarkPaid()
