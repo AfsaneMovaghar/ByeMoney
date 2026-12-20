@@ -259,4 +259,36 @@
   <data name="Wallet_InvalidTransactionType" xml:space="preserve"><value>نوع تراکنش نامعتبر است.</value></data>
   <data name="Wallet_InvalidTransactionDirection" xml:space="preserve"><value>جهت تراکنش باید Credit یا Debit باشد.</value></data>
   <data name="Wallet_InvalidTransactionDateRange" xml:space="preserve"><value>بازه زمانی نامعتبر است؛ تاریخ شروع باید کوچک‌تر از تاریخ پایان باشد.</value></data>
+  <data name="ShippingOrigin_RegionNotFound" xml:space="preserve"><value>منطقهٔ ارسال یافت نشد.</value></data>
+  <data name="ShippingOrigin_RegionInactive" xml:space="preserve"><value>منطقهٔ ارسال غیرفعال است.</value></data>
+  <data name="ShippingOrigin_RegionHasActiveOrigins" xml:space="preserve"><value>تا زمانی که مبدأ فعال در این منطقه وجود دارد، امکان غیرفعال‌کردن منطقه نیست.</value></data>
+  <data name="ShippingOrigin_NotFound" xml:space="preserve"><value>مبدأ ارسال یافت نشد.</value></data>
+  <data name="ShippingOrigin_AlreadyExists" xml:space="preserve"><value>مبدأ ارسال با این شناسهٔ پایدار قبلاً ثبت شده است.</value></data>
+  <data name="ShippingOrigin_SenderProfileRequired" xml:space="preserve"><value>برای فعال‌کردن مبدأ، تکمیل اطلاعات فرستنده الزامی است.</value></data>
+  <data name="ShippingOrigin_SenderSampleProfile" xml:space="preserve"><value>اطلاعات فرستنده شامل مقادیر نمونه یا پیش‌فرض است و برای فعال‌سازی عملیاتی مجاز نیست.</value></data>
+  <data name="ShippingOrigin_ActiveRequiresSenderProfile" xml:space="preserve"><value>برای حذف اطلاعات فرستنده، ابتدا مبدأ را غیرفعال کنید.</value></data>
+  <data name="ShippingOrigin_NoUpdateFields" xml:space="preserve"><value>حداقل یک فیلد برای ویرایش باید ارسال شود.</value></data>
+  <data name="ShippingOrigin_InvalidOriginId" xml:space="preserve"><value>شناسهٔ پایدار مبدأ ارسال نامعتبر است؛ فقط حروف کوچک انگلیسی، عدد و خط تیره مجاز است.</value></data>
+  <data name="ShippingOrigin_InvalidRegionCode" xml:space="preserve"><value>کد منطقهٔ ارسال نامعتبر است؛ فقط حروف کوچک انگلیسی، عدد و خط تیره مجاز است.</value></data>
+  <data name="ShippingOrigin_DisplayNameRequired" xml:space="preserve"><value>عنوان نمایشی الزامی است.</value></data>
+  <data name="ShippingOrigin_DisplayNameTooLong" xml:space="preserve"><value>عنوان نمایشی نباید بیشتر از ۲۰۰ نویسه باشد.</value></data>
+  <data name="ShippingOrigin_RegionIdRequired" xml:space="preserve"><value>شناسهٔ منطقهٔ ارسال الزامی است.</value></data>
+  <data name="ShippingOrigin_SenderFieldInvalid" xml:space="preserve"><value>فیلد «{0}» فرستنده الزامی یا خارج از طول مجاز است.</value></data>
+  <data name="ShippingOrigin_SenderCityIdInvalid" xml:space="preserve"><value>شناسهٔ شهر فرستنده باید عدد صحیح مثبت باشد.</value></data>
+  <data name="ShippingOrigin_SenderCoordinatesInvalid" xml:space="preserve"><value>مختصات جغرافیایی فرستنده باید هر دو با هم و در بازهٔ معتبر ثبت شوند.</value></data>
+  <data name="ShippingOrigin_ImportSourcesRequired" xml:space="preserve"><value>فهرست مبدأهای ورودی برای انتقال الزامی است.</value></data>
+  <data name="ShippingOrigin_ImportDuplicateOrigin" xml:space="preserve"><value>شناسهٔ مبدأ در دادهٔ ورودی تکراری است و منتقل نشد.</value></data>
+  <data name="ShippingOrigin_ImportDuplicateRegionMapping" xml:space="preserve"><value>نگاشت منطقه برای این مبدأ تکراری است و باید یکتا باشد.</value></data>
+  <data name="ShippingOrigin_ImportMissingRegionMapping" xml:space="preserve"><value>منطقهٔ این مبدأ صریحاً تعیین نشده است؛ منطقه از نام شهر یا عنوان حدس زده نمی‌شود.</value></data>
+  <data name="ShippingOrigin_ImportRegionUnknown" xml:space="preserve"><value>کد منطقهٔ «{0}» برای فروشگاه فعلی وجود ندارد.</value></data>
+  <data name="ShippingOrigin_ImportRegionInactive" xml:space="preserve"><value>منطقهٔ «{0}» غیرفعال است.</value></data>
+  <data name="ShippingOrigin_ImportMissingSenderProfile" xml:space="preserve"><value>اطلاعات فرستنده برای این مبدأ یافت نشد؛ مبدأ به‌صورت ناقص و غیرفعال در نظر گرفته شد.</value></data>
+  <data name="ShippingOrigin_ImportSenderCityMismatch" xml:space="preserve"><value>شناسهٔ شهر فرستنده ({0}) با شهر مبدأ ورودی ({1}) هم‌خوانی ندارد؛ اطلاعات فرستنده منتقل نشد.</value></data>
+  <data name="ShippingOrigin_ImportMissingSourceCity" xml:space="preserve"><value>شناسهٔ شهر در دادهٔ مبدأ ورودی ثبت نشده است؛ تطبیق شهر انجام نشد.</value></data>
+  <data name="ShippingOrigin_ImportMissingPickupCoordinates" xml:space="preserve"><value>مختصات جغرافیایی فرستنده ثبت نشده است؛ پیش از جمع‌آوری حضوری باید تکمیل شود.</value></data>
+  <data name="ShippingOrigin_ImportExistingPreserved" xml:space="preserve"><value>این مبدأ قبلاً وجود دارد و برای حفظ ویرایش‌های مدیر بازنویسی نشد.</value></data>
+  <data name="ShippingOrigin_ImportExistingOtherSeller" xml:space="preserve"><value>این شناسهٔ مبدأ متعلق به فروشندهٔ دیگری است و تغییر داده نشد.</value></data>
+  <data name="ShippingOrigin_ImportUnmatchedPostexSender" xml:space="preserve"><value>پروفایل فرستندهٔ پستکس در فهرست مبدأهای ورودی وجود ندارد و منتقل نشد.</value></data>
+  <data name="ShippingOrigin_ConcurrentChange" xml:space="preserve"><value>اطلاعات مبدأ یا منطقه هم‌زمان تغییر کرده است؛ دوباره تلاش کنید.</value></data>
+  <data name="ShippingOrigin_ImportNullItem" xml:space="preserve"><value>فهرست مبدأها و نگاشت مناطق نباید عضو خالی داشته باشد.</value></data>
 </root>

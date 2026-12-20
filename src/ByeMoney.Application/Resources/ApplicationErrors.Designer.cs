@@ -492,5 +492,37 @@ namespace ByeMoney.Application.Resources {
         public static string Wallet_InvalidTransactionType => ResourceManager.GetString("Wallet_InvalidTransactionType", resourceCulture)!;
         public static string Wallet_InvalidTransactionDirection => ResourceManager.GetString("Wallet_InvalidTransactionDirection", resourceCulture)!;
         public static string Wallet_InvalidTransactionDateRange => ResourceManager.GetString("Wallet_InvalidTransactionDateRange", resourceCulture)!;
+        public static string ShippingOrigin_RegionNotFound => ResourceManager.GetString("ShippingOrigin_RegionNotFound", resourceCulture)!;
+        public static string ShippingOrigin_RegionInactive => ResourceManager.GetString("ShippingOrigin_RegionInactive", resourceCulture)!;
+        public static string ShippingOrigin_RegionHasActiveOrigins => ResourceManager.GetString("ShippingOrigin_RegionHasActiveOrigins", resourceCulture)!;
+        public static string ShippingOrigin_NotFound => ResourceManager.GetString("ShippingOrigin_NotFound", resourceCulture)!;
+        public static string ShippingOrigin_AlreadyExists => ResourceManager.GetString("ShippingOrigin_AlreadyExists", resourceCulture)!;
+        public static string ShippingOrigin_SenderProfileRequired => ResourceManager.GetString("ShippingOrigin_SenderProfileRequired", resourceCulture)!;
+        public static string ShippingOrigin_SenderSampleProfile => ResourceManager.GetString("ShippingOrigin_SenderSampleProfile", resourceCulture)!;
+        public static string ShippingOrigin_ActiveRequiresSenderProfile => ResourceManager.GetString("ShippingOrigin_ActiveRequiresSenderProfile", resourceCulture)!;
+        public static string ShippingOrigin_NoUpdateFields => ResourceManager.GetString("ShippingOrigin_NoUpdateFields", resourceCulture)!;
+        public static string ShippingOrigin_InvalidOriginId => ResourceManager.GetString("ShippingOrigin_InvalidOriginId", resourceCulture)!;
+        public static string ShippingOrigin_InvalidRegionCode => ResourceManager.GetString("ShippingOrigin_InvalidRegionCode", resourceCulture)!;
+        public static string ShippingOrigin_DisplayNameRequired => ResourceManager.GetString("ShippingOrigin_DisplayNameRequired", resourceCulture)!;
+        public static string ShippingOrigin_DisplayNameTooLong => ResourceManager.GetString("ShippingOrigin_DisplayNameTooLong", resourceCulture)!;
+        public static string ShippingOrigin_RegionIdRequired => ResourceManager.GetString("ShippingOrigin_RegionIdRequired", resourceCulture)!;
+        public static string ShippingOrigin_SenderFieldInvalid => ResourceManager.GetString("ShippingOrigin_SenderFieldInvalid", resourceCulture)!;
+        public static string ShippingOrigin_SenderCityIdInvalid => ResourceManager.GetString("ShippingOrigin_SenderCityIdInvalid", resourceCulture)!;
+        public static string ShippingOrigin_SenderCoordinatesInvalid => ResourceManager.GetString("ShippingOrigin_SenderCoordinatesInvalid", resourceCulture)!;
+        public static string ShippingOrigin_ImportSourcesRequired => ResourceManager.GetString("ShippingOrigin_ImportSourcesRequired", resourceCulture)!;
+        public static string ShippingOrigin_ImportDuplicateOrigin => ResourceManager.GetString("ShippingOrigin_ImportDuplicateOrigin", resourceCulture)!;
+        public static string ShippingOrigin_ImportDuplicateRegionMapping => ResourceManager.GetString("ShippingOrigin_ImportDuplicateRegionMapping", resourceCulture)!;
+        public static string ShippingOrigin_ImportMissingRegionMapping => ResourceManager.GetString("ShippingOrigin_ImportMissingRegionMapping", resourceCulture)!;
+        public static string ShippingOrigin_ImportRegionUnknown => ResourceManager.GetString("ShippingOrigin_ImportRegionUnknown", resourceCulture)!;
+        public static string ShippingOrigin_ImportRegionInactive => ResourceManager.GetString("ShippingOrigin_ImportRegionInactive", resourceCulture)!;
+        public static string ShippingOrigin_ImportMissingSenderProfile => ResourceManager.GetString("ShippingOrigin_ImportMissingSenderProfile", resourceCulture)!;
+        public static string ShippingOrigin_ImportSenderCityMismatch => ResourceManager.GetString("ShippingOrigin_ImportSenderCityMismatch", resourceCulture)!;
+        public static string ShippingOrigin_ImportMissingSourceCity => ResourceManager.GetString("ShippingOrigin_ImportMissingSourceCity", resourceCulture)!;
+        public static string ShippingOrigin_ImportMissingPickupCoordinates => ResourceManager.GetString("ShippingOrigin_ImportMissingPickupCoordinates", resourceCulture)!;
+        public static string ShippingOrigin_ImportExistingPreserved => ResourceManager.GetString("ShippingOrigin_ImportExistingPreserved", resourceCulture)!;
+        public static string ShippingOrigin_ImportExistingOtherSeller => ResourceManager.GetString("ShippingOrigin_ImportExistingOtherSeller", resourceCulture)!;
+        public static string ShippingOrigin_ImportUnmatchedPostexSender => ResourceManager.GetString("ShippingOrigin_ImportUnmatchedPostexSender", resourceCulture)!;
+        public static string ShippingOrigin_ConcurrentChange => ResourceManager.GetString("ShippingOrigin_ConcurrentChange", resourceCulture)!;
+        public static string ShippingOrigin_ImportNullItem => ResourceManager.GetString("ShippingOrigin_ImportNullItem", resourceCulture)!;
     }
 }

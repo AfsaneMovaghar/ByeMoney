@@ -168,4 +168,20 @@
   <data name="Ledger_AccountsMustShareScope" xml:space="preserve"><value>دو طرف ثبت دفتر کل باید در یک محدودهٔ مالی باشند.</value></data>
   <data name="PhysicalProductPurchase_ClosedParcelRefundLocked" xml:space="preserve"><value>برای این قلم برگشت نور مرسولهٔ بسته‌شده ثبت شده است و امکان تغییر وضعیت، کد رهگیری یا تعیین‌تکلیف وجود ندارد.</value></data>
   <data name="PhysicalProductPurchase_ClosedParcelRefundInvalid" xml:space="preserve"><value>این قلم شرایط ثبت برگشت دستی مرسولهٔ بسته‌شده را ندارد یا سهم پرداخت آن ثبت نشده است.</value></data>
+  <data name="ShippingRegion_InvalidId" xml:space="preserve"><value>شناسهٔ منطقهٔ ارسال نامعتبر است.</value></data>
+  <data name="ShippingRegion_InvalidCode" xml:space="preserve"><value>کد منطقهٔ ارسال نامعتبر است؛ فقط حروف کوچک انگلیسی، عدد و خط تیره مجاز است.</value></data>
+  <data name="ShippingRegion_DisplayNameRequired" xml:space="preserve"><value>عنوان نمایشی منطقهٔ ارسال الزامی است.</value></data>
+  <data name="ShippingRegion_DisplayNameTooLong" xml:space="preserve"><value>عنوان نمایشی منطقهٔ ارسال نباید بیشتر از ۲۰۰ نویسه باشد.</value></data>
+  <data name="ShippingOrigin_InvalidId" xml:space="preserve"><value>شناسهٔ داخلی مبدأ ارسال نامعتبر است.</value></data>
+  <data name="ShippingOrigin_InvalidOriginId" xml:space="preserve"><value>شناسهٔ پایدار مبدأ ارسال نامعتبر است؛ فقط حروف کوچک انگلیسی، عدد و خط تیره مجاز است.</value></data>
+  <data name="ShippingOrigin_DisplayNameRequired" xml:space="preserve"><value>عنوان نمایشی مبدأ ارسال الزامی است.</value></data>
+  <data name="ShippingOrigin_DisplayNameTooLong" xml:space="preserve"><value>عنوان نمایشی مبدأ ارسال نباید بیشتر از ۲۰۰ نویسه باشد.</value></data>
+  <data name="ShippingOrigin_RegionRequiredForSeller" xml:space="preserve"><value>تخصیص منطقه برای مبدأهای این فروشنده الزامی است.</value></data>
+  <data name="ShippingOrigin_RegionSellerMismatch" xml:space="preserve"><value>مبدأ ارسال را نمی‌توان به منطقهٔ متعلق به مالک دیگر منتسب کرد.</value></data>
+  <data name="ShippingSenderProfile_InvalidField" xml:space="preserve"><value>اطلاعات فرستندهٔ مبدأ ناقص یا خارج از طول مجاز است.</value></data>
+  <data name="ShippingSenderProfile_InvalidCityId" xml:space="preserve"><value>شناسهٔ شهر فرستنده باید عدد صحیح مثبت باشد.</value></data>
+  <data name="ShippingSenderProfile_InvalidCoordinates" xml:space="preserve"><value>مختصات جغرافیایی فرستنده باید هر دو با هم و در بازهٔ معتبر ثبت شوند.</value></data>
+  <data name="ShippingOrigin_ActiveSenderRequired" xml:space="preserve"><value>مبدأ فعال باید اطلاعات فرستنده معتبر و غیرنمونه داشته باشد.</value></data>
+  <data name="ShippingOrigin_ActiveRegionRequired" xml:space="preserve"><value>مبدأ فعال نمی‌تواند به منطقه غیرفعال منتسب شود.</value></data>
+  <data name="ShippingOrigin_RegionMismatch" xml:space="preserve"><value>منطقه ارسالی با منطقه مبدأ مطابقت ندارد.</value></data>
 </root>

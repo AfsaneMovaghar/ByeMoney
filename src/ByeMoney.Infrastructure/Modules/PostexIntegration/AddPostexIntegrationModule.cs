@@ -44,6 +44,7 @@ public static class AddPostexIntegrationModule
 
         services.AddSingleton(options);
         services.AddSingleton<IShippingOriginCityReader, PostexOriginCityReader>();
+        services.AddSingleton<ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces.IPostexLegacyOriginReader, PostexLegacyOriginReader>();
         services.AddHostedService<PostexConfigFingerprintLogger>();
 
         services.AddHttpClient(HttpClientName, client =>

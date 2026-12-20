@@ -319,5 +319,21 @@ namespace ByeMoney.Domain.Resources {
         public static string Ledger_AccountsMustShareScope => ResourceManager.GetString("Ledger_AccountsMustShareScope", resourceCulture)!;
         public static string PhysicalProductPurchase_ClosedParcelRefundLocked => ResourceManager.GetString("PhysicalProductPurchase_ClosedParcelRefundLocked", resourceCulture)!;
         public static string PhysicalProductPurchase_ClosedParcelRefundInvalid => ResourceManager.GetString("PhysicalProductPurchase_ClosedParcelRefundInvalid", resourceCulture)!;
+        public static string ShippingRegion_InvalidId => ResourceManager.GetString("ShippingRegion_InvalidId", resourceCulture)!;
+        public static string ShippingRegion_InvalidCode => ResourceManager.GetString("ShippingRegion_InvalidCode", resourceCulture)!;
+        public static string ShippingRegion_DisplayNameRequired => ResourceManager.GetString("ShippingRegion_DisplayNameRequired", resourceCulture)!;
+        public static string ShippingRegion_DisplayNameTooLong => ResourceManager.GetString("ShippingRegion_DisplayNameTooLong", resourceCulture)!;
+        public static string ShippingOrigin_InvalidId => ResourceManager.GetString("ShippingOrigin_InvalidId", resourceCulture)!;
+        public static string ShippingOrigin_InvalidOriginId => ResourceManager.GetString("ShippingOrigin_InvalidOriginId", resourceCulture)!;
+        public static string ShippingOrigin_DisplayNameRequired => ResourceManager.GetString("ShippingOrigin_DisplayNameRequired", resourceCulture)!;
+        public static string ShippingOrigin_DisplayNameTooLong => ResourceManager.GetString("ShippingOrigin_DisplayNameTooLong", resourceCulture)!;
+        public static string ShippingOrigin_RegionRequiredForSeller => ResourceManager.GetString("ShippingOrigin_RegionRequiredForSeller", resourceCulture)!;
+        public static string ShippingOrigin_RegionSellerMismatch => ResourceManager.GetString("ShippingOrigin_RegionSellerMismatch", resourceCulture)!;
+        public static string ShippingSenderProfile_InvalidField => ResourceManager.GetString("ShippingSenderProfile_InvalidField", resourceCulture)!;
+        public static string ShippingSenderProfile_InvalidCityId => ResourceManager.GetString("ShippingSenderProfile_InvalidCityId", resourceCulture)!;
+        public static string ShippingSenderProfile_InvalidCoordinates => ResourceManager.GetString("ShippingSenderProfile_InvalidCoordinates", resourceCulture)!;
+        public static string ShippingOrigin_ActiveSenderRequired => ResourceManager.GetString("ShippingOrigin_ActiveSenderRequired", resourceCulture)!;
+        public static string ShippingOrigin_ActiveRegionRequired => ResourceManager.GetString("ShippingOrigin_ActiveRegionRequired", resourceCulture)!;
+        public static string ShippingOrigin_RegionMismatch => ResourceManager.GetString("ShippingOrigin_RegionMismatch", resourceCulture)!;
     }
 }

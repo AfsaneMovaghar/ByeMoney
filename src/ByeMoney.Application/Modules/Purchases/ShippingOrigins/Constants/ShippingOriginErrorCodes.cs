@@ -1,0 +1,54 @@
+namespace ByeMoney.Application.Modules.Purchases.ShippingOrigins.Constants;
+
+public static class ShippingOriginErrorCodes
+{
+    public const string OriginNotFound = "ORIGIN_NOT_FOUND";
+    public const string OriginAlreadyExists = "ORIGIN_ALREADY_EXISTS";
+    public const string RegionNotFound = "REGION_NOT_FOUND";
+    public const string RegionInactive = "REGION_INACTIVE";
+    public const string RegionHasActiveOrigins = "REGION_HAS_ACTIVE_ORIGINS";
+    public const string SenderProfileRequired = "ORIGIN_SENDER_PROFILE_REQUIRED";
+    public const string SenderSampleProfile = "ORIGIN_SENDER_SAMPLE_PROFILE";
+    public const string ActiveRequiresSenderProfile = "ORIGIN_ACTIVE_REQUIRES_SENDER_PROFILE";
+    public const string NoUpdateFields = "NO_UPDATE_FIELDS";
+    public const string ConcurrentChange = "SHIPPING_ORIGIN_CONCURRENT_CHANGE";
+}
+
+public static class ShippingOriginImportIssueCodes
+{
+    public const string InvalidOriginId = "INVALID_ORIGIN_ID";
+    public const string InvalidDisplayName = "INVALID_DISPLAY_NAME";
+    public const string DuplicateOriginId = "DUPLICATE_ORIGIN_ID";
+    public const string DuplicateRegionMapping = "DUPLICATE_REGION_MAPPING";
+    public const string MissingRegionMapping = "MISSING_REGION_MAPPING";
+    public const string InvalidRegionCode = "INVALID_REGION_CODE";
+    public const string InactiveRegion = "INACTIVE_REGION";
+    public const string MissingSenderProfile = "MISSING_SENDER_PROFILE";
+    public const string IncompleteSenderProfile = "INCOMPLETE_SENDER_PROFILE";
+    public const string InvalidSenderCityId = "INVALID_SENDER_CITY_ID";
+    public const string InvalidSenderCoordinates = "INVALID_SENDER_COORDINATES";
+    public const string SampleSenderProfile = "SAMPLE_SENDER_PROFILE";
+    public const string SenderCityMismatch = "SENDER_CITY_MISMATCH";
+    public const string MissingSourceCity = "MISSING_SOURCE_CITY";
+    public const string MissingPickupCoordinates = "MISSING_PICKUP_COORDINATES";
+    public const string ExistingOriginPreserved = "EXISTING_ORIGIN_PRESERVED";
+    public const string ExistingOriginOtherSeller = "EXISTING_ORIGIN_OTHER_SELLER";
+    public const string UnmatchedPostexSender = "UNMATCHED_POSTEX_SENDER";
+}
+
+public static class ShippingOriginImportActions
+{
+    public const string WouldCreateComplete = "WouldCreateComplete";
+    public const string WouldCreateIncomplete = "WouldCreateIncomplete";
+    public const string CreatedComplete = "CreatedComplete";
+    public const string CreatedIncomplete = "CreatedIncomplete";
+    public const string SkippedExisting = "SkippedExisting";
+    public const string SkippedInvalid = "SkippedInvalid";
+}
+
+public static class ShippingOriginImportSeverities
+{
+    public const string Error = "Error";
+    public const string Warning = "Warning";
+    public const string Info = "Info";
+}

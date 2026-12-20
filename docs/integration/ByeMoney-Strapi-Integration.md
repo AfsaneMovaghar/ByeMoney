@@ -852,6 +852,8 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 
 ## I17 — قرارداد هدف خرید چندمبدأیی، ۲۰۲۶-۱۲-۱۹
 
+**مرز مهاجرت ارسال.** طبق [D22](../architecture/ByeMoney-Decisions.md#d22)، در مسیر هدف محاسبه و تثبیت ارسال به بای‌مانی منتقل می‌شود. ساختارهای فعلی I09 و I17 تا انتقال هماهنگ معتبرند. تغییر مالکیت به‌تنهایی قرارداد روی شبکه را تغییر نمی‌دهد.
+
 **قرارداد خرید گروهی.** قواعد و انتقال وضعیت در D21 [تصمیم‌ها](../architecture/ByeMoney-Decisions.md) است. قرارداد Cart در I09-C/PH و I09-PC برای تک‌مبدأ، دیجیتال تنها و سوابق قبلی برقرار می‌ماند. نام‌ها در JSON به صورت camelCase، زمان ISO 8601 UTC، enum رشته‌ای، شناسه‌های داخلی UUID، شناسه‌های خارجی رشته، مبالغ نور و ریال صحیح غیرمنفی و `?` به معنی nullable است. فیلدهای فهرست‌شده الزامی‌اند مگر خلافش ذکر شود.
 
 ### فرانت و ByeMoney
@@ -898,3 +900,57 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 ### خطا و بازیابی
 
 `{code:string,error:string,batchId:UUID?,lines:[{type,externalId,groupKey:string?,reason:string,availableQuantity:int?}]}`، پیام فارسی و lines خالی در خطای عمومی. 400 `BATCH_INVALID`، 401/403 طبق I02/I03، 404 `BATCH_NOT_FOUND` برای ناموجود یا مالک دیگر، 409 `BATCH_CONFLICT/ACTIVE_CHECKOUT/ROUTE_CHANGED/QUOTE_CHANGED/RESERVATION_EXPIRED/STOCK_UNAVAILABLE/ITEM_UNAVAILABLE/ORIGIN_INVALID/ADDRESS_CHANGED/COUPON_INVALID/INSUFFICIENT_BALANCE` و 503 `BATCH_UNAVAILABLE`. علت‌های موجودی I09-PH در reason حفظ شوند. خطای موقت مجوز تغییر اقلام یا پرداخت مجدد نیست. تعارض قطعی رزرو به D21 و اختلاف داده بعد از Paid به ManualReview می‌رود. پاسخ جدید برای وضعیت نامعلوم عملیات پذیرفته‌شده 202 همراه Batch یا Payment است.
+
+## I18 — قرارداد مناطق و مبدأهای ارسال در بای‌مانی، ۲۰۲۶-۱۲-۲۰
+
+طبق [D22](../architecture/ByeMoney-Decisions.md#d22)، بای‌مانی مرجع مناطق، مبدأهای ارسال و پروفایل فرستنده است (`REGION-01-A/B`). نام‌های JSON به صورت camelCase و زمان ISO 8601 UTC هستند. این قرارداد هیچ تغییری در مسیر فعلی فروش، تعرفهٔ ارسال، محاسبات خرید، رزرو، سفارش و اجرای فعلی پستکس ایجاد نمی‌کند.
+
+### کاتالوگ عمومی (بدون اطلاعات شخصی فرستنده)
+
+| مسیر | دسترسی | پاسخ موفق |
+|---|---|---|
+| `GET /api/shipping-origins?regionCode=` | عمومی (`AllowAnonymous`) | `200` فهرست `CatalogShippingOriginResponse[]` |
+
+- فقط مبدأهای فعال (`isActive=true`) متعلق به فروشندهٔ فعلی (`TARHE_ELAHI`) که پروفایل فرستنده دارند و منطقه‌شان فعال است برگردانده می‌شوند.
+- `CatalogShippingOriginResponse = { originId, displayName, region: { id, code, displayName } }`.
+- هیچ اطلاعات شخصی فرستنده (نام، موبایل، تلفن، کد ملی، نشانی، کد پستی، مختصات، نام شرکت یا شناسهٔ شهر) در این خروجی منتشر نمی‌شود.
+- `regionCode` نامعتبر خروجی خالی برمی‌گرداند.
+
+### مدیریت مناطق و مبدأها (ادمین)
+
+احراز هویت JWT مطابق I02 و مجوز موجود `Courses.Manage` (`PolicyNames.RequireCoursesManage`). دسترسی مسئولان منطقه در دامنهٔ این تسک نیست (`REGION-04`). فقط چهار منطقهٔ آغازین فروشگاه فعلی (`north`، `south`، `east`، `west`) قابل مشاهده و مدیریت‌اند؛ API ساخت یا حذف منطقه ارائه نمی‌شود.
+
+| مسیر | بدنه / پارامتر | پاسخ موفق |
+|---|---|---|
+| `GET /api/admin/shipping-regions` | ندارد | `200` فهرست `AdminShippingRegionResponse[]` |
+| `GET /api/admin/shipping-regions/{regionId}` | UUID منطقه | `200` `AdminShippingRegionResponse` |
+| `PUT /api/admin/shipping-regions/{regionId}` | `{ displayName?, isActive? }` | `200` `AdminShippingRegionResponse` |
+| `GET /api/admin/shipping-origins?regionId=&isActive=` | فیلتر اختیاری | `200` فهرست `AdminShippingOriginResponse[]` |
+| `GET /api/admin/shipping-origins/{originId}` | slug پایدار مبدأ | `200` `AdminShippingOriginResponse` |
+| `POST /api/admin/shipping-origins` | `{ originId, displayName, regionId, senderProfile?, isActive=false }` | `201` `AdminShippingOriginResponse` |
+| `PUT /api/admin/shipping-origins/{originId}` | `{ displayName?, regionId? }` | `200` `AdminShippingOriginResponse` |
+| `PUT /api/admin/shipping-origins/{originId}/sender-profile` | `{ senderProfile }` (nullable) | `200` `AdminShippingOriginResponse` |
+| `PUT /api/admin/shipping-origins/{originId}/status` | `{ isActive }` | `200` `AdminShippingOriginResponse` |
+| `POST /api/admin/shipping-origins/import` | `{ origins, regionMappings?, dryRun=true, useConfiguredPostexSenders=true }` | `200` `ImportShippingOriginsReport` |
+
+- `AdminShippingRegionResponse = { id, code, displayName, isActive, originCount, activeOriginCount, createdAtUtc, updatedAtUtc }`.
+- `AdminShippingOriginResponse = { id, originId, sellerId, displayName, regionId, regionCode, regionDisplayName, regionIsActive, isActive, hasSenderProfile, isSampleSenderProfile, hasPickupCoordinates, isOperational, senderProfile?, createdAtUtc, updatedAtUtc }`.
+- `senderProfile = { firstName, lastName, mobileNo, telephoneNo, companyName?, nationalCode?, address, cityId, cityName, postCode?, lat?, lon? }`. مختصات `lat`/`lon` باید هر دو با هم و در بازهٔ معتبر باشند.
+- فعال‌سازی مبدأ بدون `senderProfile` کامل، با اطلاعات نمونه (`09120000000`، `02100000000` یا نشانی معادل نام شهر تنها) یا در منطقهٔ غیرفعال با `409` رد می‌شود.
+- غیرفعال‌کردن منطقه‌ای که مبدأ فعال دارد یا پاک‌کردن `senderProfile` از مبدأ فعال با `409` رد می‌شود. اعتبار پروفایل مبدأ فعال در دامنه و قید دیتابیس نیز تضمین می‌شود؛ وضعیت پیش‌فرض مبدأ غیرفعال است. عملیات مدیریتی متعارض به‌صورت تراکنشی انجام می‌شوند و در صورت تغییر هم‌زمان، `409 SHIPPING_ORIGIN_CONCURRENT_CHANGE` برمی‌گردد.
+- ویرایش `displayName`، تغییر منطقه و تغییر اطلاعات فرستنده، `id` و `originId` پایدار مبدأ را حفظ می‌کند.
+
+### انتقال آزمایشی و تکرارپذیر (`POST /api/admin/shipping-origins/import`)
+
+- `dryRun` به‌طور پیش‌فرض `true` است و هیچ تغییری در دیتابیس ذخیره نمی‌کند.
+- `regionMappings` نگاشت صریح `{ originId, regionCode }` است؛ منطقه از نام شهر یا `displayName` حدس زده نمی‌شود.
+- هنگام `useConfiguredPostexSenders=true`، بخش پیکربندی `Postex:Origins` (و در صورت خالی‌بودن، `Postex:Sender` به‌عنوان `ramsar`) مستقیماً خوانده می‌شود تا مقادیر پیش‌فرض ساختگی کد وارد نشوند.
+- مبدأهای موجود در دیتابیس با `SkippedExisting` گزارش می‌شوند و هرگز تکراری ساخته یا بازنویسی نمی‌شوند (حفظ ویرایش‌های مدیر).
+- انتقال واقعی اتمیک است: اگر در ثبت با شناسهٔ تکراری یا تغییر هم‌زمان تعارض رخ دهد، هیچ‌یک از رکوردهای آن درخواست ذخیره نمی‌شوند و پاسخ `409` برمی‌گردد؛ اجرای مجدد پس از رفع تعارض مجاز است. گزارش ایجاد فقط پس از ثبت موفق صادر می‌شود.
+- عضو خالی در فهرست مبدأها یا نگاشت‌ها با `400` رد می‌شود. مختصات متنی پیکربندی‌شده اما نامعتبر با `INVALID_SENDER_COORDINATES` گزارش می‌شود و با مختصات ثبت‌نشده فرق دارد.
+- مبدأهای جدید در ورود اولیه همیشه `isActive=false` ساخته می‌شوند؛ مبدأهای ناقص، با پروفایل نمونه یا با اختلاف `cityId` بین منبع و فرستنده بدون `senderProfile` (`null`) ذخیره و گزارش می‌شوند.
+- موارد تکراری، نگاشت منطقهٔ ناقص/تکراری/نامعتبر، اختلاف شهر، نبود مختصات جمع‌آوری و پروفایل‌های بدون مبدأ متناظر در `Postex:Origins` (مثل `tehran`) در `items` و `unmatchedPostexSenders` گزارش می‌شوند.
+
+### خطاهای ساختاریافتهٔ مدیریت مبدأ و منطقه
+
+`{ errorCode, message }` با پیام فارسی. کدهای خطا: `404` `REGION_NOT_FOUND`/`ORIGIN_NOT_FOUND`، `409` `ORIGIN_ALREADY_EXISTS`/`REGION_INACTIVE`/`REGION_HAS_ACTIVE_ORIGINS`/`ORIGIN_SENDER_PROFILE_REQUIRED`/`ORIGIN_SENDER_SAMPLE_PROFILE`/`ORIGIN_ACTIVE_REQUIRES_SENDER_PROFILE`/`SHIPPING_ORIGIN_CONCURRENT_CHANGE` و `400` خطاهای اعتبارسنجی FluentValidation.

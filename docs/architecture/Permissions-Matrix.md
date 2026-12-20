@@ -60,6 +60,16 @@
 | AdminPhysicalPurchases | `PUT` | `/api/admin/physical-purchases/{purchaseId:guid}/delivery-status` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminPurchases | `GET` | `/api/admin/purchases` | نیازمند پالیسی `RequirePurchasesView` | `Purchases.View` |
 | AdminPurchases | `GET` | `/api/admin/purchases/{purchaseId:guid}` | نیازمند پالیسی `RequirePurchasesView` | `Purchases.View` |
+| AdminShippingOrigins | `POST` | `/api/admin/shipping-origins` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingOrigins | `GET` | `/api/admin/shipping-origins/{originId}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingOrigins | `POST` | `/api/admin/shipping-origins/import` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingOrigins | `GET` | `/api/admin/shipping-origins` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingOrigins | `PUT` | `/api/admin/shipping-origins/{originId}/status` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingOrigins | `PUT` | `/api/admin/shipping-origins/{originId}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingOrigins | `PUT` | `/api/admin/shipping-origins/{originId}/sender-profile` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingRegions | `GET` | `/api/admin/shipping-regions/{regionId:guid}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingRegions | `GET` | `/api/admin/shipping-regions` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingRegions | `PUT` | `/api/admin/shipping-regions/{regionId:guid}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminTopUp | `POST` | `/api/admin/topups/{id:guid}/confirm` | نیازمند پالیسی `RequireTopUpReview` | `TopUp.Review` |
 | AdminTopUp | `GET` | `/api/admin/topups/permissions` | احراز هویت شده (JWT) | — |
 | AdminTopUp | `POST` | `/api/admin/topups/{id:guid}/reject` | نیازمند پالیسی `RequireTopUpReview` | `TopUp.Review` |
@@ -94,6 +104,7 @@
 | MyPurchases | `GET` | `/api/purchases` | احراز هویت شده (JWT) | — |
 | MyPurchases | `GET` | `/api/purchases/{purchaseId:guid}` | احراز هویت شده (JWT) | — |
 | Settings | `GET` | `/api/settings/conversion-rate` | عمومی (Public / بدون Authorize) | — |
+| ShippingOrigins | `GET` | `/api/shipping-origins` | عمومی (Anonymous) | — |
 | TopUp | `POST` | `/api/topup/requests` | احراز هویت شده (JWT) | — |
 | TopUp | `GET` | `/api/topup/{topUpId:guid}/checkout` | احراز هویت شده (JWT) | — |
 | TopUpReceipt | `GET` | `/api/topup/requests/{topUpId:guid}/receipt` | احراز هویت شده (JWT) | — |
