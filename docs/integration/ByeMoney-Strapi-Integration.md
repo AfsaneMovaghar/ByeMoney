@@ -954,3 +954,19 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 ### خطاهای ساختاریافتهٔ مدیریت مبدأ و منطقه
 
 `{ errorCode, message }` با پیام فارسی. کدهای خطا: `404` `REGION_NOT_FOUND`/`ORIGIN_NOT_FOUND`، `409` `ORIGIN_ALREADY_EXISTS`/`REGION_INACTIVE`/`REGION_HAS_ACTIVE_ORIGINS`/`ORIGIN_SENDER_PROFILE_REQUIRED`/`ORIGIN_SENDER_SAMPLE_PROFILE`/`ORIGIN_ACTIVE_REQUIRES_SENDER_PROFILE`/`SHIPPING_ORIGIN_CONCURRENT_CHANGE` و `400` خطاهای اعتبارسنجی FluentValidation.
+
+### اتصال کاتالوگ و دورهٔ انتقال در Strapi (`REGION-02-B`)
+
+- **مرجع واحد دورهٔ انتقال:** متغیر محیطی `SHIPPING_ORIGIN_AUTHORITY=local|byemoney` (پیش‌فرض `local` تا زمان `SHIP-CUTOVER`) و `BYEMONEY_SHIPPING_ORIGINS_TIMEOUT_MS` (پیش‌فرض `4000`) در کنار `BYEMONEY_API_URL`. مقدار نامعتبر برای هر یک از این تنظیمات بدون بازگشت خاموش به `local` با خطای `503` رد می‌شود.
+- **منبع داده:** فقط API عمومی `GET /api/shipping-origins` بای‌مانی خوانده می‌شود (یک درخواست برای هر پنجرهٔ کش در کاتالوگ همراه ادغام درخواست‌های هم‌زمان؛ بدون جدول دیتابیس، موجودیت منطقه یا فراخوانی به ازای هر محصول). نگاشت صرفاً براساس `originId` پایدار و دقیق انجام می‌شود و هیچ fallback به تبریز یا اولین مبدأ وجود ندارد.
+- **قرارداد `GET /api/products` و `GET /api/products/:id`:**
+  - فیلد مشتق‌شده روی پاسخ (بدون ذخیره روی دیتابیس): `product.shippingOrigin.region = { id, code, displayName } | null`. فقط زمانی که `shippingOrigin` populate شده و `SHIPPING_ORIGIN_AUTHORITY=byemoney` است غنی‌سازی می‌شود؛ در همین حالت `displayName` پاسخ از بای‌مانی گرفته می‌شود بدون بازنویسی دیتابیس محلی.
+  - پارامتر فیلتر: `GET /api/products?regionCode=<slug>`. در سطح دیتابیس به‌صورت `shippingOrigin.originId IN (...)` پیش از `sort` و `pagination` اعمال می‌شود تا `total` و `pageCount` دقیق بمانند.
+  - رفتار ورودی و خطا:
+    - در حالت `local`: درخواست عادی بدون تماس با بای‌مانی کار می‌کند و ارسال صریح `regionCode` پاسخ `503` (`REGION_FILTER_DISABLED`) برمی‌گرداند.
+    - در حالت `byemoney`: `regionCode` خالی معادل نبود فیلتر، `regionCode` با قالب اسلاگ نامعتبر پاسخ `400`، منطقهٔ معتبر بدون مبدأ فعال پاسخ خالی با قواعد استاندارد صفحه‌بندی Strapi (در صفحه‌بندی page با شمارش فعال: `total: 0, pageCount: 0`؛ در حالت offset یا بدون شمارش مطابق همان قواعد)، و قطعی سرویس بدون کش معتبر در درخواست دارای فیلتر پاسخ `503` (هرگز لیست کامل یا خالی کاذب) است. درخواست عادی بدون فیلتر در قطعی سرویس همچنان محصول را با رابطهٔ ذخیره‌شده و `region: null` برمی‌گرداند.
+- **انتشار و خرید جدید در حالت `byemoney`:**
+  - ذخیرهٔ پیش‌نویس فقط اعتبارسنجی ساختاری محلی دارد و با قطعی بای‌مانی مسدود نمی‌شود؛ پیوند ذخیره‌شده پاک نمی‌شود.
+  - انتشار محصول با پاسخ تازه (`forceFresh`) بای‌مانی و در یک نقطهٔ مشترک بیرون از تراکنش اعتبارسنجی می‌شود (مبدأ غیرفعال/ناشناخته: `400`؛ قطعی بای‌مانی: `503`).
+  - برای `preview` و ایجاد رزرو جدید (`prepare`) دارای کالای فیزیکی، تمام `originId`های فیزیکی سبد یکجا و بیرون از تراکنش و قفل دیتابیس اعتبارسنجی می‌شوند و مطابق قراردادهای موجود نگاشت می‌شوند: تک‌سبد `I09` (`409 CART_CONFLICT` / `503 CART_UNAVAILABLE`) و چندمبدأیی `I17` (`409 ORIGIN_INVALID` / `503 BATCH_UNAVAILABLE`). سبد دیجیتال، درخواست‌های تکراری idempotent، `check`، `commit` و `release` به بای‌مانی وابسته نمی‌شوند.
+- **تطبیق شهر مبدأ:** API عمومی `I18` شناسهٔ شهر فرستنده را ارائه نمی‌کند. رابطهٔ محلی `city` در Strapi برای مسیر فعلی پستکس حفظ شده است و نباید معادل تأیید تطبیق شهر تلقی شود؛ تطبیق واقعی شهر باید از طریق گزارش `Import` در `REGION-01` و پذیرش `REGION-02-REVIEW`/`SHIP-CUTOVER` انجام شود.
