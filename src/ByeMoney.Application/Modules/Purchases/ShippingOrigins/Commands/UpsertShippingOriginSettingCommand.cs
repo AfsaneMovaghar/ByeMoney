@@ -86,6 +86,12 @@ public sealed class UpsertShippingOriginSettingCommandValidator
             .WithMessage(ApplicationErrors.ShippingOriginSetting_ServiceTypeRequired)
             .Must(code => ShippingDispatchCodeRule.TryNormalize(code, out _))
             .WithMessage(ApplicationErrors.ShippingOriginSetting_InvalidServiceType);
+
+        RuleFor(x => x)
+            .Must(x => !ShippingDispatchCodeRule.TryNormalize(x.CourierCode, out var courier)
+                       || !ShippingDispatchCodeRule.TryNormalize(x.ServiceType, out var service)
+                       || ShippingDispatchCodeRule.IsCourierServiceCompatible(courier, service))
+            .WithMessage(ApplicationErrors.ShippingOriginSetting_IncompatibleCourierService);
     }
 }
 

@@ -169,6 +169,24 @@ public sealed class ShippingOriginStore(ApplicationDbContext db) : IShippingOrig
         return settings.ToDictionary(s => s.Id);
     }
 
+    public async Task<IReadOnlySet<ShippingOriginId>> GetOriginIdsWithSettingsAsync(
+        IReadOnlyCollection<ShippingOriginId> shippingOriginIds,
+        CancellationToken ct)
+    {
+        if (shippingOriginIds.Count == 0)
+        {
+            return new HashSet<ShippingOriginId>();
+        }
+
+        var ids = await db.Set<ShippingOriginSetting>()
+            .AsNoTracking()
+            .Where(s => shippingOriginIds.Contains(s.Id))
+            .Select(s => s.Id)
+            .ToListAsync(ct);
+
+        return ids.ToHashSet();
+    }
+
     public void AddOriginSetting(ShippingOriginSetting setting) =>
         db.Set<ShippingOriginSetting>().Add(setting);
 

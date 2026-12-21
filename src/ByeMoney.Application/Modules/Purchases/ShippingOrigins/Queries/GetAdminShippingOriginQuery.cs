@@ -45,7 +45,12 @@ public sealed class GetAdminShippingOriginQueryHandler(IShippingOriginStore stor
                 ShippingOriginErrorCodes.OriginNotFound);
         }
 
+        var originIdsWithSettings = await store.GetOriginIdsWithSettingsAsync([origin.Id], ct);
+
         return Result<AdminShippingOriginResponse>.Success(
-            ShippingOriginMapper.ToAdminOriginResponse(origin, region));
+            ShippingOriginMapper.ToAdminOriginResponse(
+                origin,
+                region,
+                originIdsWithSettings.Contains(origin.Id)));
     }
 }

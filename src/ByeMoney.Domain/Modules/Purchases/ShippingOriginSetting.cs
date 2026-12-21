@@ -193,6 +193,11 @@ public sealed class ShippingOriginSetting : BaseEntity<ShippingOriginId>
         normalizedService = ShippingDispatchCodeRule.RequireNormalized(
             serviceType,
             DomainErrors.ShippingOriginSetting_InvalidServiceType);
+
+        if (!ShippingDispatchCodeRule.IsCourierServiceCompatible(normalizedCourier, normalizedService))
+        {
+            throw new DomainException(DomainErrors.ShippingOriginSetting_IncompatibleCourierService);
+        }
     }
 
     private static void ValidateCostMode(ShippingCostMode costMode)

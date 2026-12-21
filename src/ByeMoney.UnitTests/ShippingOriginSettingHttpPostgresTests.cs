@@ -248,6 +248,74 @@ public sealed class ShippingOriginSettingHttpPostgresTests : IAsyncLifetime
     }
 
     [CartPostgresFact]
+    public async Task AdminOriginResponsesExposeHasSettingsIndependentlyOfIsActiveWithoutPublicLeak()
+    {
+        var seed = await SeedAsync();
+        await using var app = await StartAppAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var adminToken = Token(seed.AdminUser);
+
+        // Initially neither active ramsar nor inactive rasht has settings.
+        var initialList = await SendAsync(client, HttpMethod.Get, "/api/admin/shipping-origins", adminToken);
+        initialList.StatusCode.Should().Be(HttpStatusCode.OK);
+        var initialListJson = await initialList.Content.ReadAsStringAsync();
+        initialListJson.Should().NotContainEquivalentOf("costMode");
+        initialListJson.Should().NotContainEquivalentOf("fixedAmountInNoor");
+        using (var doc = JsonDocument.Parse(initialListJson))
+        {
+            var items = doc.RootElement.EnumerateArray().ToDictionary(e => e.GetProperty("originId").GetString()!);
+            items["ramsar"].GetProperty("isActive").GetBoolean().Should().BeTrue();
+            items["ramsar"].GetProperty("hasSettings").GetBoolean().Should().BeFalse();
+            items["rasht"].GetProperty("isActive").GetBoolean().Should().BeFalse();
+            items["rasht"].GetProperty("hasSettings").GetBoolean().Should().BeFalse();
+        }
+
+        // Configure settings only for INACTIVE rasht.
+        var rashtPut = await SendJsonAsync(client, HttpMethod.Put, "/api/admin/shipping-origins/rasht/settings", adminToken, ValidFixedPayload());
+        rashtPut.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Admin list reflects hasSettings independent of isActive.
+        var updatedList = await SendAsync(client, HttpMethod.Get, "/api/admin/shipping-origins", adminToken);
+        updatedList.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var doc = JsonDocument.Parse(await updatedList.Content.ReadAsStringAsync()))
+        {
+            var items = doc.RootElement.EnumerateArray().ToDictionary(e => e.GetProperty("originId").GetString()!);
+            items["ramsar"].GetProperty("isActive").GetBoolean().Should().BeTrue();
+            items["ramsar"].GetProperty("hasSettings").GetBoolean().Should().BeFalse();
+            items["rasht"].GetProperty("isActive").GetBoolean().Should().BeFalse();
+            items["rasht"].GetProperty("hasSettings").GetBoolean().Should().BeTrue();
+        }
+
+        // Admin detail matches.
+        var ramsarDetail = await SendAsync(client, HttpMethod.Get, "/api/admin/shipping-origins/ramsar", adminToken);
+        ramsarDetail.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var doc = JsonDocument.Parse(await ramsarDetail.Content.ReadAsStringAsync()))
+        {
+            doc.RootElement.GetProperty("hasSettings").GetBoolean().Should().BeFalse();
+            doc.RootElement.TryGetProperty("costMode", out _).Should().BeFalse();
+        }
+
+        var rashtDetail = await SendAsync(client, HttpMethod.Get, "/api/admin/shipping-origins/rasht", adminToken);
+        rashtDetail.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var doc = JsonDocument.Parse(await rashtDetail.Content.ReadAsStringAsync()))
+        {
+            doc.RootElement.GetProperty("hasSettings").GetBoolean().Should().BeTrue();
+            doc.RootElement.TryGetProperty("costMode", out _).Should().BeFalse();
+        }
+
+        // Public catalog endpoint MUST NOT expose hasSettings or any settings fields.
+        var publicList = await SendAsync(client, HttpMethod.Get, "/api/shipping-origins", token: null);
+        publicList.StatusCode.Should().Be(HttpStatusCode.OK);
+        var publicJson = await publicList.Content.ReadAsStringAsync();
+        publicJson.Should().NotContainEquivalentOf("hasSettings");
+        publicJson.Should().NotContainEquivalentOf("costMode");
+        publicJson.Should().NotContainEquivalentOf("packagingMode");
+        publicJson.Should().NotContainEquivalentOf("collectionType");
+        publicJson.Should().NotContainEquivalentOf("courierCode");
+        publicJson.Should().NotContainEquivalentOf("serviceType");
+    }
+
+    [CartPostgresFact]
     public async Task ImportSupportsDefaultDryRunStrictValidationIdempotencyAndSellerIsolation()
     {
         var seed = await SeedAsync();

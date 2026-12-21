@@ -93,8 +93,12 @@ public sealed class SetShippingOriginStatusCommandHandler(IShippingOriginStore s
         }
 
         await store.SaveChangesAsync(ct);
+        var originIdsWithSettings = await store.GetOriginIdsWithSettingsAsync([origin.Id], ct);
 
         return Result<AdminShippingOriginResponse>.Success(
-            ShippingOriginMapper.ToAdminOriginResponse(origin, region));
+            ShippingOriginMapper.ToAdminOriginResponse(
+                origin,
+                region,
+                originIdsWithSettings.Contains(origin.Id)));
     }
 }

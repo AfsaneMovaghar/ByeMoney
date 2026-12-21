@@ -540,6 +540,7 @@ namespace ByeMoney.Application.Resources {
         public static string ShippingOriginSetting_InvalidCourierCode => ResourceManager.GetString("ShippingOriginSetting_InvalidCourierCode", resourceCulture)!;
         public static string ShippingOriginSetting_ServiceTypeRequired => ResourceManager.GetString("ShippingOriginSetting_ServiceTypeRequired", resourceCulture)!;
         public static string ShippingOriginSetting_InvalidServiceType => ResourceManager.GetString("ShippingOriginSetting_InvalidServiceType", resourceCulture)!;
+        public static string ShippingOriginSetting_IncompatibleCourierService => ResourceManager.GetString("ShippingOriginSetting_IncompatibleCourierService", resourceCulture)!;
         public static string ShippingOriginSetting_ImportSourceRequired => ResourceManager.GetString("ShippingOriginSetting_ImportSourceRequired", resourceCulture)!;
         public static string ShippingOriginSetting_ImportSourceInvalid => ResourceManager.GetString("ShippingOriginSetting_ImportSourceInvalid", resourceCulture)!;
         public static string ShippingOriginSetting_ImportNullOriginId => ResourceManager.GetString("ShippingOriginSetting_ImportNullOriginId", resourceCulture)!;

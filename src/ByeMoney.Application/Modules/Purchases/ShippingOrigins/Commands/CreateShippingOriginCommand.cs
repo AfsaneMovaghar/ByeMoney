@@ -129,6 +129,6 @@ public sealed class CreateShippingOriginCommandHandler(IShippingOriginStore stor
         }
 
         return Result<AdminShippingOriginResponse>.Success(
-            ShippingOriginMapper.ToAdminOriginResponse(origin, region));
+            ShippingOriginMapper.ToAdminOriginResponse(origin, region, hasSettings: false));
     }
 }

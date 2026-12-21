@@ -191,4 +191,5 @@
   <data name="ShippingOriginSetting_InvalidAmount" xml:space="preserve"><value>مبلغ ارسال باید عدد صحیح غیرمنفی به نور و در بازهٔ مجاز باشد.</value></data>
   <data name="ShippingOriginSetting_InvalidCourierCode" xml:space="preserve"><value>کد شرکت حمل نامعتبر است؛ فقط حروف انگلیسی، عدد و خط زیر (شروع با حرف، حداکثر ۳۲ نویسه) مجاز است.</value></data>
   <data name="ShippingOriginSetting_InvalidServiceType" xml:space="preserve"><value>کد نوع سرویس ارسال نامعتبر است؛ فقط حروف انگلیسی، عدد و خط زیر (شروع با حرف، حداکثر ۳۲ نویسه) مجاز است.</value></data>
+  <data name="ShippingOriginSetting_IncompatibleCourierService" xml:space="preserve"><value>نوع سرویس ارسال با شرکت حمل انتخاب‌شده سازگار نیست.</value></data>
 </root>

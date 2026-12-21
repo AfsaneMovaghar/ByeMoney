@@ -298,6 +298,64 @@ public sealed class ShippingOriginSettingTests
         setting.ServiceType.Should().Be(maxCode);
     }
 
+    [Theory]
+    [InlineData("IR_POST", "EXPRESS")]
+    [InlineData("IR_POST", "PRIORITY")]
+    [InlineData("IR_POST", "POSTEXPRESS")]
+    [InlineData("CHAPAR", "CHAPAR")]
+    [InlineData("DEKAPOST", "DEKBETCITY")]
+    [InlineData("DEKAPOST", "DEKINCITY")]
+    [InlineData("DEKAPOST", "DEKBARBETCITY")]
+    [InlineData("DEKAPOST", "DEKBARINCITY")]
+    [InlineData("DEKAPOST", "DEKBACHBETCITY")]
+    [InlineData("DEKAPOST", "DEKBACHINCITY")]
+    [InlineData("POSTBAR", "POSTBAR_EXPRESS")]
+    [InlineData("POSTEX_EXPRESS", "DGX_GOLD")]
+    [InlineData("POSTEX_EXPRESS", "DGX_STANDARD")]
+    [InlineData("POSTEX_EXPRESS", "DGX_BUSINESS")]
+    [InlineData("COREPOSTING", "COREPOSTING_GOLD")]
+    [InlineData("COREPOSTING", "COREPOSTING_CARD")]
+    [InlineData("BAREXPRESS", "T2D")]
+    [InlineData("BAREXPRESS", "T2T")]
+    public void Create_AcceptsAllKnownCompatibleCourierServicePairs(string courierCode, string serviceType)
+    {
+        var setting = ShippingOriginSetting.Create(
+            ShippingOriginId.New(),
+            ShippingCostMode.Postex,
+            null,
+            ShippingPackagingMode.Manual,
+            ShippingCollectionType.CourierDropOff,
+            courierCode,
+            serviceType);
+
+        setting.CourierCode.Should().Be(courierCode);
+        setting.ServiceType.Should().Be(serviceType);
+    }
+
+    [Theory]
+    [InlineData("IR_POST", "CHAPAR")]
+    [InlineData("IR_POST", "T2T")]
+    [InlineData("CHAPAR", "EXPRESS")]
+    [InlineData("POSTEX_EXPRESS", "DEKBACHINCITY")]
+    [InlineData("DEKAPOST", "PRIORITY")]
+    [InlineData("COREPOSTING", "DGX_GOLD")]
+    [InlineData("BAREXPRESS", "EXPRESS")]
+    [InlineData("POSTBAR", "UNKNOWN_SERVICE")]
+    public void Create_RejectsIncompatibleKnownCourierServicePairs(string courierCode, string serviceType)
+    {
+        var action = () => ShippingOriginSetting.Create(
+            ShippingOriginId.New(),
+            ShippingCostMode.Postex,
+            null,
+            ShippingPackagingMode.Manual,
+            ShippingCollectionType.CourierDropOff,
+            courierCode,
+            serviceType);
+
+        action.Should().Throw<DomainException>()
+            .WithMessage(DomainErrors.ShippingOriginSetting_IncompatibleCourierService);
+    }
+
     [Fact]
     public void CollectionTypeCodes_RoundTripsAllApprovedValuesAndRejectsUnknown()
     {

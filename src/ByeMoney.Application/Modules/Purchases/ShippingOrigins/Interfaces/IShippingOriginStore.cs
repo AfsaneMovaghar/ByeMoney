@@ -64,6 +64,10 @@ public interface IShippingOriginStore
         IReadOnlyCollection<ShippingOriginId> shippingOriginIds,
         CancellationToken ct);
 
+    Task<IReadOnlySet<ShippingOriginId>> GetOriginIdsWithSettingsAsync(
+        IReadOnlyCollection<ShippingOriginId> shippingOriginIds,
+        CancellationToken ct);
+
     void AddOriginSetting(ShippingOriginSetting setting);
 
     // گروه عملیات مدیریتی که باید بررسی‌ها و ثبت تغییر را در یک تراکنش انجام دهد.

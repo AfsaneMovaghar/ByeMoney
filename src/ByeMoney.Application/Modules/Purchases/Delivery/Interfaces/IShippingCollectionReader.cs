@@ -1,3 +1,5 @@
+using ByeMoney.Domain.Modules.Purchases;
+
 namespace ByeMoney.Application.Modules.Purchases.Delivery.Interfaces;
 
 /// <summary>
@@ -33,67 +35,35 @@ public sealed record ShippingCollectionRead(
 /// </summary>
 public static class ShippingDispatchCodes
 {
-    public const string DefaultCourier = "IR_POST";
+    public const string DefaultCourier = ShippingDispatchCodeRule.DefaultCourier;
 
-    public const string DefaultServiceType = "EXPRESS";
+    public const string DefaultServiceType = ShippingDispatchCodeRule.DefaultServiceType;
 
     public static string NormalizeCourier(string? value) => Normalize(value, DefaultCourier);
 
     public static string NormalizeService(string? value) => Normalize(value, DefaultServiceType);
 
-    private static string Normalize(string? value, string fallback)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return fallback;
-        }
-
-        var text = value.Trim();
-        if (text.Length > 32 || !char.IsAsciiLetter(text[0]))
-        {
-            return fallback;
-        }
-
-        for (var i = 1; i < text.Length; i++)
-        {
-            var character = text[i];
-            if (!char.IsAsciiLetterOrDigit(character) && character != '_')
-            {
-                return fallback;
-            }
-        }
-
-        return text.ToUpperInvariant();
-    }
+    private static string Normalize(string? value, string fallback) =>
+        ShippingDispatchCodeRule.TryNormalize(value, out var normalized)
+            ? normalized
+            : fallback;
 }
 
 public static class ShippingCollectionTypes
 {
-    public const string PickUp = "pick_up";
+    public const string PickUp = ShippingCollectionTypeCodes.PickUp;
 
-    public const string CourierDropOff = "courier_drop_off";
+    public const string CourierDropOff = ShippingCollectionTypeCodes.CourierDropOff;
 
-    public const string PostexDropOff = "postex_drop_off";
+    public const string PostexDropOff = ShippingCollectionTypeCodes.PostexDropOff;
 
-    public const string Default = CourierDropOff;
+    public const string Default = ShippingCollectionTypeCodes.Default;
 
     public static bool IsAllowed(string? value, out string normalized)
     {
-        if (string.Equals(value?.Trim(), PickUp, StringComparison.OrdinalIgnoreCase))
+        if (ShippingCollectionTypeCodes.TryFromCode(value, out var parsed, ignoreCase: true))
         {
-            normalized = PickUp;
-            return true;
-        }
-
-        if (string.Equals(value?.Trim(), CourierDropOff, StringComparison.OrdinalIgnoreCase))
-        {
-            normalized = CourierDropOff;
-            return true;
-        }
-
-        if (string.Equals(value?.Trim(), PostexDropOff, StringComparison.OrdinalIgnoreCase))
-        {
-            normalized = PostexDropOff;
+            normalized = ShippingCollectionTypeCodes.ToCode(parsed);
             return true;
         }
 

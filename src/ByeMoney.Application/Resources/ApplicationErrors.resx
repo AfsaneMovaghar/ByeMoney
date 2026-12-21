@@ -307,6 +307,7 @@
   <data name="ShippingOriginSetting_InvalidCourierCode" xml:space="preserve"><value>کد شرکت حمل نامعتبر است.</value></data>
   <data name="ShippingOriginSetting_ServiceTypeRequired" xml:space="preserve"><value>کد نوع سرویس ارسال الزامی است.</value></data>
   <data name="ShippingOriginSetting_InvalidServiceType" xml:space="preserve"><value>کد نوع سرویس ارسال نامعتبر است.</value></data>
+  <data name="ShippingOriginSetting_IncompatibleCourierService" xml:space="preserve"><value>نوع سرویس ارسال با شرکت حمل انتخاب‌شده سازگار نیست.</value></data>
   <data name="ShippingOriginSetting_ImportSourceRequired" xml:space="preserve"><value>دادهٔ منبع تنظیمات ارسال Strapi برای انتقال الزامی است.</value></data>
   <data name="ShippingOriginSetting_ImportSourceInvalid" xml:space="preserve"><value>به‌دلیل خطا در دادهٔ منبع تنظیمات ارسال، هیچ تنظیمی ذخیره نشد.</value></data>
   <data name="ShippingOriginSetting_ImportNullOriginId" xml:space="preserve"><value>فهرست شناسه‌های مبدأ نباید عضو خالی داشته باشد.</value></data>

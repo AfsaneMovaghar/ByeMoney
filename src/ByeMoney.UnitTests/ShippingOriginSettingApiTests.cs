@@ -5,6 +5,7 @@ using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Commands;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Constants;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Queries;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Services;
 using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Common.Generic;
@@ -145,7 +146,7 @@ public sealed class ShippingOriginSettingApiTests
             PackagingAmountInNoor: Json("12500"),
             CollectionType: "تحویل در دفتر پستی",
             CourierCode: "پستکس وان (بین‌شهری)",
-            ServiceType: "پست بار کیسه‌ای - دکابار (درون شهری)");
+            ServiceType: "پستکس وان - ویژه - بین شهری");
 
         ShippingOriginSettingParser.TryParseLegacySource(source, out var parsed, out var issues)
             .Should().BeTrue();
@@ -157,7 +158,7 @@ public sealed class ShippingOriginSettingApiTests
         parsed.PackagingAmountInNoor.Should().Be(12_500m);
         parsed.CollectionType.Should().Be(ShippingCollectionType.PostexDropOff);
         parsed.CourierCode.Should().Be("POSTEX_EXPRESS");
-        parsed.ServiceType.Should().Be("DEKBACHINCITY");
+        parsed.ServiceType.Should().Be("DGX_GOLD");
     }
 
     [Fact]
@@ -305,6 +306,27 @@ public sealed class ShippingOriginSettingApiTests
         validator.Validate(validFixedPostexPackaging with { CollectionType = "PickUp" }).IsValid.Should().BeFalse();
         validator.Validate(validFixedPostexPackaging with { CourierCode = "BAD-COURIER" }).IsValid.Should().BeFalse();
         validator.Validate(validFixedPostexPackaging with { ServiceType = "   " }).IsValid.Should().BeFalse();
+        validator.Validate(validFixedPostexPackaging with { CourierCode = "CHAPAR", ServiceType = "EXPRESS" }).IsValid.Should().BeFalse();
+        validator.Validate(validFixedPostexPackaging with { CourierCode = "NEW_CARRIER_2027", ServiceType = "CUSTOM_SVC" }).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ParseLegacySourceRejectsIncompatibleCourierAndServicePair()
+    {
+        var source = new LegacyStrapiShippingSettingSource(
+            CostMode: "پستکس (استعلام آنلاین)",
+            FixedAmountInNoor: null,
+            FreeShippingThresholdInNoor: null,
+            PackagingMode: "دستی",
+            PackagingAmountInNoor: Json("0"),
+            CollectionType: "تحویل توسط خودمان",
+            CourierCode: "چاپار",
+            ServiceType: "پست پیشتاز");
+
+        ShippingOriginSettingParser.TryParseLegacySource(source, out var parsed, out var issues)
+            .Should().BeFalse();
+        parsed.Should().BeNull();
+        issues.Select(i => i.Code).Should().Equal(ShippingOriginSettingImportIssueCodes.IncompatibleCourierService);
     }
 
     [Fact]
@@ -349,5 +371,84 @@ public sealed class ShippingOriginSettingApiTests
         result.IsSuccess.Should().BeFalse();
         result.Status.Should().Be(ResultStatus.Conflict);
         result.ErrorCode.Should().Be(ShippingOriginErrorCodes.ConcurrentChange);
+    }
+
+    [Fact]
+    public async Task ImportServiceSkipsWriteTransactionWhenSourceIsInvalid()
+    {
+        var north = ShippingRegion.Create(ShippingRegionId.New(), FinancialScope.TarheElahi, "north", "شمال");
+        var ramsar = ShippingOrigin.Create(ShippingOriginId.New(), "ramsar", FinancialScope.TarheElahi, "رامسر", north);
+
+        var store = new Mock<IShippingOriginStore>();
+        store.Setup(s => s.GetRegionsForSellerAsync(FinancialScope.TarheElahi, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([north]);
+        store.Setup(s => s.GetOriginsForSellerAsync(FinancialScope.TarheElahi, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([ramsar]);
+        store.Setup(s => s.GetOriginSettingsByIdsAsync(It.IsAny<IReadOnlyCollection<ShippingOriginId>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<ShippingOriginId, ShippingOriginSetting>());
+
+        var invalidSource = new LegacyStrapiShippingSettingSource(
+            "نامعتبر", Json("170000"), null, "دستی", Json("0"), "تحویل توسط خودمان", "شرکت ملی پست", "پست پیشتاز");
+
+        var service = new ShippingOriginSettingImportService(store.Object);
+        var result = await service.ImportAsync(dryRun: false, source: invalidSource, originIds: null, ct: CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.SourceIsValid.Should().BeFalse();
+        result.Value.ResolvedSource.Should().BeNull();
+        result.Value.SkippedInvalidCount.Should().Be(1);
+        result.Value.Items.Single().Action.Should().Be(ShippingOriginSettingImportActions.SkippedInvalid);
+        result.Value.Items.Single().Issues.Single().Code.Should().Be(ShippingOriginSettingImportIssueCodes.SourceInvalid);
+
+        store.Verify(
+            s => s.ExecuteMutationAsync(
+                It.IsAny<Func<Task<Result<ImportShippingOriginSettingsReport>>>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+        store.Verify(s => s.AddOriginSetting(It.IsAny<ShippingOriginSetting>()), Times.Never);
+        store.Verify(s => s.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ListAdminShippingOriginsQueriesHasSettingsOnceWithoutNPlusOne()
+    {
+        var north = ShippingRegion.Create(ShippingRegionId.New(), FinancialScope.TarheElahi, "north", "شمال");
+        var sender = ShippingSenderProfile.Create(
+            "علی", "رضایی", "09111234567", "01155223344",
+            "رامسر، خیابان شهید مطهری، پلاک ۱۰", 573, "رامسر");
+
+        var activeWithoutSettings = ShippingOrigin.Create(
+            ShippingOriginId.New(), "ramsar", FinancialScope.TarheElahi, "رامسر", north, sender, isActive: true);
+        var inactiveWithSettings = ShippingOrigin.Create(
+            ShippingOriginId.New(), "rasht", FinancialScope.TarheElahi, "رشت", north, isActive: false);
+        var activeWithSettings = ShippingOrigin.Create(
+            ShippingOriginId.New(), "lahijan", FinancialScope.TarheElahi, "لاهیجان", north, sender, isActive: true);
+
+        var store = new Mock<IShippingOriginStore>();
+        store.Setup(s => s.GetRegionsForSellerAsync(FinancialScope.TarheElahi, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([north]);
+        store.Setup(s => s.GetOriginsForSellerAsync(FinancialScope.TarheElahi, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([activeWithoutSettings, inactiveWithSettings, activeWithSettings]);
+        store.Setup(s => s.GetOriginIdsWithSettingsAsync(
+                It.IsAny<IReadOnlyCollection<ShippingOriginId>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HashSet<ShippingOriginId> { inactiveWithSettings.Id, activeWithSettings.Id });
+
+        var handler = new ListAdminShippingOriginsQueryHandler(store.Object);
+        var list = await handler.Handle(new ListAdminShippingOriginsQuery(), CancellationToken.None);
+
+        list.Should().HaveCount(3);
+        list.Single(x => x.OriginId == "ramsar").HasSettings.Should().BeFalse();
+        list.Single(x => x.OriginId == "ramsar").IsActive.Should().BeTrue();
+        list.Single(x => x.OriginId == "rasht").HasSettings.Should().BeTrue();
+        list.Single(x => x.OriginId == "rasht").IsActive.Should().BeFalse();
+        list.Single(x => x.OriginId == "lahijan").HasSettings.Should().BeTrue();
+        list.Single(x => x.OriginId == "lahijan").IsActive.Should().BeTrue();
+
+        store.Verify(
+            s => s.GetOriginIdsWithSettingsAsync(
+                It.Is<IReadOnlyCollection<ShippingOriginId>>(ids => ids.Count == 3),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 }

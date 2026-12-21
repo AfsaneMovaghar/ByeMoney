@@ -33,6 +33,7 @@ public static class ShippingOriginSettingImportIssueCodes
     public const string InvalidCourierCode = "INVALID_COURIER_CODE";
     public const string MissingServiceType = "MISSING_SERVICE_TYPE";
     public const string InvalidServiceType = "INVALID_SERVICE_TYPE";
+    public const string IncompatibleCourierService = "INCOMPATIBLE_COURIER_SERVICE";
     public const string InvalidOriginId = "INVALID_ORIGIN_ID";
     public const string DuplicateOriginId = "DUPLICATE_ORIGIN_ID";
     public const string OriginNotFound = "ORIGIN_NOT_FOUND";

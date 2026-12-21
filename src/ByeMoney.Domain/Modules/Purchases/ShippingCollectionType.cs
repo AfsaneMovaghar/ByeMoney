@@ -18,6 +18,7 @@ public static class ShippingCollectionTypeCodes
     public const string PickUp = "pick_up";
     public const string CourierDropOff = "courier_drop_off";
     public const string PostexDropOff = "postex_drop_off";
+    public const string Default = CourierDropOff;
 
     public static string ToCode(ShippingCollectionType value) => value switch
     {
@@ -27,15 +28,38 @@ public static class ShippingCollectionTypeCodes
         _ => throw new DomainException(DomainErrors.ShippingOriginSetting_InvalidCollectionType)
     };
 
-    public static ShippingCollectionType FromCode(string? code)
+    public static bool TryFromCode(
+        string? code,
+        out ShippingCollectionType value,
+        bool ignoreCase = false)
     {
         var normalized = code?.Trim();
-        return normalized switch
+        var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        if (string.Equals(normalized, PickUp, comparison))
         {
-            PickUp => ShippingCollectionType.PickUp,
-            CourierDropOff => ShippingCollectionType.CourierDropOff,
-            PostexDropOff => ShippingCollectionType.PostexDropOff,
-            _ => throw new DomainException(DomainErrors.ShippingOriginSetting_InvalidCollectionType)
-        };
+            value = ShippingCollectionType.PickUp;
+            return true;
+        }
+
+        if (string.Equals(normalized, CourierDropOff, comparison))
+        {
+            value = ShippingCollectionType.CourierDropOff;
+            return true;
+        }
+
+        if (string.Equals(normalized, PostexDropOff, comparison))
+        {
+            value = ShippingCollectionType.PostexDropOff;
+            return true;
+        }
+
+        value = default;
+        return false;
     }
+
+    public static ShippingCollectionType FromCode(string? code) =>
+        TryFromCode(code, out var value)
+            ? value
+            : throw new DomainException(DomainErrors.ShippingOriginSetting_InvalidCollectionType);
 }

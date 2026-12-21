@@ -27,6 +27,9 @@ public sealed class ListAdminShippingOriginsQueryHandler(IShippingOriginStore st
         var regions = await store.GetRegionsForSellerAsync(sellerId, ct);
         var regionsById = regions.ToDictionary(r => r.Id);
         var origins = await store.GetOriginsForSellerAsync(sellerId, regionFilter, request.IsActive, ct);
+        var originIdsWithSettings = await store.GetOriginIdsWithSettingsAsync(
+            origins.Select(o => o.Id).ToArray(),
+            ct);
 
         var responses = new List<AdminShippingOriginResponse>(origins.Count);
         foreach (var origin in origins)
@@ -36,7 +39,10 @@ public sealed class ListAdminShippingOriginsQueryHandler(IShippingOriginStore st
                 continue;
             }
 
-            responses.Add(ShippingOriginMapper.ToAdminOriginResponse(origin, region));
+            responses.Add(ShippingOriginMapper.ToAdminOriginResponse(
+                origin,
+                region,
+                originIdsWithSettings.Contains(origin.Id)));
         }
 
         return responses;

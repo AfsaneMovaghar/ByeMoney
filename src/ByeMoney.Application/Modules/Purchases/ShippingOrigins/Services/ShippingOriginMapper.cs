@@ -20,7 +20,8 @@ public static class ShippingOriginMapper
 
     public static AdminShippingOriginResponse ToAdminOriginResponse(
         ShippingOrigin origin,
-        ShippingRegion region)
+        ShippingRegion region,
+        bool hasSettings)
     {
         var isSample = ShippingSenderProfileInspector.IsSampleProfile(origin.SenderProfile);
         var hasCoordinates = origin.SenderProfile?.HasPickupCoordinates ?? false;
@@ -42,6 +43,7 @@ public static class ShippingOriginMapper
             HasSenderProfile: origin.HasSenderProfile,
             IsSampleSenderProfile: isSample,
             HasPickupCoordinates: hasCoordinates,
+            HasSettings: hasSettings,
             IsOperational: isOperational,
             SenderProfile: ShippingSenderProfileInspector.ToDto(origin.SenderProfile),
             CreatedAtUtc: origin.CreatedAtUtc,

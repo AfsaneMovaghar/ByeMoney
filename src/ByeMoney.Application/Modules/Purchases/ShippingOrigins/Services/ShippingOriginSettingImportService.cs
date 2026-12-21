@@ -18,24 +18,30 @@ public sealed class ShippingOriginSettingImportService(IShippingOriginStore stor
         bool dryRun,
         LegacyStrapiShippingSettingSource source,
         IReadOnlyList<string>? originIds,
-        CancellationToken ct) =>
-        dryRun
-            ? ImportCoreAsync(dryRun, source, originIds, ct)
-            : store.ExecuteMutationAsync(
-                () => ImportCoreAsync(dryRun, source, originIds, ct),
-                ct);
-
-    private async Task<Result<ImportShippingOriginSettingsReport>> ImportCoreAsync(
-        bool dryRun,
-        LegacyStrapiShippingSettingSource source,
-        IReadOnlyList<string>? originIds,
         CancellationToken ct)
     {
-        var sellerId = FinancialScope.TarheElahi;
         var sourceIsValid = ShippingOriginSettingParser.TryParseLegacySource(
             source,
             out var parsedSource,
             out var sourceIssues);
+
+        // در صورت نامعتبر بودن منبع، حتی در اجرای واقعی از بازکردن تراکنش نوشتن غیرضروری جلوگیری می‌شود.
+        return dryRun || !sourceIsValid
+            ? ImportCoreAsync(dryRun, sourceIsValid, parsedSource, sourceIssues, originIds, ct)
+            : store.ExecuteMutationAsync(
+                () => ImportCoreAsync(dryRun, sourceIsValid, parsedSource, sourceIssues, originIds, ct),
+                ct);
+    }
+
+    private async Task<Result<ImportShippingOriginSettingsReport>> ImportCoreAsync(
+        bool dryRun,
+        bool sourceIsValid,
+        ParsedShippingOriginSettingValues? parsedSource,
+        IReadOnlyList<ImportIssueDto> sourceIssues,
+        IReadOnlyList<string>? originIds,
+        CancellationToken ct)
+    {
+        var sellerId = FinancialScope.TarheElahi;
 
         var regions = await store.GetRegionsForSellerAsync(sellerId, ct);
         var regionCodesById = regions.ToDictionary(r => r.Id, r => r.Code);

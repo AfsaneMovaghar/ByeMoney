@@ -117,25 +117,8 @@ public static partial class ShippingOriginSettingParser
         return false;
     }
 
-    public static bool TryParseCanonicalCollectionType(string? raw, out ShippingCollectionType collectionType)
-    {
-        collectionType = default;
-        var text = raw?.Trim();
-        switch (text)
-        {
-            case ShippingCollectionTypeCodes.PickUp:
-                collectionType = ShippingCollectionType.PickUp;
-                return true;
-            case ShippingCollectionTypeCodes.CourierDropOff:
-                collectionType = ShippingCollectionType.CourierDropOff;
-                return true;
-            case ShippingCollectionTypeCodes.PostexDropOff:
-                collectionType = ShippingCollectionType.PostexDropOff;
-                return true;
-            default:
-                return false;
-        }
-    }
+    public static bool TryParseCanonicalCollectionType(string? raw, out ShippingCollectionType collectionType) =>
+        ShippingCollectionTypeCodes.TryFromCode(raw, out collectionType);
 
     public static bool TryParseLegacyCostMode(string? raw, out ShippingCostMode costMode)
     {
@@ -333,6 +316,16 @@ public static partial class ShippingOriginSettingParser
         else if (!TryParseLegacyServiceType(source.ServiceType, out serviceType))
         {
             AddError(issues, ShippingOriginSettingImportIssueCodes.InvalidServiceType, ApplicationErrors.ShippingOriginSetting_InvalidServiceType);
+        }
+
+        if (courierCode.Length > 0
+            && serviceType.Length > 0
+            && !ShippingDispatchCodeRule.IsCourierServiceCompatible(courierCode, serviceType))
+        {
+            AddError(
+                issues,
+                ShippingOriginSettingImportIssueCodes.IncompatibleCourierService,
+                ApplicationErrors.ShippingOriginSetting_IncompatibleCourierService);
         }
 
         if (issues.Count > 0)

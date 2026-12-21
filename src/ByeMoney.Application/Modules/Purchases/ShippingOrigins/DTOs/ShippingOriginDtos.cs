@@ -47,6 +47,7 @@ public sealed record AdminShippingOriginResponse(
     bool HasSenderProfile,
     bool IsSampleSenderProfile,
     bool HasPickupCoordinates,
+    bool HasSettings,
     bool IsOperational,
     ShippingSenderProfileDto? SenderProfile,
     DateTime CreatedAtUtc,

@@ -281,7 +281,8 @@ public class WalletConcurrencyIntegrationTests
                 await using var create = new NpgsqlCommand($"CREATE SCHEMA {database._schema}", database._connection);
                 await create.ExecuteNonQueryAsync();
                 await using var context = database.Context();
-                await context.Database.ExecuteSqlRawAsync(context.Database.GenerateCreateScript());
+                await using var script = new NpgsqlCommand(context.Database.GenerateCreateScript(), database._connection);
+                await script.ExecuteNonQueryAsync();
                 return database;
             }
             catch

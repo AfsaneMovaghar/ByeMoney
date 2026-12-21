@@ -937,7 +937,7 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 | `POST /api/admin/shipping-origins/settings/import` | `{ source, originIds?, dryRun=true }` | `200` `ImportShippingOriginSettingsReport` |
 
 - `AdminShippingRegionResponse = { id, code, displayName, isActive, originCount, activeOriginCount, createdAtUtc, updatedAtUtc }`.
-- `AdminShippingOriginResponse = { id, originId, sellerId, displayName, regionId, regionCode, regionDisplayName, regionIsActive, isActive, hasSenderProfile, isSampleSenderProfile, hasPickupCoordinates, isOperational, senderProfile?, createdAtUtc, updatedAtUtc }`.
+- `AdminShippingOriginResponse = { id, originId, sellerId, displayName, regionId, regionCode, regionDisplayName, regionIsActive, isActive, hasSenderProfile, isSampleSenderProfile, hasPickupCoordinates, hasSettings, isOperational, senderProfile?, createdAtUtc, updatedAtUtc }`. `hasSettings` فقط وجود ردیف تنظیمات مستقل مبدأ را (مستقل از `isActive`) نشان می‌دهد و بدون N+1 محاسبه می‌شود؛ در API عمومی مبدأها (`GET /api/shipping-origins`) و پاسخ مدیریتی جزئیات اضافی تنظیمات (مثل `costMode`) برگردانده نمی‌شود.
 - `senderProfile = { firstName, lastName, mobileNo, telephoneNo, companyName?, nationalCode?, address, cityId, cityName, postCode?, lat?, lon? }`. مختصات `lat`/`lon` باید هر دو با هم و در بازهٔ معتبر باشند.
 - فعال‌سازی مبدأ بدون `senderProfile` کامل، با اطلاعات نمونه (`09120000000`، `02100000000` یا نشانی معادل نام شهر تنها) یا در منطقهٔ غیرفعال با `409` رد می‌شود.
 - غیرفعال‌کردن منطقه‌ای که مبدأ فعال دارد یا پاک‌کردن `senderProfile` از مبدأ فعال با `409` رد می‌شود. اعتبار پروفایل مبدأ فعال در دامنه و قید دیتابیس نیز تضمین می‌شود؛ وضعیت پیش‌فرض مبدأ غیرفعال است. عملیات مدیریتی متعارض به‌صورت تراکنشی انجام می‌شوند و در صورت تغییر هم‌زمان، `409 SHIPPING_ORIGIN_CONCURRENT_CHANGE` برمی‌گردد.
@@ -959,7 +959,7 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 احراز هویت JWT و مجوز موجود `Courses.Manage` (`PolicyNames.RequireCoursesManage`)؛ مستقل از دسترسی مسئولان منطقه (`REGION-04`). تنظیمات صرفاً به `ShippingOriginId` متصل‌اند و مبدأهای متعلق به یک منطقه کاملاً مستقل مدیریت می‌شوند. نرخ تبدیل ریال به نور (`ConversionRate:RialToNoor`) و کلید پستکس سراسری می‌مانند و در این API یا جدول `ShippingOriginSettings` ذخیره نمی‌شوند.
 
 - **رفتار مبدأ جدید و فاقد تنظیمات:** ایجاد مبدأ (با `POST /api/admin/shipping-origins` یا `import`) هیچ ردیف تنظیمات پیش‌فرضی نمی‌سازد. در `GET /api/admin/shipping-origins/{originId}/settings`، اگر مبدأ ناموجود یا متعلق به فروشندهٔ دیگر باشد `404 ORIGIN_NOT_FOUND` و اگر مبدأ موجود باشد ولی تنظیماتی نداشته باشد `404 ORIGIN_SETTING_NOT_FOUND` برمی‌گردد.
-- **`PUT /api/admin/shipping-origins/{originId}/settings`:** Upsert اتمی در تراکنش `Serializable`. تمام enumها به‌صورت رشتهٔ صریح پذیرفته و برگردانده می‌شوند (`costMode`: `Fixed|Postex`؛ `packagingMode`: `Manual|Postex`؛ `collectionType`: `pick_up|courier_drop_off|postex_drop_off`). مقادیر عددی یا برچسب فارسی در `PUT` پذیرفته نمی‌شوند. `fixedAmountInNoor` در حالت `Fixed` الزامی و در حالت `Postex` اختیاری است (برای حفظ مقدار قبلی یا ثبت `null`). `freeShippingThresholdInNoor` می‌تواند `null` (بدون آستانه) یا `0` (آستانهٔ صفر) باشد. `packagingAmountInNoor` و تمام فیلدهای enum الزامی‌اند و نبودشان در JSON بی‌صدا به صفر یا پیش‌فرض تبدیل نمی‌شود (`400`). ترکیب `costMode: "Fixed"` با `packagingMode: "Postex"` مجاز است. کدهای `courierCode` و `serviceType` با الگوی `^[A-Z][A-Z0-9_]{0,31}$` (با `trim` و حروف بزرگ) بررسی می‌شوند. در تداخل هم‌زمان، `409 SHIPPING_ORIGIN_CONCURRENT_CHANGE` برمی‌گردد.
+- **`PUT /api/admin/shipping-origins/{originId}/settings`:** Upsert اتمی در تراکنش `Serializable`. تمام enumها به‌صورت رشتهٔ صریح پذیرفته و برگردانده می‌شوند (`costMode`: `Fixed|Postex`؛ `packagingMode`: `Manual|Postex`؛ `collectionType`: `pick_up|courier_drop_off|postex_drop_off`). مقادیر عددی یا برچسب فارسی در `PUT` پذیرفته نمی‌شوند. `fixedAmountInNoor` در حالت `Fixed` الزامی و در حالت `Postex` اختیاری است (برای حفظ مقدار قبلی یا ثبت `null`). `freeShippingThresholdInNoor` می‌تواند `null` (بدون آستانه) یا `0` (آستانهٔ صفر) باشد. `packagingAmountInNoor` و تمام فیلدهای enum الزامی‌اند و نبودشان در JSON بی‌صدا به صفر یا پیش‌فرض تبدیل نمی‌شود (`400`). ترکیب `costMode: "Fixed"` با `packagingMode: "Postex"` مجاز است. کدهای `courierCode` و `serviceType` با الگوی `^[A-Z][A-Z0-9_]{0,31}$` (با `trim` و حروف بزرگ) بررسی می‌شوند و برای ۷ شرکت حمل شناخته‌شدهٔ پستکس فقط سرویس‌های همان شرکت مجازند (شرکت‌های آیندهٔ منطبق با الگو محدود نمی‌شوند). در تداخل هم‌زمان، `409 SHIPPING_ORIGIN_CONCURRENT_CHANGE` برمی‌گردد.
 
 نمونهٔ پاسخ `GET /api/admin/shipping-origins/ramsar/settings` (`200`):
 
@@ -995,6 +995,15 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 }
 ```
 
+- **تفاوت قواعد پذیرش مبالغ و `collectionType` بین `PUT` و `import`:**
+  - مبالغ (`fixedAmountInNoor`، `freeShippingThresholdInNoor`، `packagingAmountInNoor`):
+    - در `PUT`: فقط عدد JSON (`decimal?`) پذیرفته می‌شود؛ رشتهٔ عددی یا `""` با خطای deserialization (`400`) رد می‌شود. عدد اعشاری با بخش کسری غیرصفر، منفی یا بزرگ‌تر از `999999999999999999` رد می‌شود؛ `150000.0` به‌عنوان عدد صحیح `150000` پذیرفته می‌شود.
+    - در `import`: عدد صحیح غیرمنفی JSON **یا** رشتهٔ عددی منطبق با `^[0-9]+$` پذیرفته می‌شود. رشتهٔ خالی `""`، `null` و نبود فیلد به‌عنوان `Absent` تفسیر می‌شوند (برای `freeShippingThresholdInNoor` و `fixedAmountInNoor` در حالت `Postex` معادل `null`؛ برای `packagingAmountInNoor` و `fixedAmountInNoor` در حالت `Fixed` خطای الزامی‌بودن). مقادیر اعشاری (حتی `150000.0` یا `"150000.0"`), منفی، علمی، بولی و سرریز رد می‌شوند.
+  - `collectionType`:
+    - در `PUT`: فقط کد متعارف حساس به حروف کوچک (`pick_up`، `courier_drop_off`، `postex_drop_off`) پذیرفته می‌شود؛ حروف بزرگ، برچسب فارسی و عدد رد می‌شوند.
+    - در `import`: برچسب‌های فارسی واقعی Strapi یا کدهای متعارف **بدون حساسیت به بزرگی/کوچکی حروف** پذیرفته می‌شوند؛ مقدار عددی رد می‌شود.
+  - `costMode` و `packagingMode` در هر دو مسیر به بزرگی/کوچکی حروف حساس نیستند (ولی در `PUT` برچسب فارسی پذیرفته نمی‌شود).
+
 ### انتقال یک‌باره و تکرارپذیر تنظیمات Strapi (`POST /api/admin/shipping-origins/settings/import`)
 
 چون Strapi فقط `GET /api/integrations/byemoney/v1/shipping/collection-type` (۳ فیلد همراه تبدیل خاموش به پیش‌فرض) را ارائه می‌دهد و کل رکورد `shipping-setting` را منتشر نمی‌کند، انتقال یک‌باره از روی snapshot خام رکورد `shipping_settings` در Strapi انجام می‌شود.
@@ -1004,7 +1013,7 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
   2. ابتدا با `dryRun: true` (یا حذف فیلد `dryRun` که به‌طور پیش‌فرض `true` است) درخواست بزنید، `sourceIsValid`، `sourceIssues` و `resolvedSource` (مقدار نگاشت‌شدهٔ نهایی) و وضعیت تک‌تک مبدأها (`WouldCreate`/`SkippedExisting`/`SkippedInvalid`) را بازبینی کنید.
   3. پس از تأیید، همان درخواست را با `dryRun: false` اجرا کنید. در صورت ارسال `originIds`، فقط همان مبدأها هدف قرار می‌گیرند؛ در صورت نبودن یا خالی بودن `originIds`، تمام مبدأهای `TARHE_ELAHI` بررسی می‌شوند.
 - **قواعد سخت‌گیرانهٔ نگاشت و ایمنی:**
-  - برچسب‌های فارسی واقعی Strapi و کدهای استاندارد پذیرفته می‌شوند (`costMode`: `"نرخ ثابت"|"پستکس (استعلام آنلاین)"|fixed|postex`؛ `packagingMode`: `"دستی"|"پستکس"|manual|postex`؛ `collectionType`: `"جمع‌آوری توسط پیک"|"تحویل توسط خودمان"|"تحویل در دفتر پستی"|pick_up|courier_drop_off|postex_drop_off`؛ تمام ۷ برچسب `COURIER_LABELS` و ۱۸ برچسب `SERVICE_LABELS` در `shippingCollection.js` یا کد استاندارد معتبر).
+  - برچسب‌های فارسی واقعی Strapi و کدهای استاندارد پذیرفته می‌شوند (`costMode`: `"نرخ ثابت"|"پستکس (استعلام آنلاین)"|fixed|postex`؛ `packagingMode`: `"دستی"|"پستکس"|manual|postex`؛ `collectionType`: `"جمع‌آوری توسط پیک"|"تحویل توسط خودمان"|"تحویل در دفتر پستی"|pick_up|courier_drop_off|postex_drop_off`؛ تمام ۷ برچسب `COURIER_LABELS` و ۱۸ برچسب `SERVICE_LABELS` در `shippingCollection.js` یا کد استاندارد معتبر). برای شرکت‌های حمل شناخته‌شده، ناسازگاری شرکت و سرویس با خطای `INCOMPATIBLE_COURIER_SERVICE` رد می‌شود.
   - مبالغ `biginteger` به‌صورت عدد صحیح یا رشتهٔ عددی بدون گردکردن خوانده می‌شوند (مقادیر اعشاری، منفی، علمی، بولی و سرریز رد می‌شوند).
   - هیچ مقدار ناشناخته، نامعتبر یا خالی به پیش‌فرض تبدیل نمی‌شود؛ `packagingMode` و `packagingAmountInNoor` خالی خطای صریح می‌دهند. فقط `freeShippingThresholdInNoor` مطابق schema واقعی Strapi اختیاری است (`null` یا `""` معادل نبود آستانه؛ `"0"` یا `0` معادل آستانهٔ صفر).
   - در صورت وجود هر خطا در `source` (`sourceIsValid: false`)، **هیچ تنظیمی** برای هیچ مبدأی ذخیره نمی‌شود.
