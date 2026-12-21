@@ -291,4 +291,25 @@
   <data name="ShippingOrigin_ImportUnmatchedPostexSender" xml:space="preserve"><value>پروفایل فرستندهٔ پستکس در فهرست مبدأهای ورودی وجود ندارد و منتقل نشد.</value></data>
   <data name="ShippingOrigin_ConcurrentChange" xml:space="preserve"><value>اطلاعات مبدأ یا منطقه هم‌زمان تغییر کرده است؛ دوباره تلاش کنید.</value></data>
   <data name="ShippingOrigin_ImportNullItem" xml:space="preserve"><value>فهرست مبدأها و نگاشت مناطق نباید عضو خالی داشته باشد.</value></data>
+  <data name="ShippingOriginSetting_NotFound" xml:space="preserve"><value>تنظیمات ارسال برای این مبدأ هنوز ثبت نشده است.</value></data>
+  <data name="ShippingOriginSetting_CostModeRequired" xml:space="preserve"><value>روش محاسبهٔ هزینهٔ ارسال الزامی است.</value></data>
+  <data name="ShippingOriginSetting_InvalidCostMode" xml:space="preserve"><value>روش محاسبهٔ هزینهٔ ارسال نامعتبر است.</value></data>
+  <data name="ShippingOriginSetting_FixedAmountRequired" xml:space="preserve"><value>در روش هزینهٔ ثابت، ثبت مبلغ ثابت الزامی است.</value></data>
+  <data name="ShippingOriginSetting_InvalidFixedAmount" xml:space="preserve"><value>مبلغ ثابت ارسال باید عدد صحیح غیرمنفی و در بازهٔ مجاز باشد.</value></data>
+  <data name="ShippingOriginSetting_InvalidFreeThreshold" xml:space="preserve"><value>آستانهٔ ارسال رایگان باید عدد صحیح غیرمنفی و در بازهٔ مجاز باشد.</value></data>
+  <data name="ShippingOriginSetting_PackagingModeRequired" xml:space="preserve"><value>روش بسته‌بندی ارسال الزامی است.</value></data>
+  <data name="ShippingOriginSetting_InvalidPackagingMode" xml:space="preserve"><value>روش بسته‌بندی ارسال نامعتبر است.</value></data>
+  <data name="ShippingOriginSetting_PackagingAmountRequired" xml:space="preserve"><value>مبلغ بسته‌بندی ارسال الزامی است.</value></data>
+  <data name="ShippingOriginSetting_InvalidPackagingAmount" xml:space="preserve"><value>مبلغ بسته‌بندی ارسال باید عدد صحیح غیرمنفی و در بازهٔ مجاز باشد.</value></data>
+  <data name="ShippingOriginSetting_CollectionTypeRequired" xml:space="preserve"><value>روش جمع‌آوری ارسال الزامی است.</value></data>
+  <data name="ShippingOriginSetting_InvalidCollectionType" xml:space="preserve"><value>روش جمع‌آوری ارسال نامعتبر است.</value></data>
+  <data name="ShippingOriginSetting_CourierCodeRequired" xml:space="preserve"><value>کد شرکت حمل الزامی است.</value></data>
+  <data name="ShippingOriginSetting_InvalidCourierCode" xml:space="preserve"><value>کد شرکت حمل نامعتبر است.</value></data>
+  <data name="ShippingOriginSetting_ServiceTypeRequired" xml:space="preserve"><value>کد نوع سرویس ارسال الزامی است.</value></data>
+  <data name="ShippingOriginSetting_InvalidServiceType" xml:space="preserve"><value>کد نوع سرویس ارسال نامعتبر است.</value></data>
+  <data name="ShippingOriginSetting_ImportSourceRequired" xml:space="preserve"><value>دادهٔ منبع تنظیمات ارسال Strapi برای انتقال الزامی است.</value></data>
+  <data name="ShippingOriginSetting_ImportSourceInvalid" xml:space="preserve"><value>به‌دلیل خطا در دادهٔ منبع تنظیمات ارسال، هیچ تنظیمی ذخیره نشد.</value></data>
+  <data name="ShippingOriginSetting_ImportNullOriginId" xml:space="preserve"><value>فهرست شناسه‌های مبدأ نباید عضو خالی داشته باشد.</value></data>
+  <data name="ShippingOriginSetting_ImportDuplicateOrigin" xml:space="preserve"><value>شناسهٔ مبدأ در فهرست ورودی تکراری است و پردازش نشد.</value></data>
+  <data name="ShippingOriginSetting_ImportExistingPreserved" xml:space="preserve"><value>تنظیمات این مبدأ قبلاً ثبت شده است و برای حفظ ویرایش‌های مدیر بازنویسی نشد.</value></data>
 </root>

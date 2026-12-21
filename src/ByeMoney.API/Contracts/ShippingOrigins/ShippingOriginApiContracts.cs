@@ -32,3 +32,18 @@ public sealed record ImportShippingOriginsApiRequest(
     IReadOnlyList<ImportOriginRegionMapping>? RegionMappings = null,
     bool DryRun = true,
     bool UseConfiguredPostexSenders = true);
+
+public sealed record UpsertShippingOriginSettingApiRequest(
+    string? CostMode,
+    decimal? FixedAmountInNoor,
+    decimal? FreeShippingThresholdInNoor,
+    string? PackagingMode,
+    decimal? PackagingAmountInNoor,
+    string? CollectionType,
+    string? CourierCode,
+    string? ServiceType);
+
+public sealed record ImportShippingOriginSettingsApiRequest(
+    LegacyStrapiShippingSettingSource Source,
+    IReadOnlyList<string>? OriginIds = null,
+    bool DryRun = true);

@@ -524,5 +524,26 @@ namespace ByeMoney.Application.Resources {
         public static string ShippingOrigin_ImportUnmatchedPostexSender => ResourceManager.GetString("ShippingOrigin_ImportUnmatchedPostexSender", resourceCulture)!;
         public static string ShippingOrigin_ConcurrentChange => ResourceManager.GetString("ShippingOrigin_ConcurrentChange", resourceCulture)!;
         public static string ShippingOrigin_ImportNullItem => ResourceManager.GetString("ShippingOrigin_ImportNullItem", resourceCulture)!;
+        public static string ShippingOriginSetting_NotFound => ResourceManager.GetString("ShippingOriginSetting_NotFound", resourceCulture)!;
+        public static string ShippingOriginSetting_CostModeRequired => ResourceManager.GetString("ShippingOriginSetting_CostModeRequired", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidCostMode => ResourceManager.GetString("ShippingOriginSetting_InvalidCostMode", resourceCulture)!;
+        public static string ShippingOriginSetting_FixedAmountRequired => ResourceManager.GetString("ShippingOriginSetting_FixedAmountRequired", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidFixedAmount => ResourceManager.GetString("ShippingOriginSetting_InvalidFixedAmount", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidFreeThreshold => ResourceManager.GetString("ShippingOriginSetting_InvalidFreeThreshold", resourceCulture)!;
+        public static string ShippingOriginSetting_PackagingModeRequired => ResourceManager.GetString("ShippingOriginSetting_PackagingModeRequired", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidPackagingMode => ResourceManager.GetString("ShippingOriginSetting_InvalidPackagingMode", resourceCulture)!;
+        public static string ShippingOriginSetting_PackagingAmountRequired => ResourceManager.GetString("ShippingOriginSetting_PackagingAmountRequired", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidPackagingAmount => ResourceManager.GetString("ShippingOriginSetting_InvalidPackagingAmount", resourceCulture)!;
+        public static string ShippingOriginSetting_CollectionTypeRequired => ResourceManager.GetString("ShippingOriginSetting_CollectionTypeRequired", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidCollectionType => ResourceManager.GetString("ShippingOriginSetting_InvalidCollectionType", resourceCulture)!;
+        public static string ShippingOriginSetting_CourierCodeRequired => ResourceManager.GetString("ShippingOriginSetting_CourierCodeRequired", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidCourierCode => ResourceManager.GetString("ShippingOriginSetting_InvalidCourierCode", resourceCulture)!;
+        public static string ShippingOriginSetting_ServiceTypeRequired => ResourceManager.GetString("ShippingOriginSetting_ServiceTypeRequired", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidServiceType => ResourceManager.GetString("ShippingOriginSetting_InvalidServiceType", resourceCulture)!;
+        public static string ShippingOriginSetting_ImportSourceRequired => ResourceManager.GetString("ShippingOriginSetting_ImportSourceRequired", resourceCulture)!;
+        public static string ShippingOriginSetting_ImportSourceInvalid => ResourceManager.GetString("ShippingOriginSetting_ImportSourceInvalid", resourceCulture)!;
+        public static string ShippingOriginSetting_ImportNullOriginId => ResourceManager.GetString("ShippingOriginSetting_ImportNullOriginId", resourceCulture)!;
+        public static string ShippingOriginSetting_ImportDuplicateOrigin => ResourceManager.GetString("ShippingOriginSetting_ImportDuplicateOrigin", resourceCulture)!;
+        public static string ShippingOriginSetting_ImportExistingPreserved => ResourceManager.GetString("ShippingOriginSetting_ImportExistingPreserved", resourceCulture)!;
     }
 }

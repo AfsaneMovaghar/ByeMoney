@@ -7,7 +7,8 @@ namespace ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 public enum ShippingOriginSaveResult
 {
     Saved,
-    DuplicateOriginId
+    DuplicateOriginId,
+    DuplicateOriginSetting
 }
 
 public interface IShippingOriginStore
@@ -54,6 +55,16 @@ public interface IShippingOriginStore
         CancellationToken ct);
 
     void AddOrigin(ShippingOrigin origin);
+
+    Task<ShippingOriginSetting?> GetOriginSettingAsync(
+        ShippingOriginId shippingOriginId,
+        CancellationToken ct);
+
+    Task<IReadOnlyDictionary<ShippingOriginId, ShippingOriginSetting>> GetOriginSettingsByIdsAsync(
+        IReadOnlyCollection<ShippingOriginId> shippingOriginIds,
+        CancellationToken ct);
+
+    void AddOriginSetting(ShippingOriginSetting setting);
 
     // گروه عملیات مدیریتی که باید بررسی‌ها و ثبت تغییر را در یک تراکنش انجام دهد.
     Task<Result<T>> ExecuteMutationAsync<T>(Func<Task<Result<T>>> operation, CancellationToken ct);

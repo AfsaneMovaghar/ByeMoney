@@ -62,11 +62,14 @@
 | AdminPurchases | `GET` | `/api/admin/purchases/{purchaseId:guid}` | نیازمند پالیسی `RequirePurchasesView` | `Purchases.View` |
 | AdminShippingOrigins | `POST` | `/api/admin/shipping-origins` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingOrigins | `GET` | `/api/admin/shipping-origins/{originId}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingOrigins | `GET` | `/api/admin/shipping-origins/{originId}/settings` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingOrigins | `POST` | `/api/admin/shipping-origins/import` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingOrigins | `POST` | `/api/admin/shipping-origins/settings/import` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingOrigins | `GET` | `/api/admin/shipping-origins` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingOrigins | `PUT` | `/api/admin/shipping-origins/{originId}/status` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingOrigins | `PUT` | `/api/admin/shipping-origins/{originId}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingOrigins | `PUT` | `/api/admin/shipping-origins/{originId}/sender-profile` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingOrigins | `PUT` | `/api/admin/shipping-origins/{originId}/settings` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingRegions | `GET` | `/api/admin/shipping-regions/{regionId:guid}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingRegions | `GET` | `/api/admin/shipping-regions` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingRegions | `PUT` | `/api/admin/shipping-regions/{regionId:guid}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |

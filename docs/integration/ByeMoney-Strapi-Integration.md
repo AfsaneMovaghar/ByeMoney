@@ -932,6 +932,9 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 | `PUT /api/admin/shipping-origins/{originId}/sender-profile` | `{ senderProfile }` (nullable) | `200` `AdminShippingOriginResponse` |
 | `PUT /api/admin/shipping-origins/{originId}/status` | `{ isActive }` | `200` `AdminShippingOriginResponse` |
 | `POST /api/admin/shipping-origins/import` | `{ origins, regionMappings?, dryRun=true, useConfiguredPostexSenders=true }` | `200` `ImportShippingOriginsReport` |
+| `GET /api/admin/shipping-origins/{originId}/settings` | slug پایدار مبدأ | `200` `AdminShippingOriginSettingResponse` |
+| `PUT /api/admin/shipping-origins/{originId}/settings` | `UpsertShippingOriginSettingApiRequest` | `200` `AdminShippingOriginSettingResponse` |
+| `POST /api/admin/shipping-origins/settings/import` | `{ source, originIds?, dryRun=true }` | `200` `ImportShippingOriginSettingsReport` |
 
 - `AdminShippingRegionResponse = { id, code, displayName, isActive, originCount, activeOriginCount, createdAtUtc, updatedAtUtc }`.
 - `AdminShippingOriginResponse = { id, originId, sellerId, displayName, regionId, regionCode, regionDisplayName, regionIsActive, isActive, hasSenderProfile, isSampleSenderProfile, hasPickupCoordinates, isOperational, senderProfile?, createdAtUtc, updatedAtUtc }`.
@@ -951,9 +954,84 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 - مبدأهای جدید در ورود اولیه همیشه `isActive=false` ساخته می‌شوند؛ مبدأهای ناقص، با پروفایل نمونه یا با اختلاف `cityId` بین منبع و فرستنده بدون `senderProfile` (`null`) ذخیره و گزارش می‌شوند.
 - موارد تکراری، نگاشت منطقهٔ ناقص/تکراری/نامعتبر، اختلاف شهر، نبود مختصات جمع‌آوری و پروفایل‌های بدون مبدأ متناظر در `Postex:Origins` (مثل `tehran`) در `items` و `unmatchedPostexSenders` گزارش می‌شوند.
 
+### تنظیمات مستقل ارسال هر مبدأ (`SHIP-ORIGIN-SETTINGS-B`)
+
+احراز هویت JWT و مجوز موجود `Courses.Manage` (`PolicyNames.RequireCoursesManage`)؛ مستقل از دسترسی مسئولان منطقه (`REGION-04`). تنظیمات صرفاً به `ShippingOriginId` متصل‌اند و مبدأهای متعلق به یک منطقه کاملاً مستقل مدیریت می‌شوند. نرخ تبدیل ریال به نور (`ConversionRate:RialToNoor`) و کلید پستکس سراسری می‌مانند و در این API یا جدول `ShippingOriginSettings` ذخیره نمی‌شوند.
+
+- **رفتار مبدأ جدید و فاقد تنظیمات:** ایجاد مبدأ (با `POST /api/admin/shipping-origins` یا `import`) هیچ ردیف تنظیمات پیش‌فرضی نمی‌سازد. در `GET /api/admin/shipping-origins/{originId}/settings`، اگر مبدأ ناموجود یا متعلق به فروشندهٔ دیگر باشد `404 ORIGIN_NOT_FOUND` و اگر مبدأ موجود باشد ولی تنظیماتی نداشته باشد `404 ORIGIN_SETTING_NOT_FOUND` برمی‌گردد.
+- **`PUT /api/admin/shipping-origins/{originId}/settings`:** Upsert اتمی در تراکنش `Serializable`. تمام enumها به‌صورت رشتهٔ صریح پذیرفته و برگردانده می‌شوند (`costMode`: `Fixed|Postex`؛ `packagingMode`: `Manual|Postex`؛ `collectionType`: `pick_up|courier_drop_off|postex_drop_off`). مقادیر عددی یا برچسب فارسی در `PUT` پذیرفته نمی‌شوند. `fixedAmountInNoor` در حالت `Fixed` الزامی و در حالت `Postex` اختیاری است (برای حفظ مقدار قبلی یا ثبت `null`). `freeShippingThresholdInNoor` می‌تواند `null` (بدون آستانه) یا `0` (آستانهٔ صفر) باشد. `packagingAmountInNoor` و تمام فیلدهای enum الزامی‌اند و نبودشان در JSON بی‌صدا به صفر یا پیش‌فرض تبدیل نمی‌شود (`400`). ترکیب `costMode: "Fixed"` با `packagingMode: "Postex"` مجاز است. کدهای `courierCode` و `serviceType` با الگوی `^[A-Z][A-Z0-9_]{0,31}$` (با `trim` و حروف بزرگ) بررسی می‌شوند. در تداخل هم‌زمان، `409 SHIPPING_ORIGIN_CONCURRENT_CHANGE` برمی‌گردد.
+
+نمونهٔ پاسخ `GET /api/admin/shipping-origins/ramsar/settings` (`200`):
+
+```json
+{
+  "originEntityId": "0194f6e2-6b2e-7b9d-9f44-2c1d6a7b8c9d",
+  "originId": "ramsar",
+  "costMode": "Fixed",
+  "fixedAmountInNoor": 150000,
+  "freeShippingThresholdInNoor": null,
+  "packagingMode": "Manual",
+  "packagingAmountInNoor": 15000,
+  "collectionType": "courier_drop_off",
+  "courierCode": "IR_POST",
+  "serviceType": "EXPRESS",
+  "createdAtUtc": "2026-12-21T07:00:00Z",
+  "updatedAtUtc": null
+}
+```
+
+نمونهٔ بدنهٔ `PUT /api/admin/shipping-origins/ramsar/settings`:
+
+```json
+{
+  "costMode": "Postex",
+  "fixedAmountInNoor": 150000,
+  "freeShippingThresholdInNoor": 0,
+  "packagingMode": "Postex",
+  "packagingAmountInNoor": 15000,
+  "collectionType": "pick_up",
+  "courierCode": "IR_POST",
+  "serviceType": "EXPRESS"
+}
+```
+
+### انتقال یک‌باره و تکرارپذیر تنظیمات Strapi (`POST /api/admin/shipping-origins/settings/import`)
+
+چون Strapi فقط `GET /api/integrations/byemoney/v1/shipping/collection-type` (۳ فیلد همراه تبدیل خاموش به پیش‌فرض) را ارائه می‌دهد و کل رکورد `shipping-setting` را منتشر نمی‌کند، انتقال یک‌باره از روی snapshot خام رکورد `shipping_settings` در Strapi انجام می‌شود.
+
+- **روش استخراج Snapshot و اجرای انتقال:**
+  1. مقادیر واقعی تک‌رکورد `api::shipping-setting.shipping-setting` را از پنل Content Manager یا کوئری فقط‌خواندنی جدول `shipping_settings` استخراج کنید (فیلدهای `costMode`، `fixedAmountInNoor`، `freeShippingThresholdInNoor`، `packagingMode`، `packagingAmountInNoor`، `collectionType`، `courierCode`، `serviceType`). نرخ `rialPerNoorForShipping` و کلید پستکس را منتقل نکنید.
+  2. ابتدا با `dryRun: true` (یا حذف فیلد `dryRun` که به‌طور پیش‌فرض `true` است) درخواست بزنید، `sourceIsValid`، `sourceIssues` و `resolvedSource` (مقدار نگاشت‌شدهٔ نهایی) و وضعیت تک‌تک مبدأها (`WouldCreate`/`SkippedExisting`/`SkippedInvalid`) را بازبینی کنید.
+  3. پس از تأیید، همان درخواست را با `dryRun: false` اجرا کنید. در صورت ارسال `originIds`، فقط همان مبدأها هدف قرار می‌گیرند؛ در صورت نبودن یا خالی بودن `originIds`، تمام مبدأهای `TARHE_ELAHI` بررسی می‌شوند.
+- **قواعد سخت‌گیرانهٔ نگاشت و ایمنی:**
+  - برچسب‌های فارسی واقعی Strapi و کدهای استاندارد پذیرفته می‌شوند (`costMode`: `"نرخ ثابت"|"پستکس (استعلام آنلاین)"|fixed|postex`؛ `packagingMode`: `"دستی"|"پستکس"|manual|postex`؛ `collectionType`: `"جمع‌آوری توسط پیک"|"تحویل توسط خودمان"|"تحویل در دفتر پستی"|pick_up|courier_drop_off|postex_drop_off`؛ تمام ۷ برچسب `COURIER_LABELS` و ۱۸ برچسب `SERVICE_LABELS` در `shippingCollection.js` یا کد استاندارد معتبر).
+  - مبالغ `biginteger` به‌صورت عدد صحیح یا رشتهٔ عددی بدون گردکردن خوانده می‌شوند (مقادیر اعشاری، منفی، علمی، بولی و سرریز رد می‌شوند).
+  - هیچ مقدار ناشناخته، نامعتبر یا خالی به پیش‌فرض تبدیل نمی‌شود؛ `packagingMode` و `packagingAmountInNoor` خالی خطای صریح می‌دهند. فقط `freeShippingThresholdInNoor` مطابق schema واقعی Strapi اختیاری است (`null` یا `""` معادل نبود آستانه؛ `"0"` یا `0` معادل آستانهٔ صفر).
+  - در صورت وجود هر خطا در `source` (`sourceIsValid: false`)، **هیچ تنظیمی** برای هیچ مبدأی ذخیره نمی‌شود.
+  - مبدأهای دارای تنظیمات همیشه `SkippedExisting` می‌مانند و بازنویسی نمی‌شوند (حفظ ویرایش‌های مدیر). اجرای مجدد کاملاً Idempotent است. مبدأ متعلق به فروشندهٔ دیگر (`ExistingOriginOtherSeller`) یا ناموجود (`OriginNotFound`) یا تکراری (`DuplicateOriginId`) با `SkippedInvalid` گزارش می‌شود. وضعیت `isActive` مبدأها تغییر نمی‌کند. در تداخل هم‌زمان، تراکنش به‌طور اتمیک برمی‌گردد و `409 SHIPPING_ORIGIN_CONCURRENT_CHANGE` برمی‌گردد.
+
+نمونهٔ بدنهٔ `POST /api/admin/shipping-origins/settings/import`:
+
+```json
+{
+  "dryRun": true,
+  "originIds": ["ramsar", "rasht"],
+  "source": {
+    "costMode": "پستکس (استعلام آنلاین)",
+    "fixedAmountInNoor": "170000",
+    "freeShippingThresholdInNoor": null,
+    "packagingMode": "دستی",
+    "packagingAmountInNoor": "0",
+    "collectionType": "تحویل توسط خودمان",
+    "courierCode": "شرکت ملی پست",
+    "serviceType": "پست پیشتاز"
+  }
+}
+```
+
 ### خطاهای ساختاریافتهٔ مدیریت مبدأ و منطقه
 
-`{ errorCode, message }` با پیام فارسی. کدهای خطا: `404` `REGION_NOT_FOUND`/`ORIGIN_NOT_FOUND`، `409` `ORIGIN_ALREADY_EXISTS`/`REGION_INACTIVE`/`REGION_HAS_ACTIVE_ORIGINS`/`ORIGIN_SENDER_PROFILE_REQUIRED`/`ORIGIN_SENDER_SAMPLE_PROFILE`/`ORIGIN_ACTIVE_REQUIRES_SENDER_PROFILE`/`SHIPPING_ORIGIN_CONCURRENT_CHANGE` و `400` خطاهای اعتبارسنجی FluentValidation.
+`{ errorCode, message }` با پیام فارسی. کدهای خطا: `404` `REGION_NOT_FOUND`/`ORIGIN_NOT_FOUND`/`ORIGIN_SETTING_NOT_FOUND`، `409` `ORIGIN_ALREADY_EXISTS`/`REGION_INACTIVE`/`REGION_HAS_ACTIVE_ORIGINS`/`ORIGIN_SENDER_PROFILE_REQUIRED`/`ORIGIN_SENDER_SAMPLE_PROFILE`/`ORIGIN_ACTIVE_REQUIRES_SENDER_PROFILE`/`SHIPPING_ORIGIN_CONCURRENT_CHANGE` و `400` خطاهای اعتبارسنجی FluentValidation.
 
 ### اتصال کاتالوگ و دورهٔ انتقال در Strapi (`REGION-02-B`)
 

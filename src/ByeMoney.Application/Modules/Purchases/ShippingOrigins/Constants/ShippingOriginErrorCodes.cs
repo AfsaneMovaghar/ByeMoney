@@ -12,6 +12,40 @@ public static class ShippingOriginErrorCodes
     public const string ActiveRequiresSenderProfile = "ORIGIN_ACTIVE_REQUIRES_SENDER_PROFILE";
     public const string NoUpdateFields = "NO_UPDATE_FIELDS";
     public const string ConcurrentChange = "SHIPPING_ORIGIN_CONCURRENT_CHANGE";
+    public const string OriginSettingNotFound = "ORIGIN_SETTING_NOT_FOUND";
+}
+
+public static class ShippingOriginSettingImportIssueCodes
+{
+    public const string SourceInvalid = "SOURCE_INVALID";
+    public const string MissingCostMode = "MISSING_COST_MODE";
+    public const string InvalidCostMode = "INVALID_COST_MODE";
+    public const string FixedAmountRequired = "FIXED_AMOUNT_REQUIRED";
+    public const string InvalidFixedAmount = "INVALID_FIXED_AMOUNT";
+    public const string InvalidFreeShippingThreshold = "INVALID_FREE_SHIPPING_THRESHOLD";
+    public const string MissingPackagingMode = "MISSING_PACKAGING_MODE";
+    public const string InvalidPackagingMode = "INVALID_PACKAGING_MODE";
+    public const string MissingPackagingAmount = "MISSING_PACKAGING_AMOUNT";
+    public const string InvalidPackagingAmount = "INVALID_PACKAGING_AMOUNT";
+    public const string MissingCollectionType = "MISSING_COLLECTION_TYPE";
+    public const string InvalidCollectionType = "INVALID_COLLECTION_TYPE";
+    public const string MissingCourierCode = "MISSING_COURIER_CODE";
+    public const string InvalidCourierCode = "INVALID_COURIER_CODE";
+    public const string MissingServiceType = "MISSING_SERVICE_TYPE";
+    public const string InvalidServiceType = "INVALID_SERVICE_TYPE";
+    public const string InvalidOriginId = "INVALID_ORIGIN_ID";
+    public const string DuplicateOriginId = "DUPLICATE_ORIGIN_ID";
+    public const string OriginNotFound = "ORIGIN_NOT_FOUND";
+    public const string ExistingOriginOtherSeller = "EXISTING_ORIGIN_OTHER_SELLER";
+    public const string ExistingSettingPreserved = "EXISTING_SETTING_PRESERVED";
+}
+
+public static class ShippingOriginSettingImportActions
+{
+    public const string WouldCreate = "WouldCreate";
+    public const string Created = "Created";
+    public const string SkippedExisting = "SkippedExisting";
+    public const string SkippedInvalid = "SkippedInvalid";
 }
 
 public static class ShippingOriginImportIssueCodes

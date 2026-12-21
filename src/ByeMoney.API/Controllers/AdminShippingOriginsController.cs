@@ -135,4 +135,61 @@ public sealed class AdminShippingOriginsController(ISender sender) : ControllerB
             ct);
         return ShippingOriginHttpResults.From(result);
     }
+
+    [HttpGet("{originId}/settings")]
+    [ProducesResponseType(typeof(AdminShippingOriginSettingResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ShippingOriginErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetSettings(string originId, CancellationToken ct)
+    {
+        var result = await sender.Send(new GetAdminShippingOriginSettingQuery(originId), ct);
+        return ShippingOriginHttpResults.From(result);
+    }
+
+    [HttpPut("{originId}/settings")]
+    [ProducesResponseType(typeof(AdminShippingOriginSettingResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ShippingOriginErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ShippingOriginErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpsertSettings(
+        string originId,
+        [FromBody] UpsertShippingOriginSettingApiRequest request,
+        CancellationToken ct)
+    {
+        var result = await sender.Send(
+            new UpsertShippingOriginSettingCommand(
+                originId,
+                request.CostMode,
+                request.FixedAmountInNoor,
+                request.FreeShippingThresholdInNoor,
+                request.PackagingMode,
+                request.PackagingAmountInNoor,
+                request.CollectionType,
+                request.CourierCode,
+                request.ServiceType),
+            ct);
+        return ShippingOriginHttpResults.From(result);
+    }
+
+    [HttpPost("settings/import")]
+    [ProducesResponseType(typeof(ImportShippingOriginSettingsReport), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ShippingOriginErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ImportSettings(
+        [FromBody] ImportShippingOriginSettingsApiRequest request,
+        CancellationToken ct)
+    {
+        var result = await sender.Send(
+            new ImportShippingOriginSettingsCommand(
+                request.DryRun,
+                request.Source,
+                request.OriginIds),
+            ct);
+        return ShippingOriginHttpResults.From(result);
+    }
 }

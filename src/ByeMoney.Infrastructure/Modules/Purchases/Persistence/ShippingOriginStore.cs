@@ -146,6 +146,32 @@ public sealed class ShippingOriginStore(ApplicationDbContext db) : IShippingOrig
     public void AddOrigin(ShippingOrigin origin) =>
         db.Set<ShippingOrigin>().Add(origin);
 
+    public async Task<ShippingOriginSetting?> GetOriginSettingAsync(
+        ShippingOriginId shippingOriginId,
+        CancellationToken ct) =>
+        await db.Set<ShippingOriginSetting>()
+            .FirstOrDefaultAsync(s => s.Id == shippingOriginId, ct);
+
+    public async Task<IReadOnlyDictionary<ShippingOriginId, ShippingOriginSetting>> GetOriginSettingsByIdsAsync(
+        IReadOnlyCollection<ShippingOriginId> shippingOriginIds,
+        CancellationToken ct)
+    {
+        if (shippingOriginIds.Count == 0)
+        {
+            return new Dictionary<ShippingOriginId, ShippingOriginSetting>();
+        }
+
+        var settings = await db.Set<ShippingOriginSetting>()
+            .AsNoTracking()
+            .Where(s => shippingOriginIds.Contains(s.Id))
+            .ToListAsync(ct);
+
+        return settings.ToDictionary(s => s.Id);
+    }
+
+    public void AddOriginSetting(ShippingOriginSetting setting) =>
+        db.Set<ShippingOriginSetting>().Add(setting);
+
     public async Task<Result<T>> ExecuteMutationAsync<T>(
         Func<Task<Result<T>>> operation,
         CancellationToken ct)
@@ -204,6 +230,14 @@ public sealed class ShippingOriginStore(ApplicationDbContext db) : IShippingOrig
                })
         {
             return ShippingOriginSaveResult.DuplicateOriginId;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+               {
+                   SqlState: PostgresErrorCodes.UniqueViolation,
+                   ConstraintName: "PK_ShippingOriginSettings"
+               })
+        {
+            return ShippingOriginSaveResult.DuplicateOriginSetting;
         }
     }
 }

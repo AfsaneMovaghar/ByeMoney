@@ -47,4 +47,21 @@ public static class ShippingOriginMapper
             CreatedAtUtc: origin.CreatedAtUtc,
             UpdatedAtUtc: origin.UpdatedAt);
     }
+
+    public static AdminShippingOriginSettingResponse ToAdminOriginSettingResponse(
+        ShippingOrigin origin,
+        ShippingOriginSetting setting) =>
+        new(
+            OriginEntityId: origin.Id.Value,
+            OriginId: origin.OriginId,
+            CostMode: setting.CostMode.ToString(),
+            FixedAmountInNoor: setting.FixedAmountInNoor,
+            FreeShippingThresholdInNoor: setting.FreeShippingThresholdInNoor,
+            PackagingMode: setting.PackagingMode.ToString(),
+            PackagingAmountInNoor: setting.PackagingAmountInNoor,
+            CollectionType: ShippingCollectionTypeCodes.ToCode(setting.CollectionType),
+            CourierCode: setting.CourierCode,
+            ServiceType: setting.ServiceType,
+            CreatedAtUtc: setting.CreatedAtUtc,
+            UpdatedAtUtc: setting.UpdatedAt);
 }
