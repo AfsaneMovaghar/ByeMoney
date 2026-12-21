@@ -335,5 +335,12 @@ namespace ByeMoney.Domain.Resources {
         public static string ShippingOrigin_ActiveSenderRequired => ResourceManager.GetString("ShippingOrigin_ActiveSenderRequired", resourceCulture)!;
         public static string ShippingOrigin_ActiveRegionRequired => ResourceManager.GetString("ShippingOrigin_ActiveRegionRequired", resourceCulture)!;
         public static string ShippingOrigin_RegionMismatch => ResourceManager.GetString("ShippingOrigin_RegionMismatch", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidCostMode => ResourceManager.GetString("ShippingOriginSetting_InvalidCostMode", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidPackagingMode => ResourceManager.GetString("ShippingOriginSetting_InvalidPackagingMode", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidCollectionType => ResourceManager.GetString("ShippingOriginSetting_InvalidCollectionType", resourceCulture)!;
+        public static string ShippingOriginSetting_FixedAmountRequired => ResourceManager.GetString("ShippingOriginSetting_FixedAmountRequired", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidAmount => ResourceManager.GetString("ShippingOriginSetting_InvalidAmount", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidCourierCode => ResourceManager.GetString("ShippingOriginSetting_InvalidCourierCode", resourceCulture)!;
+        public static string ShippingOriginSetting_InvalidServiceType => ResourceManager.GetString("ShippingOriginSetting_InvalidServiceType", resourceCulture)!;
     }
 }

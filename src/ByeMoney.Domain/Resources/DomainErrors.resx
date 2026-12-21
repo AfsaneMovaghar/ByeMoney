@@ -184,4 +184,11 @@
   <data name="ShippingOrigin_ActiveSenderRequired" xml:space="preserve"><value>مبدأ فعال باید اطلاعات فرستنده معتبر و غیرنمونه داشته باشد.</value></data>
   <data name="ShippingOrigin_ActiveRegionRequired" xml:space="preserve"><value>مبدأ فعال نمی‌تواند به منطقه غیرفعال منتسب شود.</value></data>
   <data name="ShippingOrigin_RegionMismatch" xml:space="preserve"><value>منطقه ارسالی با منطقه مبدأ مطابقت ندارد.</value></data>
+  <data name="ShippingOriginSetting_InvalidCostMode" xml:space="preserve"><value>روش محاسبهٔ هزینهٔ ارسال نامعتبر است.</value></data>
+  <data name="ShippingOriginSetting_InvalidPackagingMode" xml:space="preserve"><value>روش بسته‌بندی ارسال نامعتبر است.</value></data>
+  <data name="ShippingOriginSetting_InvalidCollectionType" xml:space="preserve"><value>روش جمع‌آوری ارسال نامعتبر است.</value></data>
+  <data name="ShippingOriginSetting_FixedAmountRequired" xml:space="preserve"><value>در روش هزینهٔ ثابت، ثبت مبلغ ثابت ارسال الزامی است.</value></data>
+  <data name="ShippingOriginSetting_InvalidAmount" xml:space="preserve"><value>مبلغ ارسال باید عدد صحیح غیرمنفی به نور و در بازهٔ مجاز باشد.</value></data>
+  <data name="ShippingOriginSetting_InvalidCourierCode" xml:space="preserve"><value>کد شرکت حمل نامعتبر است؛ فقط حروف انگلیسی، عدد و خط زیر (شروع با حرف، حداکثر ۳۲ نویسه) مجاز است.</value></data>
+  <data name="ShippingOriginSetting_InvalidServiceType" xml:space="preserve"><value>کد نوع سرویس ارسال نامعتبر است؛ فقط حروف انگلیسی، عدد و خط زیر (شروع با حرف، حداکثر ۳۲ نویسه) مجاز است.</value></data>
 </root>

@@ -1,0 +1,45 @@
+using System.Text.RegularExpressions;
+using ByeMoney.Domain.Common.Exceptions;
+
+namespace ByeMoney.Domain.Modules.Purchases;
+
+/// <summary>
+/// قاعدهٔ کد شرکت حمل و نوع سرویس پستکس: حروف بزرگ انگلیسی، عدد و خط زیر (حداکثر ۳۲ نویسه).
+/// ورودی نامعتبر رد می‌شود و به مقدار پیش‌فرض برگردانده نمی‌شود.
+/// </summary>
+public static partial class ShippingDispatchCodeRule
+{
+    public const int MaxLength = 32;
+    public const string Pattern = "^[A-Z][A-Z0-9_]{0,31}$";
+
+    public static bool TryNormalize(string? value, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var candidate = value.Trim().ToUpperInvariant();
+        if (candidate.Length > MaxLength || !DispatchCodeRegex().IsMatch(candidate))
+        {
+            return false;
+        }
+
+        normalized = candidate;
+        return true;
+    }
+
+    public static string RequireNormalized(string? value, string errorMessage)
+    {
+        if (!TryNormalize(value, out var normalized))
+        {
+            throw new DomainException(errorMessage);
+        }
+
+        return normalized;
+    }
+
+    [GeneratedRegex(Pattern, RegexOptions.CultureInvariant)]
+    private static partial Regex DispatchCodeRegex();
+}

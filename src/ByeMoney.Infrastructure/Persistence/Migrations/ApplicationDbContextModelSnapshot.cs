@@ -1265,7 +1265,7 @@ namespace ByeMoney.Infrastructure.Migrations
 
                     b.ToTable("ShippingOrigins", null, t =>
                         {
-                            t.HasCheckConstraint("CK_ShippingOrigins_ActiveSender", "NOT \"IsActive\" OR (\n    \"SenderFirstName\" IS NOT NULL\n    AND btrim(\"SenderMobileNo\") <> '09120000000'\n    AND btrim(\"SenderTelephoneNo\") <> '02100000000'\n    AND btrim(\"SenderAddress\") NOT IN ('رامسر', 'تبریز')\n    AND btrim(\"SenderAddress\") <> btrim(\"SenderCityName\"))");
+                            t.HasCheckConstraint("CK_ShippingOrigins_ActiveSender", "NOT \"IsActive\" OR (\r\n    \"SenderFirstName\" IS NOT NULL\r\n    AND btrim(\"SenderMobileNo\") <> '09120000000'\r\n    AND btrim(\"SenderTelephoneNo\") <> '02100000000'\r\n    AND btrim(\"SenderAddress\") NOT IN ('رامسر', 'تبریز')\r\n    AND btrim(\"SenderAddress\") <> btrim(\"SenderCityName\"))");
 
                             t.HasCheckConstraint("CK_ShippingOrigins_DisplayName_NotBlank", "btrim(\"DisplayName\") <> ''");
 
@@ -1273,9 +1273,84 @@ namespace ByeMoney.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_ShippingOrigins_SellerId", "\"SellerId\" IN ('TARHE_ELAHI', 'BUYMONEY')");
 
-                            t.HasCheckConstraint("CK_ShippingOrigins_SenderProfile", "(\"SenderFirstName\" IS NULL AND \"SenderLastName\" IS NULL AND \"SenderMobileNo\" IS NULL AND \"SenderTelephoneNo\" IS NULL AND \"SenderCompanyName\" IS NULL AND \"SenderNationalCode\" IS NULL AND \"SenderAddress\" IS NULL AND \"SenderCityId\" IS NULL AND \"SenderCityName\" IS NULL AND \"SenderPostCode\" IS NULL AND \"SenderLat\" IS NULL AND \"SenderLon\" IS NULL)\nOR\n(\"SenderFirstName\" IS NOT NULL AND btrim(\"SenderFirstName\") <> ''\n AND \"SenderLastName\" IS NOT NULL AND btrim(\"SenderLastName\") <> ''\n AND \"SenderMobileNo\" IS NOT NULL AND btrim(\"SenderMobileNo\") <> ''\n AND \"SenderTelephoneNo\" IS NOT NULL AND btrim(\"SenderTelephoneNo\") <> ''\n AND \"SenderAddress\" IS NOT NULL AND btrim(\"SenderAddress\") <> ''\n AND \"SenderCityId\" IS NOT NULL AND \"SenderCityId\" >= 1\n AND \"SenderCityName\" IS NOT NULL AND btrim(\"SenderCityName\") <> ''\n AND ((\"SenderLat\" IS NULL AND \"SenderLon\" IS NULL)\n      OR (\"SenderLat\" IS NOT NULL AND \"SenderLon\" IS NOT NULL\n          AND \"SenderLat\" >= -90 AND \"SenderLat\" <= 90\n          AND \"SenderLon\" >= -180 AND \"SenderLon\" <= 180)))");
+                            t.HasCheckConstraint("CK_ShippingOrigins_SenderProfile", "(\"SenderFirstName\" IS NULL AND \"SenderLastName\" IS NULL AND \"SenderMobileNo\" IS NULL AND \"SenderTelephoneNo\" IS NULL AND \"SenderCompanyName\" IS NULL AND \"SenderNationalCode\" IS NULL AND \"SenderAddress\" IS NULL AND \"SenderCityId\" IS NULL AND \"SenderCityName\" IS NULL AND \"SenderPostCode\" IS NULL AND \"SenderLat\" IS NULL AND \"SenderLon\" IS NULL)\r\nOR\r\n(\"SenderFirstName\" IS NOT NULL AND btrim(\"SenderFirstName\") <> ''\r\n AND \"SenderLastName\" IS NOT NULL AND btrim(\"SenderLastName\") <> ''\r\n AND \"SenderMobileNo\" IS NOT NULL AND btrim(\"SenderMobileNo\") <> ''\r\n AND \"SenderTelephoneNo\" IS NOT NULL AND btrim(\"SenderTelephoneNo\") <> ''\r\n AND \"SenderAddress\" IS NOT NULL AND btrim(\"SenderAddress\") <> ''\r\n AND \"SenderCityId\" IS NOT NULL AND \"SenderCityId\" >= 1\r\n AND \"SenderCityName\" IS NOT NULL AND btrim(\"SenderCityName\") <> ''\r\n AND ((\"SenderLat\" IS NULL AND \"SenderLon\" IS NULL)\r\n      OR (\"SenderLat\" IS NOT NULL AND \"SenderLon\" IS NOT NULL\r\n          AND \"SenderLat\" >= -90 AND \"SenderLat\" <= 90\r\n          AND \"SenderLon\" >= -180 AND \"SenderLon\" <= 180)))");
 
                             t.HasCheckConstraint("CK_ShippingOrigins_TarheElahiRegionRequired", "\"SellerId\" <> 'TARHE_ELAHI' OR \"RegionId\" IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.ShippingOriginSetting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ShippingOriginId");
+
+                    b.Property<string>("CollectionType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("CostMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("CourierCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("FixedAmountInNoor")
+                        .HasPrecision(18)
+                        .HasColumnType("numeric(18,0)");
+
+                    b.Property<decimal?>("FreeShippingThresholdInNoor")
+                        .HasPrecision(18)
+                        .HasColumnType("numeric(18,0)");
+
+                    b.Property<decimal>("PackagingAmountInNoor")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18)
+                        .HasColumnType("numeric(18,0)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("PackagingMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ServiceType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ShippingOriginSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ShippingOriginSettings_CollectionType", "\"CollectionType\" IN ('pick_up', 'courier_drop_off', 'postex_drop_off')");
+
+                            t.HasCheckConstraint("CK_ShippingOriginSettings_CostMode", "\"CostMode\" IN ('Fixed', 'Postex')");
+
+                            t.HasCheckConstraint("CK_ShippingOriginSettings_CourierCode", "\"CourierCode\" ~ '^[A-Z][A-Z0-9_]{0,31}$'");
+
+                            t.HasCheckConstraint("CK_ShippingOriginSettings_FixedAmount", "\"FixedAmountInNoor\" IS NULL OR \"FixedAmountInNoor\" >= 0");
+
+                            t.HasCheckConstraint("CK_ShippingOriginSettings_FixedModeRequiresAmount", "\"CostMode\" <> 'Fixed' OR \"FixedAmountInNoor\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_ShippingOriginSettings_FreeThreshold", "\"FreeShippingThresholdInNoor\" IS NULL OR \"FreeShippingThresholdInNoor\" >= 0");
+
+                            t.HasCheckConstraint("CK_ShippingOriginSettings_PackagingAmount", "\"PackagingAmountInNoor\" >= 0");
+
+                            t.HasCheckConstraint("CK_ShippingOriginSettings_PackagingMode", "\"PackagingMode\" IN ('Manual', 'Postex')");
+
+                            t.HasCheckConstraint("CK_ShippingOriginSettings_ServiceType", "\"ServiceType\" ~ '^[A-Z][A-Z0-9_]{0,31}$'");
                         });
                 });
 
@@ -2737,6 +2812,15 @@ namespace ByeMoney.Infrastructure.Migrations
                         });
 
                     b.Navigation("SenderProfile");
+                });
+
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.ShippingOriginSetting", b =>
+                {
+                    b.HasOne("ByeMoney.Domain.Modules.Purchases.ShippingOrigin", null)
+                        .WithOne()
+                        .HasForeignKey("ByeMoney.Domain.Modules.Purchases.ShippingOriginSetting", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ByeMoney.Domain.Modules.Wallet.Gifts.GiftGrantRecipient", b =>
