@@ -313,4 +313,12 @@
   <data name="ShippingOriginSetting_ImportNullOriginId" xml:space="preserve"><value>فهرست شناسه‌های مبدأ نباید عضو خالی داشته باشد.</value></data>
   <data name="ShippingOriginSetting_ImportDuplicateOrigin" xml:space="preserve"><value>شناسهٔ مبدأ در فهرست ورودی تکراری است و پردازش نشد.</value></data>
   <data name="ShippingOriginSetting_ImportExistingPreserved" xml:space="preserve"><value>تنظیمات این مبدأ قبلاً ثبت شده است و برای حفظ ویرایش‌های مدیر بازنویسی نشد.</value></data>
+  <data name="GeographySync_NotConfigured" xml:space="preserve"><value>اتصال به سرویس پستکس فعال نیست یا کلید دسترسی تنظیم نشده است.</value></data>
+  <data name="GeographySync_UpstreamFailed" xml:space="preserve"><value>دریافت فهرست استان‌ها و شهرها از پستکس ناموفق بود.</value></data>
+  <data name="GeographySync_UpstreamTimeout" xml:space="preserve"><value>مهلت زمانی دریافت فهرست استان‌ها و شهرها از پستکس به پایان رسید.</value></data>
+  <data name="GeographySync_InvalidPayload" xml:space="preserve"><value>پاسخ دریافت‌شده از پستکس خالی، ناقص یا نامعتبر است؛ هیچ تغییری ذخیره نشد.</value></data>
+  <data name="GeographySync_Blocked" xml:space="preserve"><value>به‌دلیل وجود مغایرت یا دادهٔ مشکوک، همگام‌سازی متوقف شد و هیچ تغییری ذخیره نشد.</value></data>
+  <data name="GeographySync_DatasetChanged" xml:space="preserve"><value>اثرانگشت مجموعهٔ دریافت‌شده با مجموعهٔ بازبینی‌شده در dryRun مطابقت ندارد.</value></data>
+  <data name="GeographySync_ConcurrentChange" xml:space="preserve"><value>همگام‌سازی دیگری هم‌زمان در حال اجرا یا ثبت بوده است؛ دوباره تلاش کنید.</value></data>
+  <data name="GeographySync_InvalidFingerprint" xml:space="preserve"><value>اثرانگشت مجموعه باید یک رشتهٔ ۶۴ نویسه‌ای هگزادسیمال معتبر باشد.</value></data>
 </root>

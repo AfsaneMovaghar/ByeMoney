@@ -1,0 +1,90 @@
+using System.Data;
+using ByeMoney.Application.Modules.Geography.Constants;
+using ByeMoney.Application.Modules.Geography.Interfaces;
+using ByeMoney.Application.Resources;
+using ByeMoney.Domain.Common.Generic;
+using ByeMoney.Domain.Modules.Geography;
+using ByeMoney.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace ByeMoney.Infrastructure.Modules.Geography.Persistence;
+
+public sealed class GeographyStore(ApplicationDbContext db) : IGeographyStore
+{
+    public async Task<IReadOnlyList<Province>> GetAllProvincesAsync(CancellationToken ct) =>
+        await db.Set<Province>()
+            .OrderBy(p => p.PostexCode)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<City>> GetAllCitiesAsync(CancellationToken ct) =>
+        await db.Set<City>()
+            .OrderBy(c => c.PostexCode)
+            .ToListAsync(ct);
+
+    public void AddProvince(Province province) =>
+        db.Set<Province>().Add(province);
+
+    public void AddCity(City city) =>
+        db.Set<City>().Add(city);
+
+    public async Task<Result<T>> ExecuteSerializableAsync<T>(
+        Func<Task<Result<T>>> operation,
+        CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        try
+        {
+            var result = await operation();
+            if (!result.IsSuccess)
+            {
+                await transaction.RollbackAsync(ct);
+                db.ChangeTracker.Clear();
+                return result;
+            }
+
+            await transaction.CommitAsync(ct);
+            return result;
+        }
+        catch (Exception exception) when (IsConcurrentMutation(exception))
+        {
+            db.ChangeTracker.Clear();
+            return Result<T>.Conflict(
+                ApplicationErrors.GeographySync_ConcurrentChange,
+                GeographySyncErrorCodes.ConcurrentChange);
+        }
+    }
+
+    public async Task<GeographySaveResult> SaveChangesAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return GeographySaveResult.Saved;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+               {
+                   SqlState: PostgresErrorCodes.UniqueViolation,
+                   ConstraintName: "IX_Provinces_PostexCode" or "IX_Cities_PostexCode"
+               })
+        {
+            return GeographySaveResult.DuplicatePostexCode;
+        }
+    }
+
+    private static bool IsConcurrentMutation(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException
+                {
+                    SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected
+                })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

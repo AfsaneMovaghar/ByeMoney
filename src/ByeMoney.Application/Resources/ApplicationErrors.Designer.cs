@@ -27,6 +27,14 @@ namespace ByeMoney.Application.Resources {
         public static string Wallet_BatchUserIdsRequired => ResourceManager.GetString("Wallet_BatchUserIdsRequired", resourceCulture);
         public static string Wallet_BatchUserIdsCountInvalid => ResourceManager.GetString("Wallet_BatchUserIdsCountInvalid", resourceCulture);
         public static string Wallet_BatchUserIdInvalid => ResourceManager.GetString("Wallet_BatchUserIdInvalid", resourceCulture);
+        public static string GeographySync_NotConfigured => ResourceManager.GetString("GeographySync_NotConfigured", resourceCulture);
+        public static string GeographySync_UpstreamFailed => ResourceManager.GetString("GeographySync_UpstreamFailed", resourceCulture);
+        public static string GeographySync_UpstreamTimeout => ResourceManager.GetString("GeographySync_UpstreamTimeout", resourceCulture);
+        public static string GeographySync_InvalidPayload => ResourceManager.GetString("GeographySync_InvalidPayload", resourceCulture);
+        public static string GeographySync_Blocked => ResourceManager.GetString("GeographySync_Blocked", resourceCulture);
+        public static string GeographySync_DatasetChanged => ResourceManager.GetString("GeographySync_DatasetChanged", resourceCulture);
+        public static string GeographySync_ConcurrentChange => ResourceManager.GetString("GeographySync_ConcurrentChange", resourceCulture);
+        public static string GeographySync_InvalidFingerprint => ResourceManager.GetString("GeographySync_InvalidFingerprint", resourceCulture);
         
         private static global::System.Resources.ResourceManager resourceMan;
         

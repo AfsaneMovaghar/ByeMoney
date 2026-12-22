@@ -343,5 +343,14 @@ namespace ByeMoney.Domain.Resources {
         public static string ShippingOriginSetting_InvalidCourierCode => ResourceManager.GetString("ShippingOriginSetting_InvalidCourierCode", resourceCulture)!;
         public static string ShippingOriginSetting_InvalidServiceType => ResourceManager.GetString("ShippingOriginSetting_InvalidServiceType", resourceCulture)!;
         public static string ShippingOriginSetting_IncompatibleCourierService => ResourceManager.GetString("ShippingOriginSetting_IncompatibleCourierService", resourceCulture)!;
+        public static string Province_InvalidId => ResourceManager.GetString("Province_InvalidId", resourceCulture)!;
+        public static string Province_NameRequired => ResourceManager.GetString("Province_NameRequired", resourceCulture)!;
+        public static string Province_NameTooLong => ResourceManager.GetString("Province_NameTooLong", resourceCulture)!;
+        public static string Province_InvalidPostexCode => ResourceManager.GetString("Province_InvalidPostexCode", resourceCulture)!;
+        public static string City_InvalidId => ResourceManager.GetString("City_InvalidId", resourceCulture)!;
+        public static string City_InvalidProvinceId => ResourceManager.GetString("City_InvalidProvinceId", resourceCulture)!;
+        public static string City_NameRequired => ResourceManager.GetString("City_NameRequired", resourceCulture)!;
+        public static string City_NameTooLong => ResourceManager.GetString("City_NameTooLong", resourceCulture)!;
+        public static string City_InvalidPostexCode => ResourceManager.GetString("City_InvalidPostexCode", resourceCulture)!;
     }
 }

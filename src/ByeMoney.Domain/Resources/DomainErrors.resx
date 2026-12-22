@@ -192,4 +192,13 @@
   <data name="ShippingOriginSetting_InvalidCourierCode" xml:space="preserve"><value>کد شرکت حمل نامعتبر است؛ فقط حروف انگلیسی، عدد و خط زیر (شروع با حرف، حداکثر ۳۲ نویسه) مجاز است.</value></data>
   <data name="ShippingOriginSetting_InvalidServiceType" xml:space="preserve"><value>کد نوع سرویس ارسال نامعتبر است؛ فقط حروف انگلیسی، عدد و خط زیر (شروع با حرف، حداکثر ۳۲ نویسه) مجاز است.</value></data>
   <data name="ShippingOriginSetting_IncompatibleCourierService" xml:space="preserve"><value>نوع سرویس ارسال با شرکت حمل انتخاب‌شده سازگار نیست.</value></data>
+  <data name="Province_InvalidId" xml:space="preserve"><value>شناسهٔ داخلی استان نامعتبر است.</value></data>
+  <data name="Province_NameRequired" xml:space="preserve"><value>نام رسمی استان الزامی است.</value></data>
+  <data name="Province_NameTooLong" xml:space="preserve"><value>نام رسمی استان نباید بیشتر از ۱۰۰ نویسه باشد.</value></data>
+  <data name="Province_InvalidPostexCode" xml:space="preserve"><value>کد پستکس استان باید عدد صحیح مثبت باشد.</value></data>
+  <data name="City_InvalidId" xml:space="preserve"><value>شناسهٔ داخلی شهر نامعتبر است.</value></data>
+  <data name="City_InvalidProvinceId" xml:space="preserve"><value>شناسهٔ استان شهر نامعتبر است.</value></data>
+  <data name="City_NameRequired" xml:space="preserve"><value>نام رسمی شهر الزامی است.</value></data>
+  <data name="City_NameTooLong" xml:space="preserve"><value>نام رسمی شهر نباید بیشتر از ۱۰۰ نویسه باشد.</value></data>
+  <data name="City_InvalidPostexCode" xml:space="preserve"><value>کد پستکس شهر باید عدد صحیح مثبت باشد.</value></data>
 </root>

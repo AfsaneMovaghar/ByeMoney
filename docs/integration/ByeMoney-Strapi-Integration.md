@@ -1057,3 +1057,268 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
   - انتشار محصول با پاسخ تازه (`forceFresh`) بای‌مانی و در یک نقطهٔ مشترک بیرون از تراکنش اعتبارسنجی می‌شود (مبدأ غیرفعال/ناشناخته: `400`؛ قطعی بای‌مانی: `503`).
   - برای `preview` و ایجاد رزرو جدید (`prepare`) دارای کالای فیزیکی، تمام `originId`های فیزیکی سبد یکجا و بیرون از تراکنش و قفل دیتابیس اعتبارسنجی می‌شوند و مطابق قراردادهای موجود نگاشت می‌شوند: تک‌سبد `I09` (`409 CART_CONFLICT` / `503 CART_UNAVAILABLE`) و چندمبدأیی `I17` (`409 ORIGIN_INVALID` / `503 BATCH_UNAVAILABLE`). سبد دیجیتال، درخواست‌های تکراری idempotent، `check`، `commit` و `release` به بای‌مانی وابسته نمی‌شوند.
 - **تطبیق شهر مبدأ:** API عمومی `I18` شناسهٔ شهر فرستنده را ارائه نمی‌کند. رابطهٔ محلی `city` در Strapi برای مسیر فعلی پستکس حفظ شده است و نباید معادل تأیید تطبیق شهر تلقی شود؛ تطبیق واقعی شهر باید از طریق گزارش `Import` در `REGION-01` و پذیرش `REGION-02-REVIEW`/`SHIP-CUTOVER` انجام شود.
+
+### همگام‌سازی دستی و تطبیق جغرافیایی (`SHIP-GEO-01-B`)
+
+- **مسیر مدیریت:** `POST /api/admin/geography/sync` (مجوز `Courses.Manage` / `PolicyNames.RequireCoursesManage`). از زیرساخت موجود `HttpClient` نام‌دار `Postex` و `PostexOptions` استفاده می‌کند و مسیر `GET /api/v1/locality/cities/all` پستکس را بیرون از تراکنش دیتابیس می‌خواند.
+- **بدنهٔ درخواست:** `{ dryRun = true, expectedFingerprint?, strapiSnapshot? }`. مقدار پیش‌فرض `dryRun` برابر `true` است و هیچ تغییری در دیتابیس ذخیره نمی‌کند.
+- **حفاظت و اثرانگشت:** پاسخ شامل `datasetFingerprint` (SHA-256 مرتب‌شده از استان‌ها و شهرهای معتبر)، شمارنده‌های مستقل `inserted`/`updated`/`unchanged`/`discrepancies` برای استان و شهر و `issues` است. هنگام `dryRun: false` در صورت ارسال `expectedFingerprint` و تغییر داده بین `dryRun` و ثبت، `409 GEOGRAPHY_SYNC_DATASET_CHANGED` برمی‌گردد. در نبود کد موجود، مغایرت استان شهر، تغییر مشکوک کد یا تداخل هم‌زمان `409` (`GEOGRAPHY_SYNC_BLOCKED` / `GEOGRAPHY_SYNC_CONCURRENT_CHANGE`) و در خطای زیرساخت/اعتبارسنجی `503`/`504`/`502` برمی‌گردد.
+- **تهیهٔ snapshot فقط‌خواندنی Strapi:** چون `GET /api/localities` مقدار `externalId` را برنمی‌گرداند، برای تطبیق انتقالی یک خروجی فقط‌خواندنی JSON با ساختار `{ provinces: [{ id, documentId, externalId, name }], cities: [{ id, documentId, externalId, name, provinceExternalId?, provinceId? }] }` از جداول `provinces` و `cities` استرپی تهیه و در `strapiSnapshot` ارسال شود (بدون اتصال مستقیم یا وابستگی دائمی به دیتابیس Strapi). شهرهای بدون رابطهٔ استان در گزارش با دستهٔ `PossibleStaticBootstrapCity` مشخص می‌شوند.
+
+<a id="i19"></a>
+
+## I19 — قرارداد نهایی دریافت اطلاعات خام سبد خرید از Strapi (`SHIP-FACTS-A-FINAL`)، ۲۰۲۶-۱۲-۲۱
+
+این بخش قرارداد نهایی سرور‌به‌سرور بین بای‌مانی و Strapi برای دریافت اطلاعات خام (بدون محاسبهٔ ارسال) در مسیر هدف [D22](../architecture/ByeMoney-Decisions.md#d22) است. همهٔ مسیرهای legacy (`I09` و `I17`) تا مرحلهٔ `SHIP-CUTOVER` بدون تغییر حفظ می‌شوند و این قرارداد به‌صورت افزایشی در کنار آن‌ها اضافه می‌شود. نام‌های JSON به‌صورت camelCase، زمان‌ها ISO 8601 UTC، enumها رشته‌ای، شناسه‌های داخلی UUID، شناسه‌های خارجی رشته، مبالغ نور صحیح غیرمنفی و `?` به‌معنی nullable هستند.
+
+**شاهد پذیرش محلی Strapi پس از اصلاحات بازبینی (۲۰۲۶-۱۲-۲۲):** Jest: ۷۸ مجموعه و ۶۴۴/۶۴۴ تست موفق؛ پنج مجموعهٔ PostgreSQL واقعی (`checkoutFactsPrepare.pg.cjs`، `checkoutFactsBatchPrepare.pg.cjs`، `byeMoneyCart.pg.cjs`، `cartReservations.pg.cjs` و `physicalStock.pg.cjs`) طبق اجرای کاربر ۶۱/۶۱ موفق، صفر خطا و صفر Skip، شامل ترتیب سراسری قفل در چرخهٔ حیات گروهی و رقابت با prepare. این پذیرش محلی است و به معنی Merge یا استقرار محیط مقصد نیست.
+
+### اصول و مرز مسئولیت
+
+1. **مرجع انحصاری ارسال:** تنظیمات ارسال (`ShippingOriginSettings`)، پروفایل فرستنده، نرخ تبدیل ریال به نور (`ConversionRate:RialToNoor`) و استعلام پستکس منحصراً در اختیار بای‌مانی‌اند. Strapi در مسیر `facts` هیچ‌یک از `shipping-setting`، `rialPerNoorForShipping` یا کلید/API پستکس را نمی‌خواند و هیچ مبلغ یا برچسب ارسال (`shippingAmountInNoor`، `shippingRuleLabel`، `packagingAmountInNoor`، `estimatedCarrierCostIrr`، `requestPostexPackaging`) تولید نمی‌کند.
+2. **حذف `shippingOriginCityId`:** بر اساس بررسی کد واقعی بای‌مانی، این فیلد صرفاً یک نگهبان تطبیق اختیاری هنگام ارسال از سمت Strapi است (`CartService.OriginMatches` مقدار `null` را می‌پذیرد و `CreatePhysicalShipmentCommandHandler` تنها وقتی مقدار فریز‌شده غیرتهی باشد تطبیق می‌دهد). بنابراین `shippingOriginCityId` در قرارداد جدید **حذف می‌شود** و تنها روی مسیرهای legacy و اسنپ‌شات‌های قبلی تا `SHIP-CUTOVER` باقی می‌ماند.
+3. **نگهداری `destinationCityCode` (داخلی):** کد شهر مقصد حامل (`destinationCityCode: string | null`) از `localities.carrierCityCode` متناظر با `addressSnapshot.cityDocumentId` در Strapi خوانده می‌شود و در قرارداد داخلی `facts` باقی می‌ماند. برای انتخاب بدون کالای فیزیکی `null` است. این فیلد هرگز در پاسخ‌های عمومی/خریدار/ادمین منتشر نمی‌شود.
+4. **عدم محاسبهٔ `declaredValueIrr` در Strapi:** در قرارداد `facts`، مقدار `declaredValueIrr` در `ParcelFacts` وجود ندارد و محاسبهٔ آن منحصراً در بای‌مانی بر اساس مبلغ خالص نور و نرخ سراسری `ConversionRate:RialToNoor` انجام می‌شود.
+5. **نبود وابستگی منطقه‌ای:** هیچ فیلد منطقه‌ای (`region`، `regionId`، `regionCode`، `regionDisplayName`) وارد درخواست، پاسخ یا snapshot این قرارداد نمی‌شود. Strapi فقط `shippingOriginId` (و اختیاری `shippingOriginLabel`) را برمی‌گرداند؛ بای‌مانی مالکیت منطقه و فریز عنوان/شناسهٔ منطقه روی سفارش را از جداول `I18` خود انجام می‌دهد.
+6. **احراز هویت:** هر سه endpoint جدید با سیاست `global::is-service-authenticated` و هدر `X-Service-Key` مطابق [I03](#i03) محافظت می‌شوند (`auth: false`). هدر پاسخ `Cache-Control: no-store` تنظیم می‌شود.
+
+### سه endpoint مستقل جدید
+
+| مسیر (POST) | دامنه | اثر |
+|---|---|---|
+| `/api/integrations/byemoney/v1/cart-facts/preview` | پیش‌نمایش بدون اثر (تک‌سبد و چندمبدأیی) | هیچ رکورد رزرو، قفل کوپن یا کاهش موجودی ایجاد نمی‌کند. |
+| `/api/integrations/byemoney/v1/carts/facts/prepare` | آماده‌سازی و رزرو تک‌سبد (دیجیتال، تک‌مبدأ، یا مختلط تک‌مبدأ) | رزرو موجودی و مصرف یک‌بارهٔ کوپن؛ ثبت `byemoney-cart` با `contractVersion: "facts-v1"`. |
+| `/api/integrations/byemoney/v1/cart-reservations/facts/prepare` | آماده‌سازی و رزرو گروهی چندمبدأیی (≥۲ مبدأ فیزیکی) | رزرو اتمی همهٔ گروه‌ها و مصرف یک‌بارهٔ کوپن؛ ثبت `checkout_reservation_sets`، `checkout_reservation_set_members` و ردیف‌های عضو `byemoney-cart` با `contractVersion: "batch-facts-v1"`. |
+
+مسیرهای چرخهٔ حیات موجود بدون تغییر و به‌صورت مشترک استفاده می‌شوند:
+- تک‌سبد: `POST /api/integrations/byemoney/v1/carts/:cartId/check|commit|release|restock`
+- گروهی: `POST /api/integrations/byemoney/v1/cart-reservations/:reservationSetId/check|commit|release`
+
+### ساختار درخواست‌ها
+
+#### ۱) `POST /api/integrations/byemoney/v1/cart-facts/preview`
+
+```json
+{
+  "buyerExternalUserId": "string (1..100, required)",
+  "items": [
+    {
+      "type": "course | course_chapter | product",
+      "externalId": "string (required)",
+      "quantity": 1
+    }
+  ],
+  "couponCode": "string (1..100) | null"
+}
+```
+
+#### ۲) `POST /api/integrations/byemoney/v1/carts/facts/prepare`
+
+```json
+{
+  "cartId": "UUID (ReservationId generated by ByeMoney, required)",
+  "buyerExternalUserId": "string (1..100, required)",
+  "items": [
+    {
+      "type": "course | course_chapter | product",
+      "externalId": "string (required)",
+      "quantity": 1
+    }
+  ],
+  "couponCode": "string (1..100) | null",
+  "expiresAtUtc": "ISO 8601 UTC timestamp | null"
+}
+```
+
+#### ۳) `POST /api/integrations/byemoney/v1/cart-reservations/facts/prepare`
+
+```json
+{
+  "reservationSetId": "UUID (batchId generated by ByeMoney, required)",
+  "buyerExternalUserId": "string (1..100, required)",
+  "items": [
+    {
+      "type": "course | course_chapter | product",
+      "externalId": "string (required)",
+      "quantity": 1
+    }
+  ],
+  "couponCode": "string (1..100) | null",
+  "expiresAtUtc": "ISO 8601 UTC timestamp (required)"
+}
+```
+
+**قواعد مشترک ورودی:**
+- ۱ تا ۱۰۰ قلم؛ `quantity` صحیح مثبت (برای `course` و `course_chapter` دقیقاً `1`).
+- پس از نرمال‌سازی (trim، حروف کوچک برای UUID، و trim/uppercase برای `couponCode`؛ رشتهٔ خالی معادل `null`)، جفت `(type, externalId)` نباید تکراری باشد.
+- پس از resolve از کاتالوگ، خرید هم‌زمان دورهٔ کامل و فصل همان دوره و برخورد `externalId` میان انواع مختلف در یک سفارش رد می‌شود (`409 CART_CONFLICT` / `BATCH_CONFLICT` با علت ردیف `OVERLAPPING_ITEMS`). در Batch، شناسهٔ مشترک میان سفارش‌های مستقل مانع نیست.
+- زمان انقضا باید تاریخ و ساعت معتبر ISO 8601 با UTC صریح (`Z` یا `+00:00`) باشد؛ تاریخ بدون ساعت/منطقهٔ زمانی پذیرفته نیست.
+- کلیدهای ناشناخته یا فیلدهای ممنوعه (`status`، `state`، `priceInNoor`، `shippingAmountInNoor`، `couponOverride` و امثال آن) با `400` رد می‌شوند.
+- انتخاب دارای ۲ یا بیشتر مبدأ فیزیکی در `/carts/facts/prepare` با `409 CART_CONFLICT` (`reason: "MULTI_ORIGIN_REQUIRES_BATCH"` یا تعارض مبدأ چندگانه مطابق مسیر تک‌سبد) رد می‌شود. انتخاب دارای کمتر از ۲ مبدأ فیزیکی در `/cart-reservations/facts/prepare` پیش از رزرو و مصرف کوپن با `409 ROUTE_CHANGED` رد می‌شود.
+- تشخیص تغییر مسیر پس از گروه‌بندی معتبر و پیش از ارزیابی کوپن صورت می‌گیرد؛ تغییر مسیر حتی با کوپن نامعتبر همان خطای مسیر را دارد.
+
+### ساختار پاسخ‌ها
+
+#### انواع مشترک
+
+- `AddressSnapshot`: `{ province, city, cityDocumentId, postalCode?, fullAddress, recipientName, recipientPhone }` (مطابق `I09-PH`؛ برای انتخاب بدون کالای فیزیکی `null`).
+- `ParcelFacts` (فقط برای `type: "product"`؛ برای دیجیتال `null`؛ **فاقد `declaredValueIrr`**):
+  `{ weightGrams: int, lengthCm: int, widthCm: int, heightCm: int, isFragile: boolean, boxTypeId: int }`
+  - `weightGrams` وزن کل ردیف با لحاظ تعداد است، نه وزن واحد؛ بای‌مانی دوباره آن را در تعداد ضرب نمی‌کند.
+- `FactLine`:
+  `{ type, externalId, parentExternalId: string?, title: string, quantity: int, basePriceInNoor: int, itemDiscountInNoor: int, couponDiscountInNoor: int, netAmountInNoor: int, unitSupplyCostAmount: decimal?, unitSupplyCostCurrency: string?, parcel: ParcelFacts? }`
+  - `basePriceInNoor` قیمت پایهٔ **واحد** است. `itemDiscountInNoor`، `couponDiscountInNoor` و `netAmountInNoor` برای **کل ردیف** هستند.
+  - رابطهٔ الزامی: `netAmountInNoor == (basePriceInNoor * quantity) - itemDiscountInNoor - couponDiscountInNoor`.
+  - مقادیر `unitSupplyCostAmount` و `unitSupplyCostCurrency` دادهٔ داخلی‌اند و نباید در پاسخ‌های خریدار یا عمومی منتشر شوند.
+- `GoodsTotals` (فقط جمع کالا/دوره/فصل و تخفیف‌ها؛ **فاقد هزینهٔ ارسال**):
+  `{ originalTotalInNoor: int, itemDiscountInNoor: int, couponDiscountInNoor: int, goodsSubtotalAfterItemDiscountInNoor: int, netTotalInNoor: int }`
+  - برای گروه فیزیکی: `goodsSubtotalAfterItemDiscountInNoor` مبنای سنجش آستانهٔ ارسال رایگان در بای‌مانی است (پس از تخفیف خود کالا و پیش از کوپن، مطابق `D22`).
+  - در پاسخ prepare تک‌سبد مختلط، `totals` جمع همهٔ اقلام است و نباید مستقیماً مبنای ارسال رایگان قرار گیرد. بای‌مانی فقط روی ردیف‌های `type=product` همان مبدأ، مجموع `basePriceInNoor * quantity - itemDiscountInNoor` را محاسبه می‌کند؛ نتیجه باید با گروه فیزیکی preview متناظر باشد. دیجیتال و کوپن در آستانه دخالت ندارند.
+- `GroupFacts`:
+  `{ groupKey: string, reservationId: UUID?, shippingOriginId: string?, shippingOriginLabel: string?, items: FactLine[], totals: GoodsTotals }`
+  - `groupKey`: برای گروه فیزیکی `origin:<shippingOriginId>` و برای دیجیتال `digital`.
+  - در `/cart-facts/preview` مقدار `reservationId` برابر `null` است.
+  - در `/cart-reservations/facts/prepare` مقدار `reservationId` یک UUID یکتای ساخته‌شده توسط Strapi برای رزرو همان گروه است.
+  - در هیچ‌یک از ساختارها `shippingOriginCityId` و فیلدهای منطقه‌ای وجود ندارند.
+
+#### ۱) پاسخ `200` برای `/cart-facts/preview`
+
+```json
+{
+  "contractVersion": "facts-v1",
+  "route": "Cart | Batch",
+  "couponCode": "string | null",
+  "addressVersion": "string | null",
+  "addressSnapshot": "AddressSnapshot | null",
+  "destinationCityCode": "string | null",
+  "groups": ["GroupFacts"],
+  "totals": "GoodsTotals"
+}
+```
+
+#### ۲) پاسخ `200` برای `/carts/facts/prepare`
+
+```json
+{
+  "contractVersion": "facts-v1",
+  "cartId": "UUID",
+  "reservationId": "UUID",
+  "buyerExternalUserId": "string",
+  "state": "reserved | committed",
+  "expiresAtUtc": "ISO 8601 UTC timestamp",
+  "couponCode": "string | null",
+  "addressVersion": "string | null",
+  "addressSnapshot": "AddressSnapshot | null",
+  "destinationCityCode": "string | null",
+  "shippingOriginId": "string | null",
+  "shippingOriginLabel": "string | null",
+  "items": ["FactLine"],
+  "totals": "GoodsTotals"
+}
+```
+
+- `cartId` و `reservationId` در تک‌سبد با هم برابرند و همان `cartId` ورودی بای‌مانی هستند.
+- ترتیب `items` به‌صورت پایدار `(type, externalId)` Ordinal است و مبنای ترتیب `purchaseIds` در `commit` قرار می‌گیرد.
+
+#### ۳) پاسخ `200` برای `/cart-reservations/facts/prepare`
+
+```json
+{
+  "contractVersion": "batch-facts-v1",
+  "reservationSetId": "UUID",
+  "buyerExternalUserId": "string",
+  "state": "reserved | committed",
+  "quoteVersion": "UUID",
+  "expiresAtUtc": "ISO 8601 UTC timestamp",
+  "couponCode": "string | null",
+  "addressVersion": "string | null",
+  "addressSnapshot": "AddressSnapshot | null",
+  "destinationCityCode": "string | null",
+  "groups": ["GroupFacts"],
+  "totals": "GoodsTotals"
+}
+```
+
+- `quoteVersion` یک UUID ثابت ساخته‌شده توسط Strapi در لحظهٔ رزرو است و در تکرار idempotent دقیقاً همان مقدار برمی‌گردد.
+- در هر ردیف عضو `byemoney-cart` که برای گروه‌های این مجموعه ساخته می‌شود، مقدار `snapshot.reservationSetId` برابر همین `reservationSetId` ذخیره می‌شود.
+
+### ساختار خطاها
+
+- **برای `/carts/facts/prepare`** (هم‌تراز با `I09-PH`):
+  `{ code, error, reason?, lineError? }` که `lineError` شامل `{ externalId, type, quantity, reason, availableQuantity? }` است.
+  - `400`: `CART_INVALID`
+  - `401`: خطای کلید سرویس `I03`
+  - `409`: `CART_CONFLICT` (تداخل `legacy`/`facts`، تداخل اثرانگشت، `RELEASED`، عضویت در `reservationSet`، `MISSING_BOX`، `MISSING_WEIGHT`، `ORIGIN_INVALID`، چندمبدأیی) یا `CART_UNAVAILABLE` (با `lineError`: `OUT_OF_STOCK`، `INSUFFICIENT_STOCK`، `SALE_STOPPED`، `ALREADY_OWNED`)
+  - خطای خواندن دیتابیس باید منتشر و تراکنش rollback شود؛ قطعی بای‌مانی یا اعتبارسنجی فعال‌بودن مبدأ دلیل خطای Strapi در مسیر facts نیست. در SHIP-QUOTE بای‌مانی خطای زیرساخت یا مبدأ را طبق قرارداد خودش مدیریت می‌کند.
+- **برای `/cart-facts/preview` و `/cart-reservations/facts/prepare`** (هم‌تراز با `I17`):
+  `{ code, error, batchId: UUID | null, lines: [{ type, externalId, groupKey?, reason, availableQuantity? }] }`
+  - `400`: `BATCH_INVALID`
+  - `401`: خطای کلید سرویس `I03`
+  - `404`: `BATCH_NOT_FOUND` (در `check`/`commit`/`release` برای شناسهٔ ناموجود یا خریدار متفاوت)
+  - `409`: `BATCH_CONFLICT`، `ROUTE_CHANGED`، `QUOTE_CHANGED`، `RESERVATION_EXPIRED`، `STOCK_UNAVAILABLE`، `ITEM_UNAVAILABLE`، `ORIGIN_INVALID`، `ADDRESS_CHANGED`، `COUPON_INVALID`
+  - `503`: `BATCH_UNAVAILABLE`
+
+### ساختار snapshot ذخیره‌شده در Strapi
+
+| جدول | `contractVersion` | فیلدهای کلیدی snapshot |
+|---|---|---|
+| `byemoney_carts` (تک‌سبد) | `"facts-v1"` | همان پاسخ کامل `carts/facts/prepare` (شامل `contractVersion`، `items[]` با `externalId,type,parentExternalId,quantity`، `buyerExternalUserId`، `addressSnapshot`، `addressVersion`، `destinationCityCode`، `shippingOriginId`، `shippingOriginLabel`، `totals`، `expiresAtUtc`). |
+| `checkout_reservation_sets` (گروهی) | `"batch-facts-v1"` | همان پاسخ کامل `cart-reservations/facts/prepare` (شامل `contractVersion`، `quoteVersion`، `groups[]` با `groupKey,reservationId,shippingOriginId,items,totals`، `addressSnapshot`، `addressVersion`، `destinationCityCode`، `expiresAtUtc`). |
+| `byemoney_carts` (ردیف عضو مجموعه) | `"batch-facts-v1"` | `reservationSetId`، `groupKey`، `buyerExternalUserId`، `items[]` (به ترتیب ثابت گروه). |
+
+- `fingerprint` ورودی در مسیر `facts` فقط از `(contractVersion, buyerExternalUserId, normalizedItems, normalizedCouponCode)` ساخته می‌شود. `addressVersion`، انقضای درخواست، تنظیمات ارسال و خروجی پستکس جزو آن نیستند؛ بازیابی شناسهٔ قبلی باید مستقل از تغییر آدرس و دیگر داده‌های متغیر باشد.
+
+### رفتار retry در وضعیت‌های `reserved`، `committed`، `released` و `expired`
+
+| وضعیت | `prepare` (اثرانگشت یکسان) | `prepare` (اثرانگشت متفاوت) | `check` | `commit` | `release` |
+|---|---|---|---|---|---|
+| `reserved` (معتبر) | `200` همان snapshot ذخیره‌شده (بدون اعتبارسنجی مجدد) | `409` تعارض | `200` (بررسی فروش‌پذیری، مالکیت و مبدأ جاری؛ بدون مصرف مجدد کوپن/موجودی) | `200` تثبیت اتمی | `200` آزادسازی یک‌باره |
+| `expired` (`state='reserved'` و `expiresAtUtc <= now`) | `200` همان snapshot ذخیره‌شده (Strapi با ساعت محلی خودسرانه آزاد نمی‌کند) | `409` تعارض | `409 RESERVATION_EXPIRED` | `200` پذیرفته‌شده اگر شناسه و `quoteVersion`/`purchaseIds` معتبر باشند (مطابق `D21`) | `200` آزادسازی یک‌باره |
+| `committed` | `200` همان snapshot ذخیره‌شده | `409` تعارض | `409` تعارض | `200` idempotent با `purchaseIds` یکسان؛ `409` با مقادیر متفاوت | `409` تعارض |
+| `released` (شامل tombstone پیش از `prepare`) | `409` تعارض (رزرو آزادشده زنده نمی‌شود؛ شناسهٔ جدید لازم است) | `409` تعارض | `409` تعارض | `409` تعارض | `200` idempotent |
+
+### تقدم بازیابی snapshot قبلی بر اعتبارسنجی مجدد
+
+در هر دو endpoint آماده‌سازی (`carts/facts/prepare` و `cart-reservations/facts/prepare`):
+1. پس از اعتبارسنجی ساختاری بدنه، **نخست** رکورد موجود با شناسهٔ `cartId` / `reservationSetId` بررسی می‌شود (ابتدا fast-path خواندن و سپس دوباره زیر قفل تراکنشی `CART_LOCK` / `RESERVATION_SET_LOCK`).
+2. اگر رکورد موجود بود:
+   - ابتدا گاردهای تداخل (`legacy` ↔ `facts` و `single` ↔ `batch`) و مالکیت (`buyerExternalUserId`) کنترل می‌شوند.
+   - اگر `state === 'released'` باشد، فوراً `409` برمی‌گردد.
+   - اگر `fingerprint` درخواست با `fingerprint` ذخیره‌شده یکسان باشد، **بدون** اعتبارسنجی مجدد قیمت، موجودی، کوپن یا آدرس، همان snapshot ذخیره‌شده با `200` برگردانده می‌شود.
+   - در غیر این صورت `409` برمی‌گردد.
+3. تنها در صورتی که هیچ رکوردی برای آن شناسه وجود نداشته باشد، قفل کوپن/کالا، خواندن شناسهٔ مبدأ از کاتالوگ، قیمت‌گذاری خام، رزرو موجودی و مصرف کوپن اجرا می‌شوند. اعتبار فعال/عملیاتی بودن مبدأ در خود بای‌مانی هنگام SHIP-QUOTE بررسی می‌شود؛ Strapi در facts حتی برای رزرو تازه به بای‌مانی تماس نمی‌گیرد.
+4. در prepare، check، commit و release گروهی، قفل محصولات کل مجموعه به ترتیب صعودی شناسهٔ کالا و مستقل از ترتیب مبدأها و شناسهٔ اعضا گرفته می‌شود.
+
+این تقدم تضمین می‌کند که اختلال موقت بای‌مانی، تغییر قیمت کاتالوگ، اتمام آخرین ظرفیت کوپن، یا پایان موجودی پس از رزرو خودِ کاربر، بازیابی idempotent را مختل نکند.
+
+### جلوگیری از تداخل دوطرفه بین `legacy` و `facts`
+
+چون هر دو مسیر از یک جدول و فضای قفل (`byemoney_carts` با `CART_LOCK` و `checkout_reservation_sets` با `RESERVATION_SET_LOCK`) استفاده می‌کنند، تداخل دوطرفه با فیلد `contractVersion` زیر همان قفل مسدود می‌شود:
+1. **`legacy` روی رکورد `facts`:** اگر رکورد با `contractVersion` برابر `"facts-v1"` یا `"batch-facts-v1"` ثبت شده باشد، فراخوانی مسیرهای legacy (`/carts/prepare` یا `/cart-reservations/prepare`) با همان شناسه باید فوراً `409` (`CART_CONFLICT` / `BATCH_CONFLICT`) برگرداند؛ هرگز snapshot مسیر `facts` به کلاینت legacy بازگردانده یا بازنویسی نمی‌شود.
+2. **`facts` روی رکورد `legacy`:** اگر رکورد با نسخهٔ legacy (مثل `"physical-v1"`، مقدار تهی/`null` برای سبدهای دیجیتال قدیمی، یا مجموعهٔ قدیمی بدون `"batch-facts-v1"`) ثبت شده باشد، فراخوانی مسیرهای `facts` با همان شناسه باید فوراً `409` (`CART_CONFLICT` / `BATCH_CONFLICT`) برگرداند.
+3. **تفکیک تک‌سبد و مجموعه:** گارد موجود حفظ می‌شود؛ رکورد `byemoney-cart` دارای `reservationSetId` از مسیرهای تک‌سبد قابل تغییر نیست.
+
+### سازگاری snapshot جدید با `check`، `commit`، `release` و `restock`
+
+| عملیات | فیلدهای مورد نیاز از snapshot | وضعیت سازگاری و نکتهٔ پیاده‌سازی |
+|---|---|---|
+| `check` (تک‌سبد) | `buyerExternalUserId`، `items[].externalId,type,parentExternalId,quantity` | سازگار؛ در `contractVersion === "facts-v1"` نباید `withShippingContext` یا خواندن `shipping-setting` اجرا شود. همچنین چک `expiresAtUtc <= now` برای برگرداندن `409 RESERVATION_EXPIRED` باید صریحاً در مسیر `facts-v1` (در صورت توافق با بای‌مانی) رعایت شود یا بر عهدهٔ بای‌مانی بماند. |
+| `check` (گروهی) | `quoteVersion`، `expiresAtUtc`، `groups[].groupKey,reservationId,shippingOriginId,items` | **نکتهٔ مهم پیاده‌سازی (`SHIP-FACTS-B`):** `cartReservationService.check` فعلی از `snapshot.details` و `snapshot.quote.groups` می‌خواند. در `contractVersion === "batch-facts-v1"` باید از `snapshot.groups` (که `reservationId` و `items` را مستقیم دارد) بخواند تا با ساختار جدید `batch-facts-v1` سازگار بماند. |
+| `commit` (تک‌سبد و گروهی) | `items[].externalId,type,parentExternalId`، `purchaseIds`، `reservationId`، `buyerExternalUserId` | کاملاً سازگار؛ هیچ وابستگی به هزینهٔ ارسال، `declaredValueIrr` یا `shippingOriginCityId` ندارد. |
+| `release` (تک‌سبد و گروهی) | `couponCode` / `coupon_consumed`، `reservationId` | کاملاً سازگار؛ بدون وابستگی به هزینهٔ ارسال یا `declaredValueIrr`. |
+| `restock` | `cart.state === 'committed'`، `cart.purchaseIds`، `cart.snapshot.items[index]` (`type`، `externalId`، `quantity`) | کاملاً سازگار؛ در `batch-facts-v1` ردیف عضو `byemoney-cart` باید همان آرایهٔ مرتب `items` گروه را نگه دارد. |
+
+### بازیابی پس از توقف بای‌مانی بین دریافت `facts` و ذخیرهٔ نتیجهٔ استعلام پستکس
+
+1. بای‌مانی **پیش از** تماس با Strapi وضعیت `Preparing` و شناسهٔ ثابت (`ReservationId` یا `batchId`) را در PostgreSQL پایدار می‌کند.
+2. Strapi رزرو را ایجاد و snapshot خام `facts` را برمی‌گرداند.
+3. اگر بای‌مانی پس از پاسخ Strapi (یا در حین دریافت آن) و **پیش از** ذخیرهٔ پایدار نتیجهٔ استعلام پستکس و انتقال به `Ready` متوقف شود:
+   - پردازشگر بازیابی بای‌مانی رکورد `Preparing` را برمی‌دارد و همان درخواست `facts/prepare` را با همان شناسه و ورودی تکرار می‌کند.
+   - Strapi به‌لطف تقدم بازیابی snapshot قبلی، همان پاسخ `facts` ذخیره‌شده را (`200`) برمی‌گرداند و هیچ رزرو دوم، مصرف مجدد کوپن یا اعتبارسنجی مجدد اجرا نمی‌کند.
+   - بای‌مانی تنظیمات `ShippingOriginSetting` و پروفایل فرستندهٔ خود (`I18`) را می‌خواند و در صورت حالت `Postex`، استعلام پستکس را **بیرون از** تراکنش و قفل دیتابیس با `destinationCityCode` و `parcel` خام و `declaredValueIrr` محاسبه‌شدهٔ بای‌مانی اجرا می‌کند.
+   - پس از ذخیرهٔ اتمی پیشنهاد نهایی و وضعیت `Ready`، ادامهٔ خرید از همین snapshot پایدار استفاده می‌کند. در شکست قطعی استعلام یا انقضای مهلت، بای‌مانی وضعیت را به `Failed`/`Expired` می‌برد و `release` پایدار می‌فرستد.
+
+**حد واقعی تضمین (عدم تضمین غیرواقعی):**
+- **تضمین‌شده:** صفر رزرو تکراری موجودی، صفر مصرف تکراری کوپن، صفر برداشت تکراری دفتر کل، و **صفر استعلام پستکس از سمت Strapi** در مسیر `facts`.
+- **تضمین‌شده پس از ذخیرهٔ پایدار در بای‌مانی:** پس از ثبت اتمی نتیجهٔ استعلام پستکس در `Ready`، هیچ تکرار بازیابی، `check` یا `commit` استعلام مجدد پستکس انجام نمی‌دهد.
+- **تضمین‌نشده:** اگر سرویس بای‌مانی **پیش از** ذخیرهٔ پایدار نتیجهٔ استعلام پستکس در پایگاه داده متوقف شود، ممکن است همان استعلام پستکس در چرخهٔ بازیابی بعدی **دوباره فراخوانی شود**؛ این قرارداد ادعای غیرواقعی «صفر استعلام مجدد در هر حالت توقف» ندارد.

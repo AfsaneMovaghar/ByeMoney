@@ -79,6 +79,14 @@ public static class AddPostexIntegrationModule
                 sp.GetRequiredService<PostexOptions>(),
                 sp.GetRequiredService<IDeliveryCityCodeReader>());
         });
+        services.AddTransient<ByeMoney.Application.Modules.Geography.Interfaces.IPostexLocalityClient>(sp =>
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            return new PostexLocalityClient(
+                factory.CreateClient(HttpClientName),
+                sp.GetRequiredService<PostexOptions>(),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PostexLocalityClient>>());
+        });
 
         return services;
     }

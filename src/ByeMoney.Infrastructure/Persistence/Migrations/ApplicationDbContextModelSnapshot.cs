@@ -22,6 +22,78 @@ namespace ByeMoney.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Geography.City", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("PostexCode")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ProvinceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PostexCode")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Cities_PostexCode");
+
+                    b.HasIndex("ProvinceId")
+                        .HasDatabaseName("IX_Cities_ProvinceId");
+
+                    b.ToTable("Cities", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Cities_Name_NotBlank", "btrim(\"Name\") <> ''");
+
+                            t.HasCheckConstraint("CK_Cities_PostexCode_Positive", "\"PostexCode\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Geography.Province", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("PostexCode")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PostexCode")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Provinces_PostexCode");
+
+                    b.ToTable("Provinces", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Provinces_Name_NotBlank", "btrim(\"Name\") <> ''");
+
+                            t.HasCheckConstraint("CK_Provinces_PostexCode_Positive", "\"PostexCode\" >= 1");
+                        });
+                });
+
             modelBuilder.Entity("ByeMoney.Domain.Modules.Identity.Permissions.Permission", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2164,6 +2236,16 @@ namespace ByeMoney.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_NoorWithdrawals_Status", "\"Status\" IN ('PendingPayment', 'Paid', 'Reversed')");
                         });
+                });
+
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Geography.City", b =>
+                {
+                    b.HasOne("ByeMoney.Domain.Modules.Geography.Province", null)
+                        .WithMany()
+                        .HasForeignKey("ProvinceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_Cities_Provinces_ProvinceId");
                 });
 
             modelBuilder.Entity("ByeMoney.Domain.Modules.Identity.Roles.RolePermission", b =>
