@@ -1,19 +1,24 @@
 using System.Text.Json;
 using ByeMoney.Application.Modules.Geography.Constants;
 using ByeMoney.Application.Modules.Geography.DTOs;
+using ByeMoney.Application.Modules.Geography.Services;
+using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Modules.Geography;
 
 namespace ByeMoney.Infrastructure.Modules.PostexIntegration.Clients;
 
 /// <summary>
 /// پارسر سخت‌گیرانهٔ پاسخ <c>GET /api/v1/locality/cities/all</c> پستکس.
-/// هیچ رکورد نامعتبری بی‌صدا نادیده گرفته نمی‌شود و اطلاعات خام پاسخ در خطاها ثبت نمی‌شود.
+/// فقط پاسخ کامل HTTP 200 پذیرفته می‌شود؛ هیچ رکورد نامعتبری بی‌صدا نادیده گرفته نمی‌شود
+/// و بدنهٔ خام، نام‌های نامعتبر یا اطلاعات محرمانه در خطاها ثبت نمی‌شوند.
 /// </summary>
 public static class PostexLocalityParser
 {
+    private const int OkStatusCode = 200;
+
     public static PostexLocalityFetchResult Parse(string? body, int httpStatusCode)
     {
-        if (httpStatusCode < 200 || httpStatusCode >= 300)
+        if (httpStatusCode != OkStatusCode)
         {
             return new PostexLocalityFetchResult(
                 PostexLocalityFetchOutcome.Failed,
@@ -26,15 +31,13 @@ public static class PostexLocalityParser
         {
             return InvalidPayload(
                 httpStatusCode,
-                new GeographyIssueDto(
+                Issue(
                     GeographyIssueCodes.EmptyResponse,
                     GeographyEntityTypes.Payload,
                     null,
                     null,
                     null,
-                    null,
-                    null,
-                    "پاسخ سرویس پستکس خالی است."));
+                    ApplicationErrors.GeographyParser_EmptyResponse));
         }
 
         JsonDocument document;
@@ -46,15 +49,13 @@ public static class PostexLocalityParser
         {
             return InvalidPayload(
                 httpStatusCode,
-                new GeographyIssueDto(
+                Issue(
                     GeographyIssueCodes.InvalidJson,
                     GeographyEntityTypes.Payload,
                     null,
                     null,
                     null,
-                    null,
-                    null,
-                    "پاسخ سرویس پستکس JSON معتبر نیست."));
+                    ApplicationErrors.GeographyParser_InvalidJson));
         }
 
         using (document)
@@ -63,30 +64,26 @@ public static class PostexLocalityParser
             {
                 return InvalidPayload(
                     httpStatusCode,
-                    new GeographyIssueDto(
+                    Issue(
                         GeographyIssueCodes.InvalidRoot,
                         GeographyEntityTypes.Payload,
                         null,
                         null,
                         null,
-                        null,
-                        null,
-                        "ساختار ریشهٔ پاسخ پستکس باید آرایه‌ای از استان‌ها باشد."));
+                        ApplicationErrors.GeographyParser_InvalidRoot));
             }
 
             if (document.RootElement.GetArrayLength() == 0)
             {
                 return InvalidPayload(
                     httpStatusCode,
-                    new GeographyIssueDto(
+                    Issue(
                         GeographyIssueCodes.EmptyProvincesArray,
                         GeographyEntityTypes.Payload,
                         null,
                         null,
                         null,
-                        null,
-                        null,
-                        "فهرست استان‌های دریافت‌شده از پستکس خالی است."));
+                        ApplicationErrors.GeographyParser_EmptyProvincesArray));
             }
 
             var issues = new List<GeographyIssueDto>();
@@ -136,20 +133,23 @@ public static class PostexLocalityParser
                 null,
                 null,
                 null,
-                "عضو استان در پاسخ پستکس شیء JSON معتبر نیست."));
+                ApplicationErrors.GeographyParser_InvalidProvinceItem));
             return;
         }
 
         var hasValidCode = TryReadPositiveInt(provinceElement, "id", out var provinceCode);
+        var hasValidName = TryReadValidName(provinceElement, Province.NameMaxLength, out var provinceName);
+        var safeName = hasValidName ? provinceName : null;
+
         if (!hasValidCode)
         {
             issues.Add(Issue(
                 GeographyIssueCodes.InvalidProvinceCode,
                 GeographyEntityTypes.Province,
                 null,
-                TryReadRawName(provinceElement),
+                safeName,
                 null,
-                "کد پستکس استان نامعتبر است."));
+                ApplicationErrors.GeographyParser_InvalidProvinceCode));
         }
         else if (!seenProvinceCodes.Add(provinceCode))
         {
@@ -157,21 +157,20 @@ public static class PostexLocalityParser
                 GeographyIssueCodes.DuplicateProvinceCode,
                 GeographyEntityTypes.Province,
                 provinceCode,
-                TryReadRawName(provinceElement),
+                safeName,
                 null,
-                "کد پستکس استان در پاسخ تکراری است."));
+                ApplicationErrors.GeographyParser_DuplicateProvinceCode));
         }
 
-        var hasValidName = TryReadValidName(provinceElement, Province.NameMaxLength, out var provinceName);
         if (!hasValidName)
         {
             issues.Add(Issue(
                 GeographyIssueCodes.InvalidProvinceName,
                 GeographyEntityTypes.Province,
                 hasValidCode ? provinceCode : null,
-                TryReadRawName(provinceElement),
                 null,
-                "نام استان در پاسخ پستکس خالی یا خارج از طول مجاز است."));
+                null,
+                ApplicationErrors.GeographyParser_InvalidProvinceName));
         }
 
         if (!provinceElement.TryGetProperty("cities", out var citiesElement) ||
@@ -181,9 +180,9 @@ public static class PostexLocalityParser
                 GeographyIssueCodes.MissingCitiesArray,
                 GeographyEntityTypes.Province,
                 hasValidCode ? provinceCode : null,
-                hasValidName ? provinceName : TryReadRawName(provinceElement),
+                safeName,
                 null,
-                "فهرست شهرهای استان در پاسخ پستکس وجود ندارد یا آرایه نیست."));
+                ApplicationErrors.GeographyParser_MissingCitiesArray));
             return;
         }
 
@@ -193,9 +192,9 @@ public static class PostexLocalityParser
                 GeographyIssueCodes.EmptyCitiesArray,
                 GeographyEntityTypes.Province,
                 hasValidCode ? provinceCode : null,
-                hasValidName ? provinceName : TryReadRawName(provinceElement),
+                safeName,
                 null,
-                "فهرست شهرهای استان در پاسخ پستکس خالی است."));
+                ApplicationErrors.GeographyParser_EmptyCitiesArray));
             return;
         }
 
@@ -231,20 +230,23 @@ public static class PostexLocalityParser
                 null,
                 null,
                 provinceCode,
-                "عضو شهر در پاسخ پستکس شیء JSON معتبر نیست."));
+                ApplicationErrors.GeographyParser_InvalidCityItem));
             return;
         }
 
         var hasValidCode = TryReadPositiveInt(cityElement, "id", out var cityCode);
+        var hasValidName = TryReadValidName(cityElement, City.NameMaxLength, out var cityName);
+        var safeName = hasValidName ? cityName : null;
+
         if (!hasValidCode)
         {
             issues.Add(Issue(
                 GeographyIssueCodes.InvalidCityCode,
                 GeographyEntityTypes.City,
                 null,
-                TryReadRawName(cityElement),
+                safeName,
                 provinceCode,
-                "کد پستکس شهر نامعتبر است."));
+                ApplicationErrors.GeographyParser_InvalidCityCode));
         }
         else if (!seenCityCodes.Add(cityCode))
         {
@@ -252,21 +254,20 @@ public static class PostexLocalityParser
                 GeographyIssueCodes.DuplicateCityCode,
                 GeographyEntityTypes.City,
                 cityCode,
-                TryReadRawName(cityElement),
+                safeName,
                 provinceCode,
-                "کد پستکس شهر در پاسخ تکراری است."));
+                ApplicationErrors.GeographyParser_DuplicateCityCode));
         }
 
-        var hasValidName = TryReadValidName(cityElement, City.NameMaxLength, out var cityName);
         if (!hasValidName)
         {
             issues.Add(Issue(
                 GeographyIssueCodes.InvalidCityName,
                 GeographyEntityTypes.City,
                 hasValidCode ? cityCode : null,
-                TryReadRawName(cityElement),
+                null,
                 provinceCode,
-                "نام شهر در پاسخ پستکس خالی یا خارج از طول مجاز است."));
+                ApplicationErrors.GeographyParser_InvalidCityName));
         }
 
         if (hasValidCode && hasValidName)
@@ -283,30 +284,7 @@ public static class PostexLocalityParser
             return false;
         }
 
-        return TryReadStrictPositiveInt(property, out value);
-    }
-
-    public static bool TryReadStrictPositiveInt(JsonElement element, out int value)
-    {
-        value = 0;
-        if (element.ValueKind != JsonValueKind.Number)
-        {
-            return false;
-        }
-
-        var raw = element.GetRawText();
-        if (raw.IndexOfAny(['.', 'e', 'E']) >= 0)
-        {
-            return false;
-        }
-
-        if (!element.TryGetInt32(out value) || value < 1)
-        {
-            value = 0;
-            return false;
-        }
-
-        return true;
+        return GeographyValidationHelper.TryReadStrictPositiveInt(property, out value);
     }
 
     private static bool TryReadValidName(JsonElement obj, int maxLength, out string value)
@@ -318,35 +296,13 @@ public static class PostexLocalityParser
         }
 
         var raw = property.GetString();
-        if (string.IsNullOrWhiteSpace(raw))
+        if (!GeographyValidationHelper.IsValidName(raw, maxLength))
         {
             return false;
         }
 
-        var trimmed = raw.Trim();
-        if (trimmed.Length > maxLength)
-        {
-            return false;
-        }
-
-        value = trimmed;
+        value = raw!.Trim();
         return true;
-    }
-
-    private static string? TryReadRawName(JsonElement obj)
-    {
-        if (!obj.TryGetProperty("name", out var property) || property.ValueKind != JsonValueKind.String)
-        {
-            return null;
-        }
-
-        var raw = property.GetString()?.Trim();
-        if (string.IsNullOrEmpty(raw))
-        {
-            return null;
-        }
-
-        return raw.Length <= Province.NameMaxLength ? raw : raw[..Province.NameMaxLength];
     }
 
     private static PostexLocalityFetchResult InvalidPayload(int httpStatusCode, GeographyIssueDto issue) =>

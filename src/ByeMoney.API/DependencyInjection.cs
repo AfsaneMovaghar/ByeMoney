@@ -81,6 +81,7 @@ public static class DependencyInjection
 
         services.AddHttpContextAccessor();
         services.AddScoped<GatewayResultKeyFilter>();
+        services.AddScoped<StrapiServiceKeyFilter>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IClaimsTransformation, RbacClaimsTransformation>();
         services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();

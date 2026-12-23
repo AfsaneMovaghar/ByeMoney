@@ -9,11 +9,23 @@ public enum GeographySaveResult
     DuplicatePostexCode
 }
 
+public sealed record GeographyDatasetSnapshot(
+    IReadOnlyList<Province> Provinces,
+    IReadOnlyList<City> Cities);
+
 public interface IGeographyStore
 {
     Task<IReadOnlyList<Province>> GetAllProvincesAsync(CancellationToken ct);
 
     Task<IReadOnlyList<City>> GetAllCitiesAsync(CancellationToken ct);
+
+    Task<IReadOnlyList<Province>> GetAllProvincesReadOnlyAsync(CancellationToken ct);
+
+    Task<Province?> GetProvinceByIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct);
+
+    Task<IReadOnlyList<City>> GetCitiesByProvinceIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct);
+
+    Task<GeographyDatasetSnapshot> GetDatasetSnapshotAsync(CancellationToken ct);
 
     void AddProvince(Province province);
 

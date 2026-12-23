@@ -13,7 +13,8 @@ namespace ByeMoney.Application.Modules.Geography.Commands;
 public sealed record SyncGeographyCommand(
     bool DryRun,
     string? ExpectedFingerprint,
-    StrapiLocalitySnapshotDto? StrapiSnapshot) : IRequest<Result<SyncGeographyOutcomeDto>>;
+    StrapiLocalitySnapshotDto? StrapiSnapshot,
+    GeographyReferenceCodesDto? ReferenceCodes = null) : IRequest<Result<SyncGeographyOutcomeDto>>;
 
 public sealed class SyncGeographyCommandValidator : AbstractValidator<SyncGeographyCommand>
 {
@@ -25,31 +26,27 @@ public sealed class SyncGeographyCommandValidator : AbstractValidator<SyncGeogra
         When(x => !string.IsNullOrWhiteSpace(x.ExpectedFingerprint), () =>
         {
             RuleFor(x => x.ExpectedFingerprint!)
-                .Must(IsValidSha256Hex)
+                .Must(GeographyValidationHelper.IsValidSha256Hex)
                 .WithMessage(ApplicationErrors.GeographySync_InvalidFingerprint);
         });
-    }
 
-    private static bool IsValidSha256Hex(string value)
-    {
-        var trimmed = value.Trim();
-        if (trimmed.Length != 64)
+        When(x => x.ReferenceCodes?.ProvinceCodes is not null, () =>
         {
-            return false;
-        }
+            RuleFor(x => x.ReferenceCodes!.ProvinceCodes!)
+                .Must(codes => codes.All(c => c >= 1))
+                .WithMessage(ApplicationErrors.GeographySync_InvalidReferenceCode)
+                .Must(codes => codes.Distinct().Count() == codes.Count)
+                .WithMessage(ApplicationErrors.GeographySync_DuplicateReferenceCode);
+        });
 
-        foreach (var ch in trimmed)
+        When(x => x.ReferenceCodes?.CityCodes is not null, () =>
         {
-            var isHex = (ch >= '0' && ch <= '9') ||
-                        (ch >= 'a' && ch <= 'f') ||
-                        (ch >= 'A' && ch <= 'F');
-            if (!isHex)
-            {
-                return false;
-            }
-        }
-
-        return true;
+            RuleFor(x => x.ReferenceCodes!.CityCodes!)
+                .Must(codes => codes.All(c => c >= 1))
+                .WithMessage(ApplicationErrors.GeographySync_InvalidReferenceCode)
+                .Must(codes => codes.Distinct().Count() == codes.Count)
+                .WithMessage(ApplicationErrors.GeographySync_DuplicateReferenceCode);
+        });
     }
 }
 
@@ -63,39 +60,51 @@ public sealed class SyncGeographyCommandHandler(
         SyncGeographyCommand request,
         CancellationToken ct)
     {
+        var normalizedExpectedFingerprint = string.IsNullOrWhiteSpace(request.ExpectedFingerprint)
+            ? null
+            : request.ExpectedFingerprint.Trim();
+
+        // برای جلوگیری از بازنویسی دادهٔ تازه با پاسخ دیررس پستکس در اجرای هم‌زمان،
+        // پیش از تماس خارجی یک snapshot سازگار (بدون قفل نوشتن) گرفته می‌شود.
+        GeographyDatasetSnapshot? preFetchSnapshot = request.DryRun
+            ? null
+            : await geographyStore.GetDatasetSnapshotAsync(ct);
+
+        if (preFetchSnapshot is not null &&
+            preFetchSnapshot.Provinces.Count == 0 &&
+            preFetchSnapshot.Cities.Count == 0 &&
+            normalizedExpectedFingerprint is null)
+        {
+            return Result<SyncGeographyOutcomeDto>.Conflict(
+                ApplicationErrors.GeographySync_InitialFingerprintRequired,
+                GeographySyncErrorCodes.InitialFingerprintRequired);
+        }
+
         // دریافت و اعتبارسنجی کامل پاسخ پستکس کاملاً بیرون از تراکنش دیتابیس انجام می‌شود.
         var fetchResult = await postexLocalityClient.FetchAllLocalitiesAsync(ct);
 
         if (fetchResult.Outcome != PostexLocalityFetchOutcome.Succeeded || fetchResult.Provinces is null)
         {
-            return MapFetchFailure(fetchResult.Outcome);
+            return MapFetchFailure(fetchResult);
         }
 
         var incomingProvinces = fetchResult.Provinces;
         var fingerprint = GeographyDatasetFingerprint.Compute(incomingProvinces);
 
-        if (!request.DryRun &&
-            !string.IsNullOrWhiteSpace(request.ExpectedFingerprint) &&
-            !string.Equals(
-                request.ExpectedFingerprint.Trim(),
-                fingerprint,
-                StringComparison.OrdinalIgnoreCase))
-        {
-            return Result<SyncGeographyOutcomeDto>.Conflict(
-                ApplicationErrors.GeographySync_DatasetChanged,
-                GeographySyncErrorCodes.DatasetChanged);
-        }
-
         var reconciliation = request.StrapiSnapshot is null
             ? null
             : reconciliationService.Reconcile(incomingProvinces, request.StrapiSnapshot);
+        var referenceCodes = MergeReferenceCodes(request.ReferenceCodes, request.StrapiSnapshot);
 
         if (request.DryRun)
         {
-            var existingProvinces = await geographyStore.GetAllProvincesAsync(ct);
-            var existingCities = await geographyStore.GetAllCitiesAsync(ct);
+            var snapshot = await geographyStore.GetDatasetSnapshotAsync(ct);
+            var plan = AnalyzeAgainstExisting(
+                incomingProvinces,
+                snapshot.Provinces,
+                snapshot.Cities,
+                referenceCodes);
 
-            var plan = AnalyzeAgainstExisting(incomingProvinces, existingProvinces, existingCities);
             var dryRunReport = new SyncGeographyReportDto(
                 DryRun: true,
                 Applied: false,
@@ -111,12 +120,42 @@ public sealed class SyncGeographyCommandHandler(
                     Report: dryRunReport));
         }
 
+        if (normalizedExpectedFingerprint is not null &&
+            !string.Equals(normalizedExpectedFingerprint, fingerprint, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<SyncGeographyOutcomeDto>.Conflict(
+                ApplicationErrors.GeographySync_DatasetChanged,
+                GeographySyncErrorCodes.DatasetChanged);
+        }
+
         return await geographyStore.ExecuteSerializableAsync(async () =>
         {
             var existingProvinces = await geographyStore.GetAllProvincesAsync(ct);
             var existingCities = await geographyStore.GetAllCitiesAsync(ct);
 
-            var plan = AnalyzeAgainstExisting(incomingProvinces, existingProvinces, existingCities);
+            // اگر مجموعهٔ ذخیره‌شده حین دریافت اطلاعات از پستکس تغییر کرده باشد، عملیات با تعارض متوقف می‌شود.
+            if (!SnapshotsEqual(preFetchSnapshot!, existingProvinces, existingCities))
+            {
+                return Result<SyncGeographyOutcomeDto>.Conflict(
+                    ApplicationErrors.GeographySync_ConcurrentChange,
+                    GeographySyncErrorCodes.ConcurrentChange);
+            }
+
+            if (existingProvinces.Count == 0 &&
+                existingCities.Count == 0 &&
+                normalizedExpectedFingerprint is null)
+            {
+                return Result<SyncGeographyOutcomeDto>.Conflict(
+                    ApplicationErrors.GeographySync_InitialFingerprintRequired,
+                    GeographySyncErrorCodes.InitialFingerprintRequired);
+            }
+
+            var plan = AnalyzeAgainstExisting(
+                incomingProvinces,
+                existingProvinces,
+                existingCities,
+                referenceCodes);
+
             if (plan.HasBlockingIssues)
             {
                 var blockedReport = new SyncGeographyReportDto(
@@ -212,10 +251,43 @@ public sealed class SyncGeographyCommandHandler(
         }
     }
 
+    private static GeographyReferenceCodesDto? MergeReferenceCodes(
+        GeographyReferenceCodesDto? referenceCodes,
+        StrapiLocalitySnapshotDto? strapiSnapshot)
+    {
+        if (strapiSnapshot is null)
+        {
+            return referenceCodes;
+        }
+
+        // هر کد معتبر snapshot نیز مرجع پوشش است؛ کدهای نامعتبر در گزارش تطبیق باقی می‌مانند.
+        var provinceCodes = new HashSet<int>(referenceCodes?.ProvinceCodes ?? []);
+        var cityCodes = new HashSet<int>(referenceCodes?.CityCodes ?? []);
+
+        foreach (var province in strapiSnapshot.Provinces ?? [])
+        {
+            if (GeographyValidationHelper.TryReadStrictPositiveInt(province?.ExternalId, out var code))
+            {
+                provinceCodes.Add(code);
+            }
+        }
+
+        foreach (var city in strapiSnapshot.Cities ?? [])
+        {
+            if (GeographyValidationHelper.TryReadStrictPositiveInt(city?.ExternalId, out var code))
+            {
+                cityCodes.Add(code);
+            }
+        }
+
+        return new GeographyReferenceCodesDto(provinceCodes.ToArray(), cityCodes.ToArray());
+    }
+
     private static SyncPlan AnalyzeAgainstExisting(
         IReadOnlyList<PostexProvinceDto> incomingProvinces,
         IReadOnlyList<Province> existingProvinces,
-        IReadOnlyList<City> existingCities)
+        IReadOnlyList<City> existingCities,
+        GeographyReferenceCodesDto? referenceCodes)
     {
         var issues = new List<GeographyIssueDto>();
 
@@ -242,6 +314,46 @@ public sealed class SyncGeographyCommandHandler(
         var cityUpdated = 0;
         var cityUnchanged = 0;
         var cityDiscrepancies = 0;
+
+        if (referenceCodes?.ProvinceCodes is not null)
+        {
+            foreach (var refProvinceCode in referenceCodes.ProvinceCodes.OrderBy(c => c))
+            {
+                if (!incomingProvinceByCode.ContainsKey(refProvinceCode))
+                {
+                    provinceDiscrepancies++;
+                    issues.Add(new GeographyIssueDto(
+                        GeographyIssueCodes.MissingReferenceProvince,
+                        GeographyEntityTypes.Province,
+                        refProvinceCode,
+                        null,
+                        null,
+                        null,
+                        null,
+                        ApplicationErrors.GeographySync_MissingReferenceProvince));
+                }
+            }
+        }
+
+        if (referenceCodes?.CityCodes is not null)
+        {
+            foreach (var refCityCode in referenceCodes.CityCodes.OrderBy(c => c))
+            {
+                if (!incomingCityByCode.ContainsKey(refCityCode))
+                {
+                    cityDiscrepancies++;
+                    issues.Add(new GeographyIssueDto(
+                        GeographyIssueCodes.MissingReferenceCity,
+                        GeographyEntityTypes.City,
+                        refCityCode,
+                        null,
+                        null,
+                        null,
+                        null,
+                        ApplicationErrors.GeographySync_MissingReferenceCity));
+                }
+            }
+        }
 
         var newProvinces = new List<PostexProvinceDto>();
         foreach (var incomingProvince in incomingProvinces.OrderBy(p => p.PostexCode))
@@ -284,7 +396,7 @@ public sealed class SyncGeographyCommandHandler(
                         incomingProvinceCode,
                         existingProvinceCode,
                         null,
-                        "استانِ این شهر با استان ثبت‌شده در بای‌مانی مغایرت دارد؛ تغییر خودکار استان مجاز نیست."));
+                        ApplicationErrors.GeographySync_CityProvinceMismatch));
                     continue;
                 }
 
@@ -327,7 +439,7 @@ public sealed class SyncGeographyCommandHandler(
                     null,
                     null,
                     candidate.PostexCode,
-                    "کد استان موجود در پاسخ تازه نیست و استان جدیدی با همان نام و کد متفاوت دیده شد."));
+                    ApplicationErrors.GeographySync_SuspiciousProvinceCodeChange));
             }
             else
             {
@@ -339,7 +451,7 @@ public sealed class SyncGeographyCommandHandler(
                     null,
                     null,
                     null,
-                    "استان ثبت‌شده در بای‌مانی در پاسخ تازه وجود ندارد؛ حذف خودکار مجاز نیست."));
+                    ApplicationErrors.GeographySync_MissingExistingProvince));
             }
         }
 
@@ -367,7 +479,7 @@ public sealed class SyncGeographyCommandHandler(
                     existingProvinceCode,
                     null,
                     candidate.City.PostexCode,
-                    "کد شهر موجود در پاسخ تازه نیست و شهر جدیدی با همان نام و استان و کد متفاوت دیده شد."));
+                    ApplicationErrors.GeographySync_SuspiciousCityCodeChange));
             }
             else
             {
@@ -379,7 +491,7 @@ public sealed class SyncGeographyCommandHandler(
                     existingProvinceCode,
                     null,
                     null,
-                    "شهر ثبت‌شده در بای‌مانی در پاسخ تازه وجود ندارد؛ حذف خودکار مجاز نیست."));
+                    ApplicationErrors.GeographySync_MissingExistingCity));
             }
         }
 
@@ -390,8 +502,68 @@ public sealed class SyncGeographyCommandHandler(
             issues.Count > 0);
     }
 
-    private static Result<SyncGeographyOutcomeDto> MapFetchFailure(PostexLocalityFetchOutcome outcome) =>
-        outcome switch
+    private static bool SnapshotsEqual(
+        GeographyDatasetSnapshot before,
+        IReadOnlyList<Province> currentProvinces,
+        IReadOnlyList<City> currentCities)
+    {
+        if (before.Provinces.Count != currentProvinces.Count ||
+            before.Cities.Count != currentCities.Count)
+        {
+            return false;
+        }
+
+        var beforeProvinces = before.Provinces.OrderBy(p => p.Id.Value).ToArray();
+        var afterProvinces = currentProvinces.OrderBy(p => p.Id.Value).ToArray();
+        for (var i = 0; i < beforeProvinces.Length; i++)
+        {
+            if (beforeProvinces[i].Id != afterProvinces[i].Id ||
+                beforeProvinces[i].PostexCode != afterProvinces[i].PostexCode ||
+                !string.Equals(beforeProvinces[i].Name, afterProvinces[i].Name, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        var beforeCities = before.Cities.OrderBy(c => c.Id.Value).ToArray();
+        var afterCities = currentCities.OrderBy(c => c.Id.Value).ToArray();
+        for (var i = 0; i < beforeCities.Length; i++)
+        {
+            if (beforeCities[i].Id != afterCities[i].Id ||
+                beforeCities[i].ProvinceId != afterCities[i].ProvinceId ||
+                beforeCities[i].PostexCode != afterCities[i].PostexCode ||
+                !string.Equals(beforeCities[i].Name, afterCities[i].Name, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static Result<SyncGeographyOutcomeDto> MapFetchFailure(PostexLocalityFetchResult fetchResult)
+    {
+        if (fetchResult.Outcome == PostexLocalityFetchOutcome.InvalidPayload)
+        {
+            // جزئیات ساختاریافته و امن پارسر از طریق Report (بدون افشای بدنهٔ خام یا کلید) منتقل می‌شوند.
+            var failureReport = new SyncGeographyReportDto(
+                DryRun: true,
+                Applied: false,
+                DatasetFingerprint: string.Empty,
+                Provinces: new GeographyEntitySyncCounts(0, 0, 0, 0),
+                Cities: new GeographyEntitySyncCounts(0, 0, 0, 0),
+                Issues: fetchResult.Issues,
+                StrapiReconciliation: null);
+
+            return Result<SyncGeographyOutcomeDto>.Success(
+                new SyncGeographyOutcomeDto(
+                    IsBlocked: false,
+                    Report: failureReport,
+                    FailureErrorCode: GeographySyncErrorCodes.InvalidPayload,
+                    FailureMessage: ApplicationErrors.GeographySync_InvalidPayload));
+        }
+
+        return fetchResult.Outcome switch
         {
             PostexLocalityFetchOutcome.NotConfigured => Result<SyncGeographyOutcomeDto>.Failure(
                 ApplicationErrors.GeographySync_NotConfigured,
@@ -399,13 +571,11 @@ public sealed class SyncGeographyCommandHandler(
             PostexLocalityFetchOutcome.Timeout => Result<SyncGeographyOutcomeDto>.Failure(
                 ApplicationErrors.GeographySync_UpstreamTimeout,
                 GeographySyncErrorCodes.UpstreamTimeout),
-            PostexLocalityFetchOutcome.InvalidPayload => Result<SyncGeographyOutcomeDto>.Failure(
-                ApplicationErrors.GeographySync_InvalidPayload,
-                GeographySyncErrorCodes.InvalidPayload),
             _ => Result<SyncGeographyOutcomeDto>.Failure(
                 ApplicationErrors.GeographySync_UpstreamFailed,
                 GeographySyncErrorCodes.UpstreamFailed)
         };
+    }
 
     private sealed record SyncPlan(
         GeographyEntitySyncCounts ProvinceCounts,

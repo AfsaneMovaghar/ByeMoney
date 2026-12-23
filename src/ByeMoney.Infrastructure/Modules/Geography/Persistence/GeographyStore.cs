@@ -22,6 +22,47 @@ public sealed class GeographyStore(ApplicationDbContext db) : IGeographyStore
             .OrderBy(c => c.PostexCode)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Province>> GetAllProvincesReadOnlyAsync(CancellationToken ct) =>
+        await db.Set<Province>()
+            .AsNoTracking()
+            .OrderBy(p => p.PostexCode)
+            .ThenBy(p => p.Id)
+            .ToListAsync(ct);
+
+    public async Task<Province?> GetProvinceByIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct) =>
+        await db.Set<Province>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == provinceId, ct);
+
+    public async Task<IReadOnlyList<City>> GetCitiesByProvinceIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct) =>
+        await db.Set<City>()
+            .AsNoTracking()
+            .Where(c => c.ProvinceId == provinceId)
+            .OrderBy(c => c.PostexCode)
+            .ThenBy(c => c.Id)
+            .ToListAsync(ct);
+
+    public async Task<GeographyDatasetSnapshot> GetDatasetSnapshotAsync(CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+
+        var provinces = await db.Set<Province>()
+            .AsNoTracking()
+            .OrderBy(p => p.PostexCode)
+            .ThenBy(p => p.Id)
+            .ToListAsync(ct);
+
+        var cities = await db.Set<City>()
+            .AsNoTracking()
+            .OrderBy(c => c.PostexCode)
+            .ThenBy(c => c.Id)
+            .ToListAsync(ct);
+
+        await transaction.CommitAsync(ct);
+
+        return new GeographyDatasetSnapshot(provinces, cities);
+    }
+
     public void AddProvince(Province province) =>
         db.Set<Province>().Add(province);
 

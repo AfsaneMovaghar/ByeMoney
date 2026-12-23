@@ -1,12 +1,13 @@
 using System.Text.Json;
 using ByeMoney.Application.Modules.Geography.Constants;
 using ByeMoney.Application.Modules.Geography.DTOs;
+using ByeMoney.Application.Resources;
 
 namespace ByeMoney.Application.Modules.Geography.Services;
 
 /// <summary>
 /// گزارش تطبیق فقط‌خواندنی میان مجموعهٔ معتبر بای‌مانی/پستکس و snapshot کنترل‌شدهٔ Strapi.
-/// تطبیق صرفاً براساس <c>externalId</c> (معادل <c>PostexCode</c>) و رابطهٔ استان است؛
+/// تطبیق صرفاً براساس <c>externalId</c> (معادل <c>PostexCode</c>) و سازگاری کامل رابطهٔ استان است؛
 /// هیچ تطبیق حدسی براساس نام و هیچ کد/نام/تعداد هاردکدی وجود ندارد.
 /// </summary>
 public sealed class GeographyReconciliationService
@@ -29,6 +30,7 @@ public sealed class GeographyReconciliationService
 
         var strapiProvinceByCode = new Dictionary<int, StrapiProvinceEntry>();
         var strapiProvinceCodeById = new Dictionary<long, int>();
+        var ambiguousProvinceIds = new HashSet<long>();
         var duplicateProvinceCodes = new HashSet<int>();
         var seenProvinceCodes = new HashSet<int>();
 
@@ -59,12 +61,12 @@ public sealed class GeographyReconciliationService
                     null,
                     null,
                     null,
-                    "رکورد استان در snapshot استرپی تهی است."));
+                    ApplicationErrors.GeographyReconcile_ProvinceNull));
                 continue;
             }
 
             var trimmedName = NormalizeOptionalName(rawProvince.Name);
-            if (!TryReadStrictPositiveInt(rawProvince.ExternalId, out var provinceCode))
+            if (!GeographyValidationHelper.TryReadStrictPositiveInt(rawProvince.ExternalId, out var provinceCode))
             {
                 invalidOrDuplicateCodes++;
                 items.Add(Item(
@@ -77,13 +79,33 @@ public sealed class GeographyReconciliationService
                     null,
                     rawProvince.Id,
                     rawProvince.DocumentId,
-                    "مقدار externalId استان در snapshot استرپی نامعتبر است."));
+                    ApplicationErrors.GeographyReconcile_ProvinceInvalidCode));
+
+                if (rawProvince.Id is > 0)
+                {
+                    ambiguousProvinceIds.Add(rawProvince.Id.Value);
+                    strapiProvinceCodeById.Remove(rawProvince.Id.Value);
+                }
+
                 continue;
             }
 
             if (rawProvince.Id is > 0)
             {
-                strapiProvinceCodeById.TryAdd(rawProvince.Id.Value, provinceCode);
+                var provId = rawProvince.Id.Value;
+                if (ambiguousProvinceIds.Contains(provId))
+                {
+                    // پیش‌تر به‌عنوان شناسهٔ مبهم علامت خورده است.
+                }
+                else if (strapiProvinceCodeById.TryGetValue(provId, out _))
+                {
+                    ambiguousProvinceIds.Add(provId);
+                    strapiProvinceCodeById.Remove(provId);
+                }
+                else
+                {
+                    strapiProvinceCodeById[provId] = provinceCode;
+                }
             }
 
             if (trimmedName is null)
@@ -98,7 +120,7 @@ public sealed class GeographyReconciliationService
                     null,
                     rawProvince.Id,
                     rawProvince.DocumentId,
-                    "نام استان در snapshot استرپی خالی است."));
+                    ApplicationErrors.GeographyReconcile_ProvinceInvalidName));
             }
 
             if (!seenProvinceCodes.Add(provinceCode))
@@ -115,7 +137,7 @@ public sealed class GeographyReconciliationService
                     null,
                     rawProvince.Id,
                     rawProvince.DocumentId,
-                    "مقدار externalId استان در snapshot استرپی تکراری است."));
+                    ApplicationErrors.GeographyReconcile_ProvinceDuplicateCode));
                 continue;
             }
 
@@ -146,7 +168,7 @@ public sealed class GeographyReconciliationService
                     null,
                     entry.Id,
                     entry.DocumentId,
-                    "این استان فقط در snapshot استرپی وجود دارد."));
+                    ApplicationErrors.GeographyReconcile_ProvinceOnlyInStrapi));
                 continue;
             }
 
@@ -163,7 +185,7 @@ public sealed class GeographyReconciliationService
                     targetProvince.Name,
                     entry.Id,
                     entry.DocumentId,
-                    "استان کاملاً منطبق است."));
+                    ApplicationErrors.GeographyReconcile_ProvinceMatched));
             }
             else
             {
@@ -178,7 +200,7 @@ public sealed class GeographyReconciliationService
                     targetProvince.Name,
                     entry.Id,
                     entry.DocumentId,
-                    "نام استان در Strapi و مجموعهٔ مرجع متفاوت است."));
+                    ApplicationErrors.GeographyReconcile_ProvinceNameDiff));
             }
         }
 
@@ -197,7 +219,7 @@ public sealed class GeographyReconciliationService
                     targetProvince.Name,
                     null,
                     null,
-                    "این استان فقط در مجموعهٔ مرجع بای‌مانی وجود دارد."));
+                    ApplicationErrors.GeographyReconcile_ProvinceOnlyInByeMoney));
             }
         }
 
@@ -220,12 +242,12 @@ public sealed class GeographyReconciliationService
                     null,
                     null,
                     null,
-                    "رکورد شهر در snapshot استرپی تهی است."));
+                    ApplicationErrors.GeographyReconcile_CityNull));
                 continue;
             }
 
             var trimmedName = NormalizeOptionalName(rawCity.Name);
-            if (!TryReadStrictPositiveInt(rawCity.ExternalId, out var cityCode))
+            if (!GeographyValidationHelper.TryReadStrictPositiveInt(rawCity.ExternalId, out var cityCode))
             {
                 invalidOrDuplicateCodes++;
                 items.Add(Item(
@@ -238,7 +260,7 @@ public sealed class GeographyReconciliationService
                     null,
                     rawCity.Id,
                     rawCity.DocumentId,
-                    "مقدار externalId شهر در snapshot استرپی نامعتبر است."));
+                    ApplicationErrors.GeographyReconcile_CityInvalidCode));
                 continue;
             }
 
@@ -254,7 +276,7 @@ public sealed class GeographyReconciliationService
                     null,
                     rawCity.Id,
                     rawCity.DocumentId,
-                    "نام شهر در snapshot استرپی خالی است."));
+                    ApplicationErrors.GeographyReconcile_CityInvalidName));
             }
 
             if (!seenCityCodes.Add(cityCode))
@@ -271,14 +293,17 @@ public sealed class GeographyReconciliationService
                     null,
                     rawCity.Id,
                     rawCity.DocumentId,
-                    "مقدار externalId شهر در snapshot استرپی تکراری است."));
+                    ApplicationErrors.GeographyReconcile_CityDuplicateCode));
                 continue;
             }
 
             var provinceResolution = ResolveStrapiCityProvinceCode(
                 rawCity.ProvinceExternalId,
                 rawCity.ProvinceId,
-                strapiProvinceCodeById);
+                strapiProvinceByCode,
+                duplicateProvinceCodes,
+                strapiProvinceCodeById,
+                ambiguousProvinceIds);
 
             strapiCityByCode[cityCode] = new StrapiCityEntry(
                 rawCity.Id,
@@ -311,7 +336,7 @@ public sealed class GeographyReconciliationService
                     hasTarget ? target.City.Name : null,
                     entry.Id,
                     entry.DocumentId,
-                    "این شهر در Strapi فاقد رابطهٔ استان است و احتمالاً به‌صورت ثابت/bootstrap ایجاد شده است."));
+                    ApplicationErrors.GeographyReconcile_CityBootstrapNoProvince));
             }
             else if (entry.ProvinceResolution.Status == ProvinceRelationStatus.Broken)
             {
@@ -320,13 +345,13 @@ public sealed class GeographyReconciliationService
                     GeographyEntityTypes.City,
                     StrapiReconciliationCategories.BrokenProvinceRelation,
                     entry.ExternalId,
-                    null,
+                    strapiProvinceCode,
                     hasTarget ? target.ProvinceCode : null,
                     entry.Name,
                     hasTarget ? target.City.Name : null,
                     entry.Id,
                     entry.DocumentId,
-                    "رابطهٔ استان این شهر در snapshot استرپی نامعتبر یا غیرقابل حل است."));
+                    entry.ProvinceResolution.Message ?? ApplicationErrors.GeographyReconcile_CityBrokenProvinceRelation));
             }
 
             if (!hasTarget)
@@ -342,7 +367,7 @@ public sealed class GeographyReconciliationService
                     null,
                     entry.Id,
                     entry.DocumentId,
-                    "این شهر فقط در snapshot استرپی وجود دارد."));
+                    ApplicationErrors.GeographyReconcile_CityOnlyInStrapi));
                 continue;
             }
 
@@ -360,7 +385,7 @@ public sealed class GeographyReconciliationService
                     target.City.Name,
                     entry.Id,
                     entry.DocumentId,
-                    "استان منتسب به شهر در Strapi با استان مجموعهٔ مرجع مغایرت دارد."));
+                    ApplicationErrors.GeographyReconcile_CityProvinceMismatch));
             }
 
             var hasNameMatch = string.Equals(entry.Name, target.City.Name, StringComparison.Ordinal);
@@ -377,7 +402,7 @@ public sealed class GeographyReconciliationService
                     target.City.Name,
                     entry.Id,
                     entry.DocumentId,
-                    "نام شهر در Strapi و مجموعهٔ مرجع متفاوت است."));
+                    ApplicationErrors.GeographyReconcile_CityNameDiff));
             }
 
             if (entry.ProvinceResolution.Status == ProvinceRelationStatus.Resolved &&
@@ -395,7 +420,7 @@ public sealed class GeographyReconciliationService
                     target.City.Name,
                     entry.Id,
                     entry.DocumentId,
-                    "شهر کاملاً منطبق است."));
+                    ApplicationErrors.GeographyReconcile_CityMatched));
             }
         }
 
@@ -414,7 +439,7 @@ public sealed class GeographyReconciliationService
                     targetCity.City.Name,
                     null,
                     null,
-                    "این شهر فقط در مجموعهٔ مرجع بای‌مانی وجود دارد."));
+                    ApplicationErrors.GeographyReconcile_CityOnlyInByeMoney));
             }
         }
 
@@ -437,84 +462,92 @@ public sealed class GeographyReconciliationService
     private static ProvinceResolution ResolveStrapiCityProvinceCode(
         JsonElement? provinceExternalId,
         JsonElement? provinceId,
-        Dictionary<long, int> strapiProvinceCodeById)
+        Dictionary<int, StrapiProvinceEntry> strapiProvinceByCode,
+        HashSet<int> duplicateProvinceCodes,
+        Dictionary<long, int> strapiProvinceCodeById,
+        HashSet<long> ambiguousProvinceIds)
     {
-        var hasExternal = HasJsonValue(provinceExternalId);
-        var hasId = HasJsonValue(provinceId);
+        var hasExternal = GeographyValidationHelper.HasJsonValue(provinceExternalId);
+        var hasId = GeographyValidationHelper.HasJsonValue(provinceId);
 
         if (!hasExternal && !hasId)
         {
-            return new ProvinceResolution(ProvinceRelationStatus.Missing, null);
+            return new ProvinceResolution(ProvinceRelationStatus.Missing, null, null);
         }
 
+        int? parsedExternalId = null;
         if (hasExternal)
         {
-            if (TryReadStrictPositiveInt(provinceExternalId, out var resolvedExternalId))
+            if (!GeographyValidationHelper.TryReadStrictPositiveInt(provinceExternalId, out var externalValue))
             {
-                return new ProvinceResolution(ProvinceRelationStatus.Resolved, resolvedExternalId);
+                return new ProvinceResolution(
+                    ProvinceRelationStatus.Broken,
+                    null,
+                    ApplicationErrors.GeographyReconcile_CityBrokenProvinceRelation);
             }
 
-            return new ProvinceResolution(ProvinceRelationStatus.Broken, null);
+            parsedExternalId = externalValue;
         }
 
-        if (TryReadStrictPositiveLong(provinceId, out var resolvedId) &&
-            strapiProvinceCodeById.TryGetValue(resolvedId, out var mappedExternalId))
+        int? mappedExternalIdFromProvinceId = null;
+        if (hasId)
         {
-            return new ProvinceResolution(ProvinceRelationStatus.Resolved, mappedExternalId);
+            if (!GeographyValidationHelper.TryReadStrictPositiveLong(provinceId, out var idValue))
+            {
+                return new ProvinceResolution(
+                    ProvinceRelationStatus.Broken,
+                    parsedExternalId,
+                    ApplicationErrors.GeographyReconcile_CityBrokenProvinceRelation);
+            }
+
+            if (ambiguousProvinceIds.Contains(idValue))
+            {
+                return new ProvinceResolution(
+                    ProvinceRelationStatus.Broken,
+                    parsedExternalId,
+                    ApplicationErrors.GeographyReconcile_CityProvinceAmbiguousInSnapshot);
+            }
+
+            if (!strapiProvinceCodeById.TryGetValue(idValue, out var mappedCode))
+            {
+                return new ProvinceResolution(
+                    ProvinceRelationStatus.Broken,
+                    parsedExternalId,
+                    ApplicationErrors.GeographyReconcile_CityProvinceMissingInSnapshot);
+            }
+
+            mappedExternalIdFromProvinceId = mappedCode;
         }
 
-        return new ProvinceResolution(ProvinceRelationStatus.Broken, null);
-    }
-
-    private static bool HasJsonValue(JsonElement? element) =>
-        element.HasValue &&
-        element.Value.ValueKind != JsonValueKind.Undefined &&
-        element.Value.ValueKind != JsonValueKind.Null;
-
-    private static bool TryReadStrictPositiveInt(JsonElement? element, out int value)
-    {
-        value = 0;
-        if (!HasJsonValue(element) || element!.Value.ValueKind != JsonValueKind.Number)
+        if (parsedExternalId.HasValue &&
+            mappedExternalIdFromProvinceId.HasValue &&
+            parsedExternalId.Value != mappedExternalIdFromProvinceId.Value)
         {
-            return false;
+            return new ProvinceResolution(
+                ProvinceRelationStatus.Broken,
+                parsedExternalId,
+                ApplicationErrors.GeographyReconcile_CityProvinceIdMismatch);
         }
 
-        var raw = element.Value.GetRawText();
-        if (raw.IndexOfAny(['.', 'e', 'E']) >= 0)
+        var effectiveExternalId = parsedExternalId ?? mappedExternalIdFromProvinceId!.Value;
+
+        if (duplicateProvinceCodes.Contains(effectiveExternalId))
         {
-            return false;
+            return new ProvinceResolution(
+                ProvinceRelationStatus.Broken,
+                effectiveExternalId,
+                ApplicationErrors.GeographyReconcile_CityProvinceAmbiguousInSnapshot);
         }
 
-        if (!element.Value.TryGetInt32(out value) || value < 1)
+        if (!strapiProvinceByCode.ContainsKey(effectiveExternalId))
         {
-            value = 0;
-            return false;
+            return new ProvinceResolution(
+                ProvinceRelationStatus.Broken,
+                effectiveExternalId,
+                ApplicationErrors.GeographyReconcile_CityProvinceMissingInSnapshot);
         }
 
-        return true;
-    }
-
-    private static bool TryReadStrictPositiveLong(JsonElement? element, out long value)
-    {
-        value = 0;
-        if (!HasJsonValue(element) || element!.Value.ValueKind != JsonValueKind.Number)
-        {
-            return false;
-        }
-
-        var raw = element.Value.GetRawText();
-        if (raw.IndexOfAny(['.', 'e', 'E']) >= 0)
-        {
-            return false;
-        }
-
-        if (!element.Value.TryGetInt64(out value) || value < 1)
-        {
-            value = 0;
-            return false;
-        }
-
-        return true;
+        return new ProvinceResolution(ProvinceRelationStatus.Resolved, effectiveExternalId, null);
     }
 
     private static string? NormalizeOptionalName(string? name) =>
@@ -550,7 +583,10 @@ public sealed class GeographyReconciliationService
         Broken
     }
 
-    private sealed record ProvinceResolution(ProvinceRelationStatus Status, int? ProvinceExternalId);
+    private sealed record ProvinceResolution(
+        ProvinceRelationStatus Status,
+        int? ProvinceExternalId,
+        string? Message);
 
     private sealed record StrapiProvinceEntry(
         long? Id,

@@ -1058,12 +1058,14 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
   - برای `preview` و ایجاد رزرو جدید (`prepare`) دارای کالای فیزیکی، تمام `originId`های فیزیکی سبد یکجا و بیرون از تراکنش و قفل دیتابیس اعتبارسنجی می‌شوند و مطابق قراردادهای موجود نگاشت می‌شوند: تک‌سبد `I09` (`409 CART_CONFLICT` / `503 CART_UNAVAILABLE`) و چندمبدأیی `I17` (`409 ORIGIN_INVALID` / `503 BATCH_UNAVAILABLE`). سبد دیجیتال، درخواست‌های تکراری idempotent، `check`، `commit` و `release` به بای‌مانی وابسته نمی‌شوند.
 - **تطبیق شهر مبدأ:** API عمومی `I18` شناسهٔ شهر فرستنده را ارائه نمی‌کند. رابطهٔ محلی `city` در Strapi برای مسیر فعلی پستکس حفظ شده است و نباید معادل تأیید تطبیق شهر تلقی شود؛ تطبیق واقعی شهر باید از طریق گزارش `Import` در `REGION-01` و پذیرش `REGION-02-REVIEW`/`SHIP-CUTOVER` انجام شود.
 
-### همگام‌سازی دستی و تطبیق جغرافیایی (`SHIP-GEO-01-B`)
+### همگام‌سازی دستی و تطبیق جغرافیایی (`SHIP-GEO-01-B/FIX`)
 
-- **مسیر مدیریت:** `POST /api/admin/geography/sync` (مجوز `Courses.Manage` / `PolicyNames.RequireCoursesManage`). از زیرساخت موجود `HttpClient` نام‌دار `Postex` و `PostexOptions` استفاده می‌کند و مسیر `GET /api/v1/locality/cities/all` پستکس را بیرون از تراکنش دیتابیس می‌خواند.
-- **بدنهٔ درخواست:** `{ dryRun = true, expectedFingerprint?, strapiSnapshot? }`. مقدار پیش‌فرض `dryRun` برابر `true` است و هیچ تغییری در دیتابیس ذخیره نمی‌کند.
-- **حفاظت و اثرانگشت:** پاسخ شامل `datasetFingerprint` (SHA-256 مرتب‌شده از استان‌ها و شهرهای معتبر)، شمارنده‌های مستقل `inserted`/`updated`/`unchanged`/`discrepancies` برای استان و شهر و `issues` است. هنگام `dryRun: false` در صورت ارسال `expectedFingerprint` و تغییر داده بین `dryRun` و ثبت، `409 GEOGRAPHY_SYNC_DATASET_CHANGED` برمی‌گردد. در نبود کد موجود، مغایرت استان شهر، تغییر مشکوک کد یا تداخل هم‌زمان `409` (`GEOGRAPHY_SYNC_BLOCKED` / `GEOGRAPHY_SYNC_CONCURRENT_CHANGE`) و در خطای زیرساخت/اعتبارسنجی `503`/`504`/`502` برمی‌گردد.
-- **تهیهٔ snapshot فقط‌خواندنی Strapi:** چون `GET /api/localities` مقدار `externalId` را برنمی‌گرداند، برای تطبیق انتقالی یک خروجی فقط‌خواندنی JSON با ساختار `{ provinces: [{ id, documentId, externalId, name }], cities: [{ id, documentId, externalId, name, provinceExternalId?, provinceId? }] }` از جداول `provinces` و `cities` استرپی تهیه و در `strapiSnapshot` ارسال شود (بدون اتصال مستقیم یا وابستگی دائمی به دیتابیس Strapi). شهرهای بدون رابطهٔ استان در گزارش با دستهٔ `PossibleStaticBootstrapCity` مشخص می‌شوند.
+- **مسیر مدیریت:** `POST /api/admin/geography/sync` (مجوز `Courses.Manage` / `PolicyNames.RequireCoursesManage`). از زیرساخت موجود `HttpClient` نام‌دار `Postex` و `PostexOptions` استفاده می‌کند و مسیر `GET /api/v1/locality/cities/all` پستکس را بیرون از تراکنش و قفل دیتابیس می‌خواند. فقط پاسخ کامل HTTP `200` پذیرفته می‌شود؛ پاسخ ناقص از جمله `206` رد می‌شود (`502 GEOGRAPHY_SYNC_UPSTREAM_FAILED`).
+- **بدنهٔ درخواست:** `{ dryRun = true, expectedFingerprint?, strapiSnapshot?, referenceCodes?: { provinceCodes?, cityCodes? } }`. مقدار پیش‌فرض `dryRun` برابر `true` است، از `GetDatasetSnapshotAsync` (`RepeatableRead` + `AsNoTracking`) استفاده می‌کند و هیچ تغییری در دیتابیس ذخیره نمی‌کند.
+- **تأیید اولیه، پوشش مرجع و اثرانگشت:** پاسخ شامل `datasetFingerprint` (SHA-256 مرتب‌شده از استان‌ها و شهرهای معتبر)، شمارنده‌های مستقل `inserted`/`updated`/`unchanged`/`discrepancies` برای استان و شهر و `issues` است. اولین ذخیرهٔ واقعی (`dryRun: false` روی دیتابیس خالی) بدون `expectedFingerprint` با `409 GEOGRAPHY_SYNC_INITIAL_FINGERPRINT_REQUIRED` رد می‌شود. اثرانگشت به‌تنهایی تضمین کامل‌بودن مجموعه نیست؛ با ارسال اختیاری `referenceCodes` (یا `strapiSnapshot`) می‌توان پوشش کدهای دریافتی را پیش از پذیرش اولیه بدون تعداد ثابت و بدون وابستگی دائمی به Strapi بررسی کرد (نبود هر کد مرجع مسدودکننده است: `MISSING_REFERENCE_PROVINCE` / `MISSING_REFERENCE_CITY`).
+- **هم‌زمانی و خطاها:** هنگام `dryRun: false` در صورت تغییر اثرانگشت دریافتی نسبت به `expectedFingerprint`، `409 GEOGRAPHY_SYNC_DATASET_CHANGED` برمی‌گردد. پیش از تماس با پستکس یک snapshot سازگار خوانده می‌شود و درون تراکنش `Serializable` با وضعیت جاری مقایسه می‌شود تا تغییر هم‌زمان یا پاسخ دیررس پستکس دادهٔ جدید را بازنویسی نکند (`409 GEOGRAPHY_SYNC_CONCURRENT_CHANGE`). در نبود کد موجود، مغایرت استان شهر، تغییر مشکوک کد یا نبود کد مرجع `409` (`GEOGRAPHY_SYNC_BLOCKED` همراه گزارش) برمی‌گردد. در خطای اعتبارسنجی پاسخ پستکس `502 GEOGRAPHY_SYNC_INVALID_PAYLOAD` همراه آرایهٔ امن و ساختاریافتهٔ `issues` (بدون بدنهٔ خام، نام نامعتبر یا کلیدها) و در سایر خطاهای زیرساخت `503`/`504`/`502` برمی‌گردد.
+- **تهیهٔ snapshot فقط‌خواندنی Strapi:** چون `GET /api/localities` مقدار `externalId` را برنمی‌گرداند، برای تطبیق انتقالی یک خروجی فقط‌خواندنی JSON با ساختار `{ provinces: [{ id, documentId, externalId, name }], cities: [{ id, documentId, externalId, name, provinceExternalId?, provinceId? }] }` از جداول `provinces` و `cities` استرپی تهیه و در `strapiSnapshot` ارسال شود (بدون اتصال مستقیم یا وابستگی دائمی به دیتابیس Strapi). در تطبیق، سازگاری هم‌زمان `provinceId` و `provinceExternalId` و وجود/عدم ابهام استان در snapshot بررسی می‌شود؛ روابط متناقض، ناموجود یا مبهم با `BrokenProvinceRelation` گزارش و هرگز `Matched` شمرده نمی‌شوند. شهرهای بدون رابطهٔ استان در گزارش با دستهٔ `PossibleStaticBootstrapCity` جداگانه مشخص می‌شوند.
+- **APIهای خواندن و قرارداد همگام‌سازی یک‌طرفه:** قرارداد کامل خواندن ادمین و دریافت مجموعهٔ کامل سرویس‌به‌سرویس توسط Strapi در [I20](#i20) ثبت شده است.
 
 <a id="i19"></a>
 
@@ -1322,3 +1324,147 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 - **تضمین‌شده:** صفر رزرو تکراری موجودی، صفر مصرف تکراری کوپن، صفر برداشت تکراری دفتر کل، و **صفر استعلام پستکس از سمت Strapi** در مسیر `facts`.
 - **تضمین‌شده پس از ذخیرهٔ پایدار در بای‌مانی:** پس از ثبت اتمی نتیجهٔ استعلام پستکس در `Ready`، هیچ تکرار بازیابی، `check` یا `commit` استعلام مجدد پستکس انجام نمی‌دهد.
 - **تضمین‌نشده:** اگر سرویس بای‌مانی **پیش از** ذخیرهٔ پایدار نتیجهٔ استعلام پستکس در پایگاه داده متوقف شود، ممکن است همان استعلام پستکس در چرخهٔ بازیابی بعدی **دوباره فراخوانی شود**؛ این قرارداد ادعای غیرواقعی «صفر استعلام مجدد در هر حالت توقف» ندارد.
+
+<a id="i20"></a>
+
+## I20 — قرارداد API مرجع جغرافیایی استان و شهر و همگام‌سازی یک‌طرفهٔ Strapi (`SHIP-GEO-01-C`)، ۲۰۲۶-۱۲-۲۲
+
+این بخش قرارداد نهایی خواندن استان‌ها و شهرها از بای‌مانی برای پنل مدیریت (`SHIP-ADMIN-CITY`) و دریافت یک‌طرفهٔ مجموعهٔ کامل توسط Strapi (`SHIP-GEO-02`) مطابق تصمیم [D22](../architecture/ByeMoney-Decisions.md#d22) است. نام‌های JSON به‌صورت `camelCase`، زمان‌ها ISO 8601 UTC و شناسه‌های داخلی UUID هستند.
+
+### مرجعیت و جهت جریان داده
+
+- **بای‌مانی تنها مرجع اصلی استان‌ها و شهرهاست.** هیچ تماس لحظه‌ای با پستکس یا Strapi هنگام اجرای APIهای خواندن انجام نمی‌شود.
+- **همگام‌سازی Strapi در `SHIP-GEO-02` کاملاً یک‌طرفه (ByeMoney → Strapi) است.**
+- هیچ API عمومی بدون احراز هویت و هیچ API ویرایش دستی استان یا شهر ارائه نمی‌شود.
+- تعداد استان‌ها و شهرها در هیچ لایه‌ای هاردکد نمی‌شود.
+
+### تفاوت شناسه‌ها (مطابق اسکیمای واقعی Strapi)
+
+| شناسه | محل ذخیره | نوع | نقش و پایداری |
+|---|---|---|---|
+| `id` (شناسهٔ داخلی بای‌مانی) | `Provinces.Id` / `Cities.Id` در بای‌مانی | `UUID` | شناسهٔ اصلی و پایدار داخلی بای‌مانی؛ هنگام تغییر نام تغییر نمی‌کند و با `PostexCode` مستقل است. در `SHIP-ADMIN-CITY` برای رابطه با پروفایل فرستنده استفاده می‌شود. |
+| `postexCode` | `Provinces.PostexCode` / `Cities.PostexCode` در بای‌مانی | `integer >= 1` (یکتا در هر جدول) | کد رسمی پستکس؛ یکتایی در هر نوع موجودیت مستقل است (استان و شهر می‌توانند عدد یکسان داشته باشند). |
+| `externalId` | `provinces.externalId` / `cities.externalId` در Strapi (`schema.json`: `integer`, `required`, `unique`, `min: 1`) | `integer >= 1` (یکتا در هر جدول) | کلید تطبیق قطعی در Strapi و متناظر با **`postexCode`** بای‌مانی (نه UUID داخلی بای‌مانی). |
+| `id` / `documentId` (Strapi) | جداول `provinces` و `cities` در Strapi | شناسهٔ داخلی Strapi | برای حفظ روابط موجود از جمله `cityLink` آدرس‌ها و قرارداد `/api/localities` باید در همگام‌سازی **دست‌نخورده حفظ شوند**. |
+
+### APIهای پنل مدیریت (JWT + مجوز `Courses.Manage`)
+
+هر دو مسیر زیر در `AdminGeographyController` و تحت `[Authorize(Policy = PolicyNames.RequireCoursesManage)]` قرار دارند:
+
+#### ۱) فهرست استان‌ها: `GET /api/admin/geography/provinces`
+- پاسخ `200 OK`: آرایهٔ مرتب‌شده براساس `(postexCode, id)`:
+```json
+[
+  { "id": "uuid", "postexCode": 1, "name": "آذربایجان شرقی" }
+]
+```
+- در نبود دادهٔ اولیه: `200 OK` با `[]`.
+- خطاها: `401` (بدون توکن معتبر)، `403` (فاقد مجوز `Courses.Manage`).
+
+#### ۲) شهرهای یک استان: `GET /api/admin/geography/provinces/{provinceId}/cities`
+- پارامتر مسیر بدون محدودیت `:guid` تعریف شده تا فرمت نامعتبر به `400` تبدیل شود نه `404`.
+- پاسخ `200 OK`: آرایهٔ مرتب‌شده براساس `(postexCode, id)`:
+```json
+[
+  {
+    "id": "uuid",
+    "provinceId": "uuid",
+    "provincePostexCode": 1,
+    "postexCode": 10,
+    "name": "تبریز"
+  }
+]
+```
+- استان معتبر بدون شهر: `200 OK` با `[]`.
+- خطاها (قالب `{ "errorCode": "...", "message": "..." }`):
+  - `400 Bad Request` (`GEOGRAPHY_INVALID_PROVINCE_ID`): `provinceId` خالی (`Guid.Empty`) یا با فرمت نامعتبر.
+  - `401 Unauthorized` / `403 Forbidden`: خطای دسترسی.
+  - `404 Not Found` (`GEOGRAPHY_PROVINCE_NOT_FOUND`): استان با این شناسهٔ داخلی وجود ندارد.
+
+### API سرویس‌به‌سرویس برای Strapi
+
+#### ۳) مجموعهٔ کامل و سازگار: `GET /api/integrations/geography/v1/dataset`
+- **احراز هویت اختصاصی (`StrapiServiceKeyFilter`):**
+  - فقط هدر تک‌مقداری `X-Service-Key` با کلید محیطی موجود **`STRAPI_TO_BYEMONEY_SERVICE_KEY`** (حداقل ۳۲ بایت، SHA-256 و مقایسهٔ زمان‌ثابت) پذیرفته می‌شود.
+  - کلید فرانت (`FRONTEND_TO_BYEMONEY_SERVICE_KEY`) پذیرفته **نمی‌شود** (`401`).
+  - JWT ادمین به‌تنهایی مجوز دسترسی نیست (`401`).
+  - هدر مفقود، خالی، کوتاه‌تر از ۳۲ بایت، نامعتبر یا چندمقداری رد می‌شود (`401`).
+  - در صورت یکسان بودن کلید تنظیم‌شدهٔ `STRAPI_TO_BYEMONEY_SERVICE_KEY` و `FRONTEND_TO_BYEMONEY_SERVICE_KEY`، مسیر برای محافظت از جداسازی دسترسی بسته می‌ماند (`401`) و فقط خطای پیکربندی بدون افشای مقادیر در لاگ ثبت می‌شود.
+  - رفتار `GatewayResultKeyFilter` در مسیرهای قبلی درگاه بدون تغییر حفظ شده است.
+- **هدر پاسخ:** `Cache-Control: no-store`.
+- **تضمین سازگاری snapshot:** خواندن استان‌ها و شهرها درون یک تراکنش PostgreSQL با سطح ایزولاسیون **`RepeatableRead`** و `AsNoTracking` (برای دریافت یک snapshot سازگار بدون ایجاد تغییر، بدون فعال‌کردن حالت `READ ONLY` در سطح دستور PostgreSQL) انجام می‌شود تا در حین اجرای هم‌زمان `POST /api/admin/geography/sync` هرگز پاسخ ترکیبی (بخشی قدیمی و بخشی جدید) برگردانده نشود. همین `GetDatasetSnapshotAsync` در `dry-run` همگام‌سازی نیز استفاده می‌شود.
+- **تفاوت `RepeatableRead` با `READ ONLY`:** `RepeatableRead` فقط تضمین می‌کند همهٔ کوئری‌های داخل تراکنش یک snapshot واحد از دادهٔ commit‌شده ببینند و جلوی خواندن ترکیبی را می‌گیرد، ولی به‌تنهایی نوشتن را در سطح موتور دیتابیس ممنوع نمی‌کند؛ جلوگیری از نوشتن در مسیرهای خواندن و `dry-run` با استفاده از `AsNoTracking` و نداشتن هیچ فراخوانی افزودن/ویرایش/`SaveChangesAsync` رعایت می‌شود.
+- **ساختار پاسخ `200 OK` (مسطح):**
+```json
+{
+  "schemaVersion": "1",
+  "generatedAtUtc": "2026-12-22T11:00:00Z",
+  "datasetFingerprint": "<64-char lowercase sha256 hex>",
+  "provinceCount": 2,
+  "cityCount": 3,
+  "provinces": [
+    { "id": "uuid", "postexCode": 1, "name": "آذربایجان شرقی" },
+    { "id": "uuid", "postexCode": 2, "name": "تهران" }
+  ],
+  "cities": [
+    { "id": "uuid", "provinceId": "uuid", "provincePostexCode": 1, "postexCode": 10, "name": "تبریز" },
+    { "id": "uuid", "provinceId": "uuid", "provincePostexCode": 1, "postexCode": 11, "name": "مراغه" },
+    { "id": "uuid", "provinceId": "uuid", "provincePostexCode": 2, "postexCode": 20, "name": "تهران" }
+  ]
+}
+```
+- **خطاها (قالب مشترک `GeographyErrorResponse`):**
+  - `401 Unauthorized` (`SERVICE_UNAUTHORIZED`): عدم احراز هویت معتبر Strapi.
+  - `409 Conflict` (`GEOGRAPHY_DATASET_EMPTY`): دیتابیس بای‌مانی فاقد دادهٔ اولیهٔ جغرافیایی است.
+  - `500 Internal Server Error` (`GEOGRAPHY_DATASET_INCONSISTENT`): دادهٔ ذخیره‌شده دچار ناهماهنگی ساختاری است (مثلاً شناسه/کد تکراری یا نامعتبر، نام نامعتبر، شهر یتیم، یا استان بدون شهر)؛ هرگز پاسخ ناقص یا جزئی برگردانده نمی‌شود.
+
+### الگوریتم دقیق محاسبهٔ `datasetFingerprint` (سازگاری C# و Node.js)
+
+الگوریتم دقیقاً مطابق `GeographyDatasetFingerprint.Compute` در بای‌مانی است و باید در `SHIP-GEO-02` عیناً بازتولید و پیش از هر نوشتنی با مقدار `datasetFingerprint` پاسخ مقایسه شود:
+
+1. الگوریتم هش: **SHA-256**، خروجی: رشتهٔ **۶۴ نویسه‌ای hex با حروف کوچک**.
+2. ترتیب قطعی:
+   - استان‌ها صعودی براساس `postexCode`.
+   - شهرهای هر استان صعودی براساس `postexCode`.
+3. رمزگذاری بدون جداکننده (length-prefixed):
+   - `Int32(n)`: عدد ۳۲بیتی علامت‌دار به قالب **Big-Endian** (۴ بایت).
+   - `String(s)`: ابتدا `trim()` روی رشته انجام می‌شود، سپس بایت‌های **UTF-8** تولید شده و به‌صورت `Int32(bytes.length)` + خود بایت‌های UTF-8 به هش اضافه می‌شوند.
+4. توالی دقیق بایت‌ها:
+   ```text
+   Int32(provinces.length)
+   for each province in orderedProvinces:
+     Int32(province.postexCode)
+     String(province.name.trim())
+     Int32(provinceCities.length)
+     for each city in orderedProvinceCities:
+       Int32(city.postexCode)
+       String(city.name.trim())
+   ```
+
+**بردار آزمون سازگاری C# / Node.js:**
+- ورودی (بدون ترتیب):
+  - استان `2`: `"تهران"` با شهر `[20: "تهران"]`
+  - استان `1`: `"آذربایجان شرقی"` با شهرهای `[11: "مراغه", 10: "تبریز"]`
+- مقدار قطعی `datasetFingerprint`:
+  `8ddb6d82eb427c62d54e2ae315aa56207c26636de99b583b2fb604e389bd9d2b`
+
+### قواعد اعتبارسنجی، همگام‌سازی و مدیریت مغایرت در Strapi (`SHIP-GEO-02`)
+
+1. **اعتبارسنجی کامل پیش از هر نوشتن (هم در سرور و هم در مصرف‌کننده):**
+   - `schemaVersion === "1"`.
+   - `provinces` و `cities` هر دو غیرخالی باشند.
+   - `provinceCount === provinces.length` و `cityCount === cities.length`.
+   - شناسه‌های داخلی و `postexCode` در هر نوع موجودیت معتبر، مثبت و یکتا باشند.
+   - نام‌ها پس از `trim` غیرخالی و معتبر باشند.
+   - `provinceId` و `provincePostexCode` هر شهر به یک استان موجود در `provinces` اشاره کنند و با هم منطبق باشند.
+   - هیچ استانی بدون شهر نباشد.
+   - **محاسبهٔ مجدد `datasetFingerprint` در Strapi** و تطابق کامل آن با مقدار دریافت‌شده از بای‌مانی الزامی است.
+2. **گزارش تطبیق پیش از اعمال:** ابتدا گزارش تطبیق بدون نوشتن تولید شود (موارد تطبیق‌خورده، تفاوت نام، مغایرت استان، کد نامعتبر/تکراری، فقط در بای‌مانی و فقط در Strapi).
+3. **درج و به‌روزرسانی اتمی و تکرارپذیر:** تطبیق فقط براساس **`externalId`** استان و شهر (`postexCode` بای‌مانی) انجام شود.
+4. **حفظ داده‌ها و روابط موجود:** `id`، `documentId`، روابط `cityLink` آدرس‌های موجود و قرارداد `/api/localities` باید حفظ شوند.
+5. **ممنوعیت‌های قطعی:**
+   - حذف خودکار رکوردها ممنوع است.
+   - تطبیق حدسی براساس نام ممنوع است.
+   - بازنویسی با دادهٔ ناقص یا هنگام قطعی بای‌مانی ممنوع است؛ آخرین دادهٔ معتبر حفظ می‌شود.
+   - پس از تغییر منبع فعال به بای‌مانی، **بازگشت خودکار به پستکس ممنوع است**.
+6. **راه‌اندازی اولیه و اجرای دستی:** در هر زمان فقط یک منبع فعال وجود دارد. در نصب خالی، نبود دادهٔ اولیه صریحاً گزارش می‌شود (`409 GEOGRAPHY_DATASET_EMPTY`). اجرای دستی و اولیه هر دو از همین گزارش تطبیق و تراکنش اتمی عبور می‌کنند.

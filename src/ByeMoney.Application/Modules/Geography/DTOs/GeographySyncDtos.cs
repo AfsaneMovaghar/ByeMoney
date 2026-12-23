@@ -54,6 +54,10 @@ public sealed record StrapiCitySnapshotItem(
     JsonElement? ProvinceExternalId,
     JsonElement? ProvinceId);
 
+public sealed record GeographyReferenceCodesDto(
+    IReadOnlyList<int>? ProvinceCodes = null,
+    IReadOnlyList<int>? CityCodes = null);
+
 public sealed record StrapiLocalitySnapshotDto(
     IReadOnlyList<StrapiProvinceSnapshotItem>? Provinces,
     IReadOnlyList<StrapiCitySnapshotItem>? Cities);
@@ -98,4 +102,6 @@ public sealed record SyncGeographyReportDto(
 
 public sealed record SyncGeographyOutcomeDto(
     bool IsBlocked,
-    SyncGeographyReportDto Report);
+    SyncGeographyReportDto Report,
+    string? FailureErrorCode = null,
+    string? FailureMessage = null);

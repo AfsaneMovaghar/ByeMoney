@@ -247,7 +247,8 @@ public sealed class GeographySyncTests
             [
                 new(101, "p-1", JsonElementFrom("1"), "استان یک"),
                 new(102, "p-2", JsonElementFrom("2"), "استان دو"),
-                new(103, "p-dup", JsonElementFrom("2"), "استان تکراری"),
+                new(103, "p-dup-a", JsonElementFrom("4"), "استان تکراری الف"),
+                new(107, "p-dup-b", JsonElementFrom("4"), "استان تکراری ب"),
                 new(106, "p-3", JsonElementFrom("3"), "استان سه قدیم"),
                 new(104, "p-bad", JsonElementFrom("\"bad\""), "استان نامعتبر"),
                 new(105, "p-only", JsonElementFrom("99"), "فقط در استرپی")
@@ -267,7 +268,7 @@ public sealed class GeographySyncTests
         var service = new GeographyReconciliationService();
         var report = service.Reconcile(target, snapshot);
 
-        report.Summary.MatchedProvinces.Should().Be(1);
+        report.Summary.MatchedProvinces.Should().Be(2);
         report.Summary.ProvinceNameDifferences.Should().Be(1);
         report.Summary.ProvincesOnlyInStrapi.Should().Be(1);
         report.Summary.MatchedCities.Should().Be(1);
@@ -280,6 +281,90 @@ public sealed class GeographySyncTests
     }
 
     [Fact]
+    public async Task Client_RejectsHttp206PartialContent_AndParserRejectsNon200Statuses()
+    {
+        const string validJson = """[{"id":1,"name":"تست","cities":[{"id":10,"name":"شهر تست"}]}]""";
+        var logger = new CapturingLogger<PostexLocalityClient>();
+        var client = new PostexLocalityClient(
+            CreateHttpClient(_ => new HttpResponseMessage(HttpStatusCode.PartialContent)
+            {
+                Content = new StringContent(validJson, Encoding.UTF8, "application/json")
+            }),
+            new PostexOptions { Enabled = true, ApiKey = "test-key" },
+            logger);
+
+        var clientResult = await client.FetchAllLocalitiesAsync(CancellationToken.None);
+        clientResult.Outcome.Should().Be(PostexLocalityFetchOutcome.Failed);
+        clientResult.HttpStatusCode.Should().Be(StatusCodes.Status206PartialContent);
+        clientResult.Provinces.Should().BeNull();
+
+        var parser206 = PostexLocalityParser.Parse(validJson, StatusCodes.Status206PartialContent);
+        parser206.Outcome.Should().Be(PostexLocalityFetchOutcome.Failed);
+        parser206.Provinces.Should().BeNull();
+
+        var parser204 = PostexLocalityParser.Parse(validJson, StatusCodes.Status204NoContent);
+        parser204.Outcome.Should().Be(PostexLocalityFetchOutcome.Failed);
+    }
+
+    [Fact]
+    public void Parser_DoesNotEchoInvalidRawName_InStructuredIssues()
+    {
+        const string secretLikeValue = "secret-invalid-payload-value-that-exceeds-max-length-" +
+            "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789";
+        var json = $$"""[{"id":1,"name":"{{secretLikeValue}}","cities":[{"id":10,"name":"   "}]}]""";
+
+        var result = PostexLocalityParser.Parse(json, StatusCodes.Status200OK);
+
+        result.Outcome.Should().Be(PostexLocalityFetchOutcome.InvalidPayload);
+        result.Issues.Should().Contain(i => i.Code == GeographyIssueCodes.InvalidProvinceName && i.Name == null);
+        result.Issues.Should().Contain(i => i.Code == GeographyIssueCodes.InvalidCityName && i.Name == null);
+        result.Issues.Should().NotContain(i => i.Message.Contains("secret-invalid-payload-value", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ReconciliationService_RejectsContradictoryMissingAndAmbiguousProvinceRelations()
+    {
+        var target = new List<PostexProvinceDto>
+        {
+            new(1, "استان یک", [new(10, "شهر متناقض"), new(11, "شهر استان ناموجود"), new(12, "شهر استان مبهم")]),
+            new(2, "استان دو", [new(20, "شهر استان تکراری"), new(21, "شهر bootstrap")])
+        };
+
+        var snapshot = new StrapiLocalitySnapshotDto(
+            Provinces:
+            [
+                new(101, "p-1", JsonElementFrom("1"), "استان یک"),
+                new(102, "p-2", JsonElementFrom("2"), "استان دو"),
+                new(102, "p-2-dup-id", JsonElementFrom("3"), "استان شناسه تکراری"),
+                new(103, "p-4-dup-ext-a", JsonElementFrom("4"), "استان کد تکراری الف"),
+                new(104, "p-4-dup-ext-b", JsonElementFrom("4"), "استان کد تکراری ب")
+            ],
+            Cities:
+            [
+                // provinceId=101 (ext 1) vs provinceExternalId=2 -> contradiction
+                new(201, "c-10", JsonElementFrom("10"), "شهر متناقض", JsonElementFrom("2"), JsonElementFrom("101")),
+                // provinceExternalId=99 does not exist in snapshot
+                new(202, "c-11", JsonElementFrom("11"), "شهر استان ناموجود", JsonElementFrom("99"), null),
+                // provinceId=102 is ambiguous (used by two province rows)
+                new(203, "c-12", JsonElementFrom("12"), "شهر استان مبهم", null, JsonElementFrom("102")),
+                // provinceExternalId=4 is duplicated in snapshot
+                new(204, "c-20", JsonElementFrom("20"), "شهر استان تکراری", JsonElementFrom("4"), null),
+                // bootstrap city with no province relation
+                new(205, "c-21", JsonElementFrom("21"), "شهر bootstrap", null, null)
+            ]);
+
+        var report = new GeographyReconciliationService().Reconcile(target, snapshot);
+
+        report.Summary.MatchedCities.Should().Be(0);
+        report.Summary.PossibleStaticBootstrapCities.Should().Be(1);
+        report.Items.Should().Contain(i => i.PostexCode == 10 && i.Category == StrapiReconciliationCategories.BrokenProvinceRelation);
+        report.Items.Should().Contain(i => i.PostexCode == 11 && i.Category == StrapiReconciliationCategories.BrokenProvinceRelation);
+        report.Items.Should().Contain(i => i.PostexCode == 12 && i.Category == StrapiReconciliationCategories.BrokenProvinceRelation);
+        report.Items.Should().Contain(i => i.PostexCode == 20 && i.Category == StrapiReconciliationCategories.BrokenProvinceRelation);
+        report.Items.Should().Contain(i => i.PostexCode == 21 && i.Category == StrapiReconciliationCategories.PossibleStaticBootstrapCity);
+    }
+
+    [Fact]
     public void Validator_ValidatesExpectedFingerprintFormat_WithCascadeStop()
     {
         var validator = new SyncGeographyCommandValidator();
@@ -288,6 +373,9 @@ public sealed class GeographySyncTests
         validator.Validate(new SyncGeographyCommand(false, new string('a', 64), null)).IsValid.Should().BeTrue();
         validator.Validate(new SyncGeographyCommand(false, "invalid", null)).IsValid.Should().BeFalse();
         validator.Validate(new SyncGeographyCommand(false, new string('z', 64), null)).IsValid.Should().BeFalse();
+        validator.Validate(new SyncGeographyCommand(true, null, null, new GeographyReferenceCodesDto(ProvinceCodes: [0]))).IsValid.Should().BeFalse();
+        validator.Validate(new SyncGeographyCommand(true, null, null, new GeographyReferenceCodesDto(CityCodes: [10, 10]))).IsValid.Should().BeFalse();
+        validator.Validate(new SyncGeographyCommand(true, null, null, new GeographyReferenceCodesDto([1, 2], [10, 11]))).IsValid.Should().BeTrue();
     }
 
     [Fact]
@@ -331,9 +419,20 @@ public sealed class GeographySyncTests
             .Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status504GatewayTimeout);
 
         var invalidController = new AdminGeographyController(
-            new FakeSender(Result<SyncGeographyOutcomeDto>.Failure("err", GeographySyncErrorCodes.InvalidPayload)));
-        (await invalidController.Sync(null, CancellationToken.None))
-            .Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status502BadGateway);
+            new FakeSender(Result<SyncGeographyOutcomeDto>.Success(new SyncGeographyOutcomeDto(
+                IsBlocked: false,
+                Report: sampleReport with
+                {
+                    DryRun = true,
+                    Issues = [new GeographyIssueDto(GeographyIssueCodes.EmptyCitiesArray, GeographyEntityTypes.Province, 1, "الف", null, null, null, "خالی")]
+                },
+                FailureErrorCode: GeographySyncErrorCodes.InvalidPayload,
+                FailureMessage: "invalid"))));
+        var invalidResult = (await invalidController.Sync(null, CancellationToken.None))
+            .Should().BeOfType<ObjectResult>().Which;
+        invalidResult.StatusCode.Should().Be(StatusCodes.Status502BadGateway);
+        invalidResult.Value.Should().BeOfType<GeographyErrorResponse>()
+            .Which.Issues.Should().ContainSingle(i => i.Code == GeographyIssueCodes.EmptyCitiesArray);
     }
 
     private static HttpClient CreateHttpClient(Func<HttpRequestMessage, HttpResponseMessage> responder) =>

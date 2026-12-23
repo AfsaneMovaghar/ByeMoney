@@ -1,3 +1,4 @@
+using System.Net;
 using ByeMoney.Application.Modules.Geography.DTOs;
 using ByeMoney.Application.Modules.Geography.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -33,10 +34,10 @@ public sealed class PostexLocalityClient(
             using var response = await http.GetAsync(LocalitiesEndpointPath, ct);
             var statusCode = (int)response.StatusCode;
 
-            if (!response.IsSuccessStatusCode)
+            if (response.StatusCode != HttpStatusCode.OK)
             {
                 logger.LogWarning(
-                    "Postex localities request failed with HTTP status {StatusCode}.",
+                    "Postex localities request returned unexpected HTTP status {StatusCode}.",
                     statusCode);
 
                 return new PostexLocalityFetchResult(

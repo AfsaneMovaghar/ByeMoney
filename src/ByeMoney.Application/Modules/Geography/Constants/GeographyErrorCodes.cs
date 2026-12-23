@@ -8,7 +8,17 @@ public static class GeographySyncErrorCodes
     public const string InvalidPayload = "GEOGRAPHY_SYNC_INVALID_PAYLOAD";
     public const string Blocked = "GEOGRAPHY_SYNC_BLOCKED";
     public const string DatasetChanged = "GEOGRAPHY_SYNC_DATASET_CHANGED";
+    public const string InitialFingerprintRequired = "GEOGRAPHY_SYNC_INITIAL_FINGERPRINT_REQUIRED";
     public const string ConcurrentChange = "GEOGRAPHY_SYNC_CONCURRENT_CHANGE";
+}
+
+public static class GeographyReadErrorCodes
+{
+    public const string ProvinceNotFound = "GEOGRAPHY_PROVINCE_NOT_FOUND";
+    public const string InvalidProvinceId = "GEOGRAPHY_INVALID_PROVINCE_ID";
+    public const string DatasetEmpty = "GEOGRAPHY_DATASET_EMPTY";
+    public const string DatasetInconsistent = "GEOGRAPHY_DATASET_INCONSISTENT";
+    public const string ServiceUnauthorized = "SERVICE_UNAUTHORIZED";
 }
 
 public static class GeographyIssueCodes
@@ -32,6 +42,8 @@ public static class GeographyIssueCodes
     public const string CityProvinceMismatch = "CITY_PROVINCE_MISMATCH";
     public const string SuspiciousProvinceCodeChange = "SUSPICIOUS_PROVINCE_CODE_CHANGE";
     public const string SuspiciousCityCodeChange = "SUSPICIOUS_CITY_CODE_CHANGE";
+    public const string MissingReferenceProvince = "MISSING_REFERENCE_PROVINCE";
+    public const string MissingReferenceCity = "MISSING_REFERENCE_CITY";
 }
 
 public static class GeographyEntityTypes

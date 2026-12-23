@@ -321,4 +321,54 @@
   <data name="GeographySync_DatasetChanged" xml:space="preserve"><value>اثرانگشت مجموعهٔ دریافت‌شده با مجموعهٔ بازبینی‌شده در dryRun مطابقت ندارد.</value></data>
   <data name="GeographySync_ConcurrentChange" xml:space="preserve"><value>همگام‌سازی دیگری هم‌زمان در حال اجرا یا ثبت بوده است؛ دوباره تلاش کنید.</value></data>
   <data name="GeographySync_InvalidFingerprint" xml:space="preserve"><value>اثرانگشت مجموعه باید یک رشتهٔ ۶۴ نویسه‌ای هگزادسیمال معتبر باشد.</value></data>
+  <data name="Geography_ProvinceNotFound" xml:space="preserve"><value>استان مورد نظر یافت نشد.</value></data>
+  <data name="Geography_InvalidProvinceId" xml:space="preserve"><value>شناسهٔ استان نامعتبر است.</value></data>
+  <data name="Geography_DatasetEmpty" xml:space="preserve"><value>دادهٔ اولیهٔ استان‌ها و شهرها هنوز در بای‌مانی ثبت نشده است.</value></data>
+  <data name="Geography_DatasetInconsistent" xml:space="preserve"><value>مجموعهٔ استان‌ها و شهرهای ذخیره‌شده دچار ناهماهنگی است و امکان ارائهٔ خروجی معتبر وجود ندارد.</value></data>
+  <data name="GeographySync_InitialFingerprintRequired" xml:space="preserve"><value>برای اولین ذخیرهٔ واقعی، تأیید صریح اثرانگشت حاصل از بررسی dry-run الزامی است.</value></data>
+  <data name="GeographySync_InvalidReferenceCode" xml:space="preserve"><value>کدهای مرجع باید اعداد صحیح مثبت باشند.</value></data>
+  <data name="GeographySync_DuplicateReferenceCode" xml:space="preserve"><value>کدهای مرجع نباید تکراری باشند.</value></data>
+  <data name="GeographySync_MissingReferenceProvince" xml:space="preserve"><value>این استان در مجموعهٔ مرجع وجود دارد اما در پاسخ دریافت‌شده از پستکس یافت نشد.</value></data>
+  <data name="GeographySync_MissingReferenceCity" xml:space="preserve"><value>این شهر در مجموعهٔ مرجع وجود دارد اما در پاسخ دریافت‌شده از پستکس یافت نشد.</value></data>
+  <data name="GeographySync_MissingExistingProvince" xml:space="preserve"><value>استان ثبت‌شده در بای‌مانی در پاسخ تازه وجود ندارد؛ حذف خودکار مجاز نیست.</value></data>
+  <data name="GeographySync_MissingExistingCity" xml:space="preserve"><value>شهر ثبت‌شده در بای‌مانی در پاسخ تازه وجود ندارد؛ حذف خودکار مجاز نیست.</value></data>
+  <data name="GeographySync_CityProvinceMismatch" xml:space="preserve"><value>استانِ این شهر با استان ثبت‌شده در بای‌مانی مغایرت دارد؛ تغییر خودکار استان مجاز نیست.</value></data>
+  <data name="GeographySync_SuspiciousProvinceCodeChange" xml:space="preserve"><value>کد استان موجود در پاسخ تازه نیست و استان جدیدی با همان نام و کد متفاوت دیده شد.</value></data>
+  <data name="GeographySync_SuspiciousCityCodeChange" xml:space="preserve"><value>کد شهر موجود در پاسخ تازه نیست و شهر جدیدی با همان نام و استان و کد متفاوت دیده شد.</value></data>
+  <data name="GeographyParser_EmptyResponse" xml:space="preserve"><value>پاسخ سرویس پستکس خالی است.</value></data>
+  <data name="GeographyParser_InvalidJson" xml:space="preserve"><value>پاسخ سرویس پستکس JSON معتبر نیست.</value></data>
+  <data name="GeographyParser_InvalidRoot" xml:space="preserve"><value>ساختار ریشهٔ پاسخ پستکس باید آرایه‌ای از استان‌ها باشد.</value></data>
+  <data name="GeographyParser_EmptyProvincesArray" xml:space="preserve"><value>فهرست استان‌های دریافت‌شده از پستکس خالی است.</value></data>
+  <data name="GeographyParser_InvalidProvinceItem" xml:space="preserve"><value>عضو استان در پاسخ پستکس شیء JSON معتبر نیست.</value></data>
+  <data name="GeographyParser_InvalidProvinceCode" xml:space="preserve"><value>کد پستکس استان نامعتبر است.</value></data>
+  <data name="GeographyParser_DuplicateProvinceCode" xml:space="preserve"><value>کد پستکس استان در پاسخ تکراری است.</value></data>
+  <data name="GeographyParser_InvalidProvinceName" xml:space="preserve"><value>نام استان در پاسخ پستکس خالی یا خارج از طول مجاز است.</value></data>
+  <data name="GeographyParser_MissingCitiesArray" xml:space="preserve"><value>فهرست شهرهای استان در پاسخ پستکس وجود ندارد یا آرایه نیست.</value></data>
+  <data name="GeographyParser_EmptyCitiesArray" xml:space="preserve"><value>فهرست شهرهای استان در پاسخ پستکس خالی است.</value></data>
+  <data name="GeographyParser_InvalidCityItem" xml:space="preserve"><value>عضو شهر در پاسخ پستکس شیء JSON معتبر نیست.</value></data>
+  <data name="GeographyParser_InvalidCityCode" xml:space="preserve"><value>کد پستکس شهر نامعتبر است.</value></data>
+  <data name="GeographyParser_DuplicateCityCode" xml:space="preserve"><value>کد پستکس شهر در پاسخ تکراری است.</value></data>
+  <data name="GeographyParser_InvalidCityName" xml:space="preserve"><value>نام شهر در پاسخ پستکس خالی یا خارج از طول مجاز است.</value></data>
+  <data name="GeographyReconcile_ProvinceNull" xml:space="preserve"><value>رکورد استان در snapshot استرپی تهی است.</value></data>
+  <data name="GeographyReconcile_ProvinceInvalidCode" xml:space="preserve"><value>مقدار externalId استان در snapshot استرپی نامعتبر است.</value></data>
+  <data name="GeographyReconcile_ProvinceInvalidName" xml:space="preserve"><value>نام استان در snapshot استرپی خالی است.</value></data>
+  <data name="GeographyReconcile_ProvinceDuplicateCode" xml:space="preserve"><value>مقدار externalId استان در snapshot استرپی تکراری است.</value></data>
+  <data name="GeographyReconcile_ProvinceOnlyInStrapi" xml:space="preserve"><value>این استان فقط در snapshot استرپی وجود دارد.</value></data>
+  <data name="GeographyReconcile_ProvinceMatched" xml:space="preserve"><value>استان کاملاً منطبق است.</value></data>
+  <data name="GeographyReconcile_ProvinceNameDiff" xml:space="preserve"><value>نام استان در Strapi و مجموعهٔ مرجع متفاوت است.</value></data>
+  <data name="GeographyReconcile_ProvinceOnlyInByeMoney" xml:space="preserve"><value>این استان فقط در مجموعهٔ مرجع بای‌مانی وجود دارد.</value></data>
+  <data name="GeographyReconcile_CityNull" xml:space="preserve"><value>رکورد شهر در snapshot استرپی تهی است.</value></data>
+  <data name="GeographyReconcile_CityInvalidCode" xml:space="preserve"><value>مقدار externalId شهر در snapshot استرپی نامعتبر است.</value></data>
+  <data name="GeographyReconcile_CityInvalidName" xml:space="preserve"><value>نام شهر در snapshot استرپی خالی است.</value></data>
+  <data name="GeographyReconcile_CityDuplicateCode" xml:space="preserve"><value>مقدار externalId شهر در snapshot استرپی تکراری است.</value></data>
+  <data name="GeographyReconcile_CityBootstrapNoProvince" xml:space="preserve"><value>این شهر در Strapi فاقد رابطهٔ استان است و احتمالاً به‌صورت ثابت/bootstrap ایجاد شده است.</value></data>
+  <data name="GeographyReconcile_CityBrokenProvinceRelation" xml:space="preserve"><value>رابطهٔ استان این شهر در snapshot استرپی نامعتبر یا غیرقابل حل است.</value></data>
+  <data name="GeographyReconcile_CityProvinceIdMismatch" xml:space="preserve"><value>مقدار provinceId و provinceExternalId این شهر در snapshot استرپی با هم متناقض‌اند.</value></data>
+  <data name="GeographyReconcile_CityProvinceMissingInSnapshot" xml:space="preserve"><value>استان منتسب به این شهر در snapshot استرپی وجود ندارد.</value></data>
+  <data name="GeographyReconcile_CityProvinceAmbiguousInSnapshot" xml:space="preserve"><value>استان منتسب به این شهر در snapshot استرپی تکراری یا مبهم است.</value></data>
+  <data name="GeographyReconcile_CityOnlyInStrapi" xml:space="preserve"><value>این شهر فقط در snapshot استرپی وجود دارد.</value></data>
+  <data name="GeographyReconcile_CityProvinceMismatch" xml:space="preserve"><value>استان منتسب به شهر در Strapi با استان مجموعهٔ مرجع مغایرت دارد.</value></data>
+  <data name="GeographyReconcile_CityNameDiff" xml:space="preserve"><value>نام شهر در Strapi و مجموعهٔ مرجع متفاوت است.</value></data>
+  <data name="GeographyReconcile_CityMatched" xml:space="preserve"><value>شهر کاملاً منطبق است.</value></data>
+  <data name="GeographyReconcile_CityOnlyInByeMoney" xml:space="preserve"><value>این شهر فقط در مجموعهٔ مرجع بای‌مانی وجود دارد.</value></data>
 </root>
