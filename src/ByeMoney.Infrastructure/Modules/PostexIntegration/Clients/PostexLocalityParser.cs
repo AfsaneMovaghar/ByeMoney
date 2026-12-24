@@ -16,7 +16,10 @@ public static class PostexLocalityParser
 {
     private const int OkStatusCode = 200;
 
-    public static PostexLocalityFetchResult Parse(string? body, int httpStatusCode)
+    public static PostexLocalityFetchResult Parse(
+        string? body,
+        int httpStatusCode,
+        IReadOnlyDictionary<int, ApprovedDuplicateCityRule>? approvedDuplicateRules = null)
     {
         if (httpStatusCode != OkStatusCode)
         {
@@ -58,6 +61,8 @@ public static class PostexLocalityParser
                     ApplicationErrors.GeographyParser_InvalidJson));
         }
 
+        var duplicateRules = approvedDuplicateRules ?? PostexApprovedDuplicateCityRules.Default;
+
         using (document)
         {
             if (document.RootElement.ValueKind != JsonValueKind.Array)
@@ -87,19 +92,34 @@ public static class PostexLocalityParser
             }
 
             var issues = new List<GeographyIssueDto>();
-            var provinces = new List<PostexProvinceDto>();
+            var parsedProvinces = new List<ParsedProvince>();
             var seenProvinceCodes = new HashSet<int>();
-            var seenCityCodes = new HashSet<int>();
+            var rawCitiesByCode = new Dictionary<int, List<RawCityEntry>>();
 
             foreach (var provinceElement in document.RootElement.EnumerateArray())
             {
                 ParseProvince(
                     provinceElement,
-                    provinces,
+                    parsedProvinces,
                     seenProvinceCodes,
-                    seenCityCodes,
+                    rawCitiesByCode,
                     issues);
             }
+
+            var resolvedCitiesByProvince = new Dictionary<int, List<PostexCityDto>>();
+            var resolvedDuplicates = new List<ResolvedDuplicateCityDto>();
+
+            foreach (var parsedProvince in parsedProvinces)
+            {
+                resolvedCitiesByProvince[parsedProvince.PostexCode] = [];
+            }
+
+            ResolveCityDuplicates(
+                rawCitiesByCode,
+                duplicateRules,
+                resolvedCitiesByProvince,
+                resolvedDuplicates,
+                issues);
 
             if (issues.Count > 0)
             {
@@ -110,19 +130,103 @@ public static class PostexLocalityParser
                     issues);
             }
 
+            var orderedProvinces = parsedProvinces
+                .OrderBy(p => p.PostexCode)
+                .Select(p => new PostexProvinceDto(
+                    p.PostexCode,
+                    p.Name,
+                    resolvedCitiesByProvince[p.PostexCode]
+                        .OrderBy(c => c.PostexCode)
+                        .ToArray()))
+                .ToArray();
+
+            var orderedResolvedDuplicates = resolvedDuplicates
+                .OrderBy(d => d.PostexCode)
+                .ToArray();
+
             return new PostexLocalityFetchResult(
                 PostexLocalityFetchOutcome.Succeeded,
-                provinces,
+                orderedProvinces,
                 httpStatusCode,
-                []);
+                [],
+                orderedResolvedDuplicates);
+        }
+    }
+
+    private static void ResolveCityDuplicates(
+        Dictionary<int, List<RawCityEntry>> rawCitiesByCode,
+        IReadOnlyDictionary<int, ApprovedDuplicateCityRule> approvedDuplicateRules,
+        Dictionary<int, List<PostexCityDto>> resolvedCitiesByProvince,
+        List<ResolvedDuplicateCityDto> resolvedDuplicates,
+        List<GeographyIssueDto> issues)
+    {
+        foreach (var (cityCode, entries) in rawCitiesByCode.OrderBy(kv => kv.Key))
+        {
+            if (entries.Count == 1)
+            {
+                var single = entries[0];
+                if (resolvedCitiesByProvince.TryGetValue(single.ProvinceCode, out var singleProvinceCities))
+                {
+                    singleProvinceCities.Add(new PostexCityDto(cityCode, single.Name));
+                }
+
+                continue;
+            }
+
+            var distinctProvinceCodes = entries
+                .Select(e => e.ProvinceCode)
+                .Distinct()
+                .ToArray();
+
+            var observedNames = entries
+                .Select(e => e.Name)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToArray();
+
+            if (distinctProvinceCodes.Length == 1)
+            {
+                var provinceCode = distinctProvinceCodes[0];
+                if (approvedDuplicateRules.TryGetValue(cityCode, out var rule) &&
+                    rule.ProvincePostexCode == provinceCode &&
+                    entries.Count <= rule.AllowedNames.Count &&
+                    observedNames.All(rule.AllowedNames.Contains) &&
+                    observedNames.Contains(rule.CanonicalName, StringComparer.Ordinal))
+                {
+                    if (resolvedCitiesByProvince.TryGetValue(provinceCode, out var provinceCities))
+                    {
+                        provinceCities.Add(new PostexCityDto(cityCode, rule.CanonicalName));
+                    }
+
+                    resolvedDuplicates.Add(new ResolvedDuplicateCityDto(
+                        cityCode,
+                        provinceCode,
+                        rule.CanonicalName,
+                        observedNames,
+                        entries.Count));
+                    continue;
+                }
+            }
+
+            // تکرار ناشناخته، مغایرت استان، نام جدید یا تعداد غیرمنتظره همچنان مسدودکننده است.
+            foreach (var duplicate in entries.Skip(1))
+            {
+                issues.Add(Issue(
+                    GeographyIssueCodes.DuplicateCityCode,
+                    GeographyEntityTypes.City,
+                    cityCode,
+                    duplicate.Name,
+                    duplicate.ProvinceCode,
+                    ApplicationErrors.GeographyParser_DuplicateCityCode));
+            }
         }
     }
 
     private static void ParseProvince(
         JsonElement provinceElement,
-        List<PostexProvinceDto> provinces,
+        List<ParsedProvince> provinces,
         HashSet<int> seenProvinceCodes,
-        HashSet<int> seenCityCodes,
+        Dictionary<int, List<RawCityEntry>> rawCitiesByCode,
         List<GeographyIssueDto> issues)
     {
         if (provinceElement.ValueKind != JsonValueKind.Object)
@@ -141,6 +245,7 @@ public static class PostexLocalityParser
         var hasValidName = TryReadValidName(provinceElement, Province.NameMaxLength, out var provinceName);
         var safeName = hasValidName ? provinceName : null;
 
+        var isUniqueProvince = true;
         if (!hasValidCode)
         {
             issues.Add(Issue(
@@ -153,6 +258,7 @@ public static class PostexLocalityParser
         }
         else if (!seenProvinceCodes.Add(provinceCode))
         {
+            isUniqueProvince = false;
             issues.Add(Issue(
                 GeographyIssueCodes.DuplicateProvinceCode,
                 GeographyEntityTypes.Province,
@@ -198,28 +304,25 @@ public static class PostexLocalityParser
             return;
         }
 
-        var cities = new List<PostexCityDto>();
         foreach (var cityElement in citiesElement.EnumerateArray())
         {
             ParseCity(
                 cityElement,
                 hasValidCode ? provinceCode : null,
-                cities,
-                seenCityCodes,
+                rawCitiesByCode,
                 issues);
         }
 
-        if (hasValidCode && hasValidName)
+        if (hasValidCode && hasValidName && isUniqueProvince)
         {
-            provinces.Add(new PostexProvinceDto(provinceCode, provinceName, cities));
+            provinces.Add(new ParsedProvince(provinceCode, provinceName));
         }
     }
 
     private static void ParseCity(
         JsonElement cityElement,
         int? provinceCode,
-        List<PostexCityDto> cities,
-        HashSet<int> seenCityCodes,
+        Dictionary<int, List<RawCityEntry>> rawCitiesByCode,
         List<GeographyIssueDto> issues)
     {
         if (cityElement.ValueKind != JsonValueKind.Object)
@@ -248,16 +351,6 @@ public static class PostexLocalityParser
                 provinceCode,
                 ApplicationErrors.GeographyParser_InvalidCityCode));
         }
-        else if (!seenCityCodes.Add(cityCode))
-        {
-            issues.Add(Issue(
-                GeographyIssueCodes.DuplicateCityCode,
-                GeographyEntityTypes.City,
-                cityCode,
-                safeName,
-                provinceCode,
-                ApplicationErrors.GeographyParser_DuplicateCityCode));
-        }
 
         if (!hasValidName)
         {
@@ -270,11 +363,21 @@ public static class PostexLocalityParser
                 ApplicationErrors.GeographyParser_InvalidCityName));
         }
 
-        if (hasValidCode && hasValidName)
+        if (hasValidCode && hasValidName && provinceCode.HasValue)
         {
-            cities.Add(new PostexCityDto(cityCode, cityName));
+            if (!rawCitiesByCode.TryGetValue(cityCode, out var list))
+            {
+                list = [];
+                rawCitiesByCode[cityCode] = list;
+            }
+
+            list.Add(new RawCityEntry(provinceCode.Value, cityName));
         }
     }
+
+    private sealed record ParsedProvince(int PostexCode, string Name);
+
+    private sealed record RawCityEntry(int ProvinceCode, string Name);
 
     public static bool TryReadPositiveInt(JsonElement obj, string propertyName, out int value)
     {

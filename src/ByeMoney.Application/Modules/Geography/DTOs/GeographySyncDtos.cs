@@ -28,11 +28,19 @@ public sealed record GeographyIssueDto(
     int? RelatedPostexCode,
     string Message);
 
+public sealed record ResolvedDuplicateCityDto(
+    int PostexCode,
+    int ProvincePostexCode,
+    string CanonicalName,
+    IReadOnlyList<string> ObservedNames,
+    int OccurrenceCount);
+
 public sealed record PostexLocalityFetchResult(
     PostexLocalityFetchOutcome Outcome,
     IReadOnlyList<PostexProvinceDto>? Provinces,
     int? HttpStatusCode,
-    IReadOnlyList<GeographyIssueDto> Issues);
+    IReadOnlyList<GeographyIssueDto> Issues,
+    IReadOnlyList<ResolvedDuplicateCityDto>? ResolvedDuplicates = null);
 
 public sealed record GeographyEntitySyncCounts(
     int Inserted,
@@ -98,7 +106,8 @@ public sealed record SyncGeographyReportDto(
     GeographyEntitySyncCounts Provinces,
     GeographyEntitySyncCounts Cities,
     IReadOnlyList<GeographyIssueDto> Issues,
-    StrapiReconciliationReportDto? StrapiReconciliation);
+    StrapiReconciliationReportDto? StrapiReconciliation,
+    IReadOnlyList<ResolvedDuplicateCityDto>? ResolvedDuplicates = null);
 
 public sealed record SyncGeographyOutcomeDto(
     bool IsBlocked,

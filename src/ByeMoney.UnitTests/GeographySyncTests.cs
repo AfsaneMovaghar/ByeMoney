@@ -435,6 +435,156 @@ public sealed class GeographySyncTests
             .Which.Issues.Should().ContainSingle(i => i.Code == GeographyIssueCodes.EmptyCitiesArray);
     }
 
+    [Fact]
+    public void ApprovedDuplicateRules_LoadSuccessfully_AndIncludeOwnerConfirmedEntries()
+    {
+        var rules = PostexApprovedDuplicateCityRules.Default;
+
+        rules.Should().NotBeEmpty();
+        rules[166].CanonicalName.Should().Be("مشگین شهر");
+        rules[179].CanonicalName.Should().Be("بوئین و میاندشت");
+        rules[186].CanonicalName.Should().Be("شاهین شهر");
+        rules[281].CanonicalName.Should().Be("نیشابور");
+        rules[520].CanonicalName.Should().Be("علی آباد کتول");
+
+        foreach (var rule in rules.Values)
+        {
+            rule.CityPostexCode.Should().BeGreaterThanOrEqualTo(1);
+            rule.ProvincePostexCode.Should().BeGreaterThanOrEqualTo(1);
+            rule.AllowedNames.Should().Contain(rule.CanonicalName);
+        }
+    }
+
+    [Fact]
+    public void Parser_DeduplicatesApprovedDuplicatePairs_RegardlessOfInputOrder_WithSameFingerprint()
+    {
+        const string orderA = """
+        [
+          {
+            "id": 20,
+            "name": "خراسان رضوی",
+            "cities": [
+              { "id": 281, "name": "قدمگاه" },
+              { "id": 281, "name": "نیشابور" }
+            ]
+          },
+          {
+            "id": 7,
+            "name": "گلستان",
+            "cities": [
+              { "id": 520, "name": "علی آباد" },
+              { "id": 520, "name": "علی آباد کتول" }
+            ]
+          }
+        ]
+        """;
+
+        const string orderB = """
+        [
+          {
+            "id": 7,
+            "name": "گلستان",
+            "cities": [
+              { "id": 520, "name": "علی آباد کتول" },
+              { "id": 520, "name": "علی آباد" }
+            ]
+          },
+          {
+            "id": 20,
+            "name": "خراسان رضوی",
+            "cities": [
+              { "id": 281, "name": "نیشابور" },
+              { "id": 281, "name": "قدمگاه" }
+            ]
+          }
+        ]
+        """;
+
+        var resultA = PostexLocalityParser.Parse(orderA, StatusCodes.Status200OK);
+        var resultB = PostexLocalityParser.Parse(orderB, StatusCodes.Status200OK);
+
+        resultA.Outcome.Should().Be(PostexLocalityFetchOutcome.Succeeded);
+        resultB.Outcome.Should().Be(PostexLocalityFetchOutcome.Succeeded);
+        resultA.ResolvedDuplicates.Should().HaveCount(2);
+        resultB.ResolvedDuplicates.Should().HaveCount(2);
+
+        var fpA = GeographyDatasetFingerprint.Compute(resultA.Provinces!);
+        var fpB = GeographyDatasetFingerprint.Compute(resultB.Provinces!);
+        fpA.Should().Be(fpB);
+
+        var golestan = resultA.Provinces!.Single(p => p.PostexCode == 7);
+        golestan.Cities.Should().ContainSingle(c => c.PostexCode == 520 && c.Name == "علی آباد کتول");
+
+        var khorasan = resultA.Provinces!.Single(p => p.PostexCode == 20);
+        khorasan.Cities.Should().ContainSingle(c => c.PostexCode == 281 && c.Name == "نیشابور");
+    }
+
+    [Fact]
+    public void Parser_RejectsCrossProvinceDuplicate_UnexpectedName_MissingCanonical_AndExcessOccurrences()
+    {
+        const string crossProvince = """
+        [
+          { "id": 20, "name": "خراسان رضوی", "cities": [{ "id": 281, "name": "نیشابور" }] },
+          { "id": 7, "name": "گلستان", "cities": [{ "id": 281, "name": "قدمگاه" }] }
+        ]
+        """;
+
+        const string wrongProvince = """
+        [
+          { "id": 7, "name": "گلستان", "cities": [{ "id": 281, "name": "نیشابور" }, { "id": 281, "name": "قدمگاه" }] }
+        ]
+        """;
+
+        const string unexpectedName = """
+        [
+          { "id": 20, "name": "خراسان رضوی", "cities": [{ "id": 281, "name": "نیشابور" }, { "id": 281, "name": "نام جدید" }] }
+        ]
+        """;
+
+        const string missingCanonical = """
+        [
+          { "id": 20, "name": "خراسان رضوی", "cities": [{ "id": 281, "name": "قدمگاه" }, { "id": 281, "name": "قدمگاه" }] }
+        ]
+        """;
+
+        const string excessRows = """
+        [
+          {
+            "id": 20,
+            "name": "خراسان رضوی",
+            "cities": [
+              { "id": 281, "name": "نیشابور" },
+              { "id": 281, "name": "قدمگاه" },
+              { "id": 281, "name": "نیشابور" }
+            ]
+          }
+        ]
+        """;
+
+        foreach (var payload in new[] { crossProvince, wrongProvince, unexpectedName, missingCanonical, excessRows })
+        {
+            var result = PostexLocalityParser.Parse(payload, StatusCodes.Status200OK);
+            result.Outcome.Should().Be(PostexLocalityFetchOutcome.InvalidPayload);
+            result.Issues.Should().Contain(i => i.Code == GeographyIssueCodes.DuplicateCityCode);
+        }
+    }
+
+    [Fact]
+    public void Parser_AllowsApprovedCodeWhenNoLongerDuplicated()
+    {
+        const string singleEntry = """
+        [
+          { "id": 20, "name": "خراسان رضوی", "cities": [{ "id": 281, "name": "نیشابور" }] }
+        ]
+        """;
+
+        var result = PostexLocalityParser.Parse(singleEntry, StatusCodes.Status200OK);
+
+        result.Outcome.Should().Be(PostexLocalityFetchOutcome.Succeeded);
+        result.ResolvedDuplicates.Should().BeEmpty();
+        result.Provinces![0].Cities.Should().ContainSingle(c => c.PostexCode == 281 && c.Name == "نیشابور");
+    }
+
     private static HttpClient CreateHttpClient(Func<HttpRequestMessage, HttpResponseMessage> responder) =>
         new(new StubHttpMessageHandler(responder)) { BaseAddress = new Uri("https://example.test/") };
 

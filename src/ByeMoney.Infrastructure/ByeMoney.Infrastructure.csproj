@@ -41,6 +41,7 @@
       <Generator>PublicResXFileCodeGenerator</Generator>
       <LastGenOutput>InfrastructureErrors.Designer.cs</LastGenOutput>
     </EmbeddedResource>
+    <EmbeddedResource Include="Modules\PostexIntegration\Data\approved-duplicate-cities.json" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,454 @@
+{
+  "rules": [
+    {
+      "cityPostexCode": 166,
+      "provincePostexCode": 27,
+      "canonicalName": "مشگین شهر",
+      "allowedNames": [
+        "مشکین شهر",
+        "مشگین شهر"
+      ],
+      "resolutionBasis": "owner-confirmed"
+    },
+    {
+      "cityPostexCode": 179,
+      "provincePostexCode": 26,
+      "canonicalName": "بوئین و میاندشت",
+      "allowedNames": [
+        "بوئین و میاندشت",
+        "شهرستان بوئین و میاندشت"
+      ],
+      "resolutionBasis": "owner-confirmed"
+    },
+    {
+      "cityPostexCode": 186,
+      "provincePostexCode": 26,
+      "canonicalName": "شاهین شهر",
+      "allowedNames": [
+        "شاهین شهر",
+        "شاهین شهر و میمه"
+      ],
+      "resolutionBasis": "owner-confirmed"
+    },
+    {
+      "cityPostexCode": 191,
+      "provincePostexCode": 26,
+      "canonicalName": "فلاورجان",
+      "allowedNames": [
+        "فلاورجان",
+        "پیربکران"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 228,
+      "provincePostexCode": 23,
+      "canonicalName": "بندر گناوه",
+      "allowedNames": [
+        "بندر گناوه",
+        "گناوه"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 234,
+      "provincePostexCode": 23,
+      "canonicalName": "بندر دیلم",
+      "allowedNames": [
+        "بندر دیلم",
+        "دیلم"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 281,
+      "provincePostexCode": 20,
+      "canonicalName": "نیشابور",
+      "allowedNames": [
+        "قدمگاه",
+        "نیشابور"
+      ],
+      "resolutionBasis": "owner-confirmed"
+    },
+    {
+      "cityPostexCode": 311,
+      "provincePostexCode": 2,
+      "canonicalName": "بندر جاسک",
+      "allowedNames": [
+        "بندر جاسک",
+        "جاسک"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 317,
+      "provincePostexCode": 2,
+      "canonicalName": "بندر خمیر",
+      "allowedNames": [
+        "بندر خمیر",
+        "خمیر"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 334,
+      "provincePostexCode": 19,
+      "canonicalName": "راز",
+      "allowedNames": [
+        "بجنورد",
+        "راز"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 341,
+      "provincePostexCode": 19,
+      "canonicalName": "سملقان",
+      "allowedNames": [
+        "سملقان",
+        "مانه و سملقان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 413,
+      "provincePostexCode": 14,
+      "canonicalName": "لار",
+      "allowedNames": [
+        "لار",
+        "لارستان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 503,
+      "provincePostexCode": 8,
+      "canonicalName": "دوگنبدان",
+      "allowedNames": [
+        "دوگنبدان",
+        "گچساران"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 520,
+      "provincePostexCode": 7,
+      "canonicalName": "علی آباد کتول",
+      "allowedNames": [
+        "علی آباد",
+        "علی آباد کتول"
+      ],
+      "resolutionBasis": "owner-confirmed"
+    },
+    {
+      "cityPostexCode": 523,
+      "provincePostexCode": 7,
+      "canonicalName": "مراوه",
+      "allowedNames": [
+        "مراوه",
+        "مراوه تپه"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 530,
+      "provincePostexCode": 6,
+      "canonicalName": "بندر انزلی",
+      "allowedNames": [
+        "انزلی",
+        "بندر انزلی"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 672,
+      "provincePostexCode": 29,
+      "canonicalName": "بناب مرند",
+      "allowedNames": [
+        "بناب جدید",
+        "بناب مرند"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 749,
+      "provincePostexCode": 1,
+      "canonicalName": "قلعه نو",
+      "allowedNames": [
+        "قلعه نو",
+        "قلعه نوخالصه"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 765,
+      "provincePostexCode": 1,
+      "canonicalName": "اسلام اباد",
+      "allowedNames": [
+        "اسلام اباد",
+        "اسلام اباد-تهران"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 769,
+      "provincePostexCode": 12,
+      "canonicalName": "دستجرد",
+      "allowedNames": [
+        "دستجرد",
+        "دستجرد-قم"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 831,
+      "provincePostexCode": 26,
+      "canonicalName": "میمه",
+      "allowedNames": [
+        "میمه",
+        "میمه-اصفهان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 832,
+      "provincePostexCode": 26,
+      "canonicalName": "خور",
+      "allowedNames": [
+        "خور",
+        "خور-اصفهان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 847,
+      "provincePostexCode": 26,
+      "canonicalName": "داران",
+      "allowedNames": [
+        "داران",
+        "داران-اصفهان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 863,
+      "provincePostexCode": 26,
+      "canonicalName": "نصرآباد",
+      "allowedNames": [
+        "نصرآباد",
+        "نصرآباد-اصفهان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 889,
+      "provincePostexCode": 26,
+      "canonicalName": "ورزنه",
+      "allowedNames": [
+        "حسن آباد",
+        "ورزنه"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 908,
+      "provincePostexCode": 26,
+      "canonicalName": "کوشک",
+      "allowedNames": [
+        "کوشک",
+        "کوشک-اصفهان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 947,
+      "provincePostexCode": 26,
+      "canonicalName": "رضوانشهر",
+      "allowedNames": [
+        "رضوانشهر",
+        "رضوانشهر-اصفهان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 971,
+      "provincePostexCode": 26,
+      "canonicalName": "گلدشت",
+      "allowedNames": [
+        "گلدشت",
+        "گلدشت-اصفهان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 1018,
+      "provincePostexCode": 26,
+      "canonicalName": "جوشقان قالی",
+      "allowedNames": [
+        "جوشقان قالی",
+        "جوشقان و کامو"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 1084,
+      "provincePostexCode": 10,
+      "canonicalName": "مس سرچشمه",
+      "allowedNames": [
+        "سرچشمه",
+        "مس سرچشمه"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 1215,
+      "provincePostexCode": 13,
+      "canonicalName": "کوهین",
+      "allowedNames": [
+        "کوهین",
+        "کوهین-قزوین"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 1472,
+      "provincePostexCode": 20,
+      "canonicalName": "سنگان",
+      "allowedNames": [
+        "سنگان",
+        "سنگان-خراسان رضوی"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 1513,
+      "provincePostexCode": 20,
+      "canonicalName": "سلطان آباد",
+      "allowedNames": [
+        "سلطان آباد",
+        "سلطان آباد-خراسان رضوی"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 1603,
+      "provincePostexCode": 16,
+      "canonicalName": "گشت",
+      "allowedNames": [
+        "گشت",
+        "گشت-سیستان و بلوچستان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 1638,
+      "provincePostexCode": 25,
+      "canonicalName": "شهر جدید هشتگرد",
+      "allowedNames": [
+        "شهر جدید هشتگرد",
+        "هشتگرد"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 1654,
+      "provincePostexCode": 1,
+      "canonicalName": "خاتون اباد",
+      "allowedNames": [
+        "خاتون اباد",
+        "خاتون اباد-تهران"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 1691,
+      "provincePostexCode": 3,
+      "canonicalName": "مهاجران",
+      "allowedNames": [
+        "شهرجدیدمهاجران",
+        "مهاجران"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 1991,
+      "provincePostexCode": 15,
+      "canonicalName": "گل تپه",
+      "allowedNames": [
+        "گل تپه",
+        "گل تپه-همدان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 2044,
+      "provincePostexCode": 5,
+      "canonicalName": "هفت چشمه",
+      "allowedNames": [
+        "هفت چشمه",
+        "هفت چشمه-لرستان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 2152,
+      "provincePostexCode": 6,
+      "canonicalName": "چوبر",
+      "allowedNames": [
+        "چوبر",
+        "چوبر-گیلان"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 2261,
+      "provincePostexCode": 2,
+      "canonicalName": "بندر چارک",
+      "allowedNames": [
+        "بندر چارک",
+        "چارک"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 2276,
+      "provincePostexCode": 2,
+      "canonicalName": "هرمز",
+      "allowedNames": [
+        "جزیره هرمز",
+        "هرمز"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 2372,
+      "provincePostexCode": 18,
+      "canonicalName": "شهر امام",
+      "allowedNames": [
+        "امام",
+        "شهر امام"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 2492,
+      "provincePostexCode": 14,
+      "canonicalName": "سلطان شهر",
+      "allowedNames": [
+        "سلطان آباد",
+        "سلطان شهر"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    },
+    {
+      "cityPostexCode": 2641,
+      "provincePostexCode": 28,
+      "canonicalName": "محمود آباد",
+      "allowedNames": [
+        "محمود آباد",
+        "محمودآباد-آذربایجان غربی"
+      ],
+      "resolutionBasis": "strapi-exact-match"
+    }
+  ]
+}

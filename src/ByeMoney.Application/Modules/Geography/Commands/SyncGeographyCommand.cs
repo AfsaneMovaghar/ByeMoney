@@ -112,7 +112,8 @@ public sealed class SyncGeographyCommandHandler(
                 Provinces: plan.ProvinceCounts,
                 Cities: plan.CityCounts,
                 Issues: plan.Issues,
-                StrapiReconciliation: reconciliation);
+                StrapiReconciliation: reconciliation,
+                ResolvedDuplicates: fetchResult.ResolvedDuplicates);
 
             return Result<SyncGeographyOutcomeDto>.Success(
                 new SyncGeographyOutcomeDto(
@@ -165,7 +166,8 @@ public sealed class SyncGeographyCommandHandler(
                     Provinces: plan.ProvinceCounts,
                     Cities: plan.CityCounts,
                     Issues: plan.Issues,
-                    StrapiReconciliation: reconciliation);
+                    StrapiReconciliation: reconciliation,
+                    ResolvedDuplicates: fetchResult.ResolvedDuplicates);
 
                 return Result<SyncGeographyOutcomeDto>.Success(
                     new SyncGeographyOutcomeDto(
@@ -190,7 +192,8 @@ public sealed class SyncGeographyCommandHandler(
                 Provinces: plan.ProvinceCounts,
                 Cities: plan.CityCounts,
                 Issues: plan.Issues,
-                StrapiReconciliation: reconciliation);
+                StrapiReconciliation: reconciliation,
+                ResolvedDuplicates: fetchResult.ResolvedDuplicates);
 
             return Result<SyncGeographyOutcomeDto>.Success(
                 new SyncGeographyOutcomeDto(
