@@ -16,7 +16,7 @@ public sealed class PrepareCartCommandHandler(CartService service, ICurrentUserS
     public Task<Result<CartResponse>> Handle(PrepareCartCommand request, CancellationToken ct)
     {
         var items = request.Items ?? [];
-        return service.PrepareAsync(Buyer, request.CartId, items, request.CouponCode, ct);
+        return service.PrepareAsync(Buyer, request.CartId, items, request.CouponCode, request.ReplaceTarget, ct);
     }
 }
 

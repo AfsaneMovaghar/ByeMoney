@@ -94,7 +94,8 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                 }
 
                 if (cart.CreatedByAdminUserId is null &&
-                    await CheckoutBatchStore.ActiveBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct))
+                    (await CheckoutBatchStore.ActiveBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct) ||
+                     await CheckoutBatchStore.ReleaseBlockedBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct)))
                 {
                     return Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout);
                 }
@@ -204,7 +205,8 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                 }
 
                 if (cart.CreatedByAdminUserId is null &&
-                    await CheckoutBatchStore.ActiveBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct))
+                    (await CheckoutBatchStore.ActiveBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct) ||
+                     await CheckoutBatchStore.ReleaseBlockedBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct)))
                 {
                     return Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout);
                 }
@@ -391,6 +393,11 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
         await Lock(db, id, ct);
 
         var cart = await db.Set<Cart>().SingleAsync(x => x.Id == id && x.BuyerId == new UserId(buyerId), ct);
+        if (cart.Status is not (CartStatus.Ready or CartStatus.AwaitingTopUp))
+        {
+            return Result<CreateTopUpRequestResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+        }
+
         TopUpRequest? topUp;
 
         if (cart.TopUpRequestId is Guid topUpId)

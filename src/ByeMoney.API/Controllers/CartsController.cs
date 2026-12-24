@@ -29,7 +29,7 @@ public sealed class CartsController(ISender sender) : ControllerBase
         [FromBody] PrepareCartRequest request,
         CancellationToken ct)
     {
-        var command = new PrepareCartCommand(request.CartId, request.Items, request.CouponCode);
+        var command = new PrepareCartCommand(request.CartId, request.Items, request.CouponCode, request.ReplaceTarget);
         var result = await sender.Send(command, ct);
         return Respond(result);
     }

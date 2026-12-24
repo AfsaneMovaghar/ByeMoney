@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ByeMoney.Application.Modules.Purchases.Carts.DTOs;
 using ByeMoney.Application.Modules.Purchases.Carts.Services;
 using ByeMoney.Application.Modules.Purchases.Carts.Constants;
 using MediatR;
@@ -10,7 +11,7 @@ namespace ByeMoney.API.Controllers;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PreviewBody(BatchItem[] Items, string? CouponCode);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CheckoutBody(Guid BatchId, BatchItem[] Items, string? CouponCode);
+public sealed record CheckoutBody(Guid BatchId, BatchItem[] Items, string? CouponCode, CheckoutReplaceTarget? ReplaceTarget = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PayBody(Guid QuoteVersion);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -27,7 +28,7 @@ public sealed class CheckoutBatchesController(ISender sender) : ControllerBase
 
     [HttpPost("checkout")]
     public Task<IActionResult> Checkout([FromBody] CheckoutBody? body) =>
-        Send(new(BatchAction.Checkout, body?.BatchId ?? default, Items: body?.Items, Coupon: body?.CouponCode));
+        Send(new(BatchAction.Checkout, body?.BatchId ?? default, Items: body?.Items, Coupon: body?.CouponCode, ReplaceTarget: body?.ReplaceTarget));
 
     [HttpGet("active")]
     public Task<IActionResult> Active() => Send(new(BatchAction.Active));

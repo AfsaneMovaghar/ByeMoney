@@ -8,4 +8,5 @@ namespace ByeMoney.Application.Modules.Purchases.Commands.PrepareCart;
 public sealed record PrepareCartCommand(
     Guid CartId,
     CartItemInput[]? Items = null,
-    string? CouponCode = null) : IRequest<Result<CartResponse>>;
+    string? CouponCode = null,
+    CheckoutReplaceTarget? ReplaceTarget = null) : IRequest<Result<CartResponse>>;

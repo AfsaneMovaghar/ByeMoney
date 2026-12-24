@@ -81,7 +81,7 @@ Prefer the smallest change that fully satisfies the requested work. Do not add s
 
 - For the next planned task, read sections D11–D12 of `docs/architecture/ByeMoney-Decisions.md`.
 - For testing and release work, read section D12 of `docs/architecture/ByeMoney-Decisions.md` and section I15 of `docs/integration/ByeMoney-Strapi-Integration.md`. Open work is only in `TASKS.md`.
-- Track existing TarhElahi master bugs in `HOTFIXES.md` for independent hotfix work or handoff to the TarhElahi developer. Track user-deferred ByeMoney work and approved integration-plan tasks in `TASKS.md`; do not mix the two. If an existing bug discovered during planned work cannot be fixed within the authorized scope, record it in `HOTFIXES.md` with evidence, owner, and acceptance criteria. Distinguish master, integration branches, and deployed versions; record fixes and validation without assuming publication.
+- Track existing TarhElahi master bugs in `HOTFIXES.md` for independent hotfix work or handoff to the TarhElahi developer. Track user-deferred ByeMoney work and approved integration-plan tasks in `TASKS.md`; do not mix the two. If an existing bug discovered during planned work cannot be fixed within the authorized scope, record it in `HOTFIXES.md` with evidence, responsible project, and acceptance criteria. Assign an individual only when explicitly designated by the project owner. Distinguish master, integration branches, and deployed versions; record fixes and validation without assuming publication.
 - Propose a branch name for an independent feature or a substantial change. Before creating a branch, check the current branch status. Do not create one from unmerged work unless the user explicitly asks.
 - **پلن و تأیید:** اگر تسک چند فایل را تغییر می‌دهد و ماهیت تحلیلی دارد (معماری، ساختار دیتابیس، API عمومی، چند ماژول، منطق مالی)، ابتدا پلن کوتاه بر پایهٔ روش پیشنهادی بده و منتظر تأیید کاربر بمان؛ پس از تأیید اجرا کن. تسک‌های کوچک و تک‌فایلی بدون پلن اجرا شوند.
 - مجوز اجرای یک تسک شامل تغییر کد در دامنهٔ همان تسک، ساخت و اعمال migration روی دیتابیس توسعه و اجرای آزمون‌های لازم است. فقط برای گسترش دامنه، حذف داده یا انتشار و تغییر محیط عملیاتی، در صورت نبود مجوز قبلی تأیید بگیر؛ مجوز قبلی را دوباره نپرس. محدودیت‌های دسترسی خود برنامه همچنان برقرارند.
@@ -91,7 +91,7 @@ Prefer the smallest change that fully satisfies the requested work. Do not add s
 
 ## TarhElahi / Strapi integration
 
-راهنمای مشترک اسناد در `docs/README.md` است. از ۱۴ دسامبر ۲۰۲۶ فرانت و بکِ سرور از شاخهٔ اتصال آمده‌اند و آن شاخه‌ها با `master` یکی شده‌اند. سرویس .NET بای‌مانی مستقر نیست. کارهای باز اتصال فقط در `TASKS.md` و باگ مستقل همین سایت برای محمد فقط در `HOTFIXES.md` نگهداری شوند. برای هر شاخه سند تسک موازی نسازید. پس از اتمام، ردیف حذف شود. اگر رفتار کد عوض شد، بند تصمیم یا قرارداد همان رفتار به‌روز شود. گزارش آزمون و شرح کار تمام‌شده سند نمی‌شود.
+راهنمای مشترک اسناد در `docs/README.md` است. از ۱۴ دسامبر ۲۰۲۶ فرانت و بکِ سرور از شاخهٔ اتصال آمده‌اند و آن شاخه‌ها با `master` یکی شده‌اند. طبق تأیید مالک در ۲۰۲۶-۱۲-۲۴، هر سه سرویس از جمله .NET بای‌مانی و PostgreSQL روی Production مستقر هستند. کارهای باز اتصال فقط در `TASKS.md` و باگ مستقل همین سایت فقط در `HOTFIXES.md` نگهداری شوند. برای هات‌فیکس‌ها پروژهٔ مسئول را بنویسید و مسئول شخصی فقط با تعیین صریح مالک ثبت شود. برای هر شاخه سند تسک موازی نسازید. پس از اتمام، ردیف حذف شود. اگر رفتار کد عوض شد، بند تصمیم یا قرارداد همان رفتار به‌روز شود. گزارش آزمون و شرح کار تمام‌شده سند نمی‌شود.
 
 Before work that touches TarhElahi or Strapi, read:
 
@@ -113,7 +113,7 @@ Use these paths only when the task explicitly includes the relevant TarhElahi pr
 
 ## Plan documents (پلن‌ها)
 
-- داده‌های موجود دیتابیس بای‌مانی بی‌اهمیت‌اند و پاک‌شدنشان مجاز است، چون روی پروداکشن نیستند. در migration مسیر «حفظ داده» برای سناریوهای فرضی (کپی مبلغ، بازسازی داده قدیمی، گارد انتقال) نوشته نشود. اما تبدیل‌هایی که ذاتی خودِ تغییر Schema هستند (مثل تبدیل ستون عددی Enum به رشته) باید روی ردیف‌های موجود هم درست اجرا شوند و `Up` و `Down` هر دو از جدول دارای داده عبور کنند؛ migration نباید فقط روی دیتابیس خالی کار کند.
+- پاک‌شدن داده فقط در دیتابیس توسعه یا آزمونِ مستقل طبق مجوز همان محیط مجاز است. بای‌مانی روی Production مستقر است؛ migration باید با دادهٔ واقعی موجود سازگار باشد و حفظ داده‌های مالی، سفارش‌ها و دسترسی‌ها را تضمین کند. مسیر انتقال اضافه برای سناریوهای فرضیِ فاقد دادهٔ واقعی لازم نیست. اما تبدیل‌هایی که ذاتی خودِ تغییر Schema هستند (مثل تبدیل ستون عددی Enum به رشته) باید روی ردیف‌های موجود هم درست اجرا شوند و `Up` و `Down` هر دو از جدول دارای داده عبور کنند؛ migration نباید فقط روی دیتابیس خالی کار کند.
 - پلن کوتاه و بر پایهٔ جریان کار نوشته شود. هر ادعا فقط یک خط «تأیید یا رد» با یک شاهد از کد داشته باشد؛ کد طولانی نقل نشود.
 - اگر کد با سند اتصال یا سند تصمیم‌ها اختلاف داشت، کد مرجع است: اختلاف در پلن ذکر شود و اصلاح سند جزو فایل‌های تغییرکننده بیاید.
 - هر کار خارج از تسک (تغییر نام جدول‌ها، پر کردن سهم نور هدیه، راه‌های مؤجل) در بخش «خارج از دامنه» پلن فهرست و در «یادداشت‌های خارج از اسکوپ» `TASKS.md` ثبت شود و در همان تسک اجرا نشود.

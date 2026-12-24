@@ -18,7 +18,7 @@ namespace ByeMoney.Application.Modules.Purchases.Carts.Services;
 public enum BatchAction { Preview, Checkout, Active, Get, ByTopUp, Pay, Cancel }
 
 public sealed record BatchRequest(BatchAction Action, Guid Id = default, Guid Version = default,
-    BatchItem[]? Items = null, string? Coupon = null) : IRequest<BatchResult>;
+    BatchItem[]? Items = null, string? Coupon = null, CheckoutReplaceTarget? ReplaceTarget = null) : IRequest<BatchResult>;
 
 public sealed record BatchResult(int Status, BatchView? View = null, BatchPreview? Preview = null,
     BatchPayment? Payment = null, BatchError? Error = null);
@@ -39,12 +39,21 @@ public sealed class BatchValidator : AbstractValidator<BatchRequest>
                 items.All(i => i is not null && !string.IsNullOrWhiteSpace(i.ExternalId) &&
                     i.ExternalId.Length <= 100 && (i.Type == "product" ? i.Quantity > 0 :
                         i.Type is "course" or "course_chapter" && i.Quantity == 1))).WithMessage(CartErrors.Invalid);
+            RuleFor(x => x.ReplaceTarget)
+                .Null()
+                .When(x => x.Action == Preview, ApplyConditionTo.CurrentValidator)
+                .WithMessage(CartErrors.Invalid);
+            RuleFor(x => x.ReplaceTarget)
+                .Must(CheckoutReplaceTarget.IsValid)
+                .When(x => x.Action == Checkout, ApplyConditionTo.CurrentValidator)
+                .WithMessage(CartErrors.Invalid);
         });
     }
 }
 
 public sealed class BatchHandler(ICurrentUserService current, IUserRepository users, ICheckoutBatchStore store,
-    IBatchReservations reservations, BatchProcessor processor, ILogger<BatchHandler> logger)
+    IBatchReservations reservations, BatchProcessor processor, CheckoutReplacementCoordinator replacement,
+    ILogger<BatchHandler> logger)
     : IRequestHandler<BatchRequest, BatchResult>
 {
     public async Task<BatchResult> Handle(BatchRequest r, CancellationToken ct)
@@ -78,6 +87,26 @@ public sealed class BatchHandler(ICurrentUserService current, IUserRepository us
                 {
                     return new(200, Preview: await reservations.Preview(candidate, ct));
                 }
+
+                var allowed = await replacement.EnsureCanStartAsync(
+                    buyer,
+                    scope,
+                    CheckoutReplaceTarget.BatchType,
+                    r.Id,
+                    r.ReplaceTarget,
+                    ct);
+                if (allowed.IsFailure)
+                {
+                    if (allowed.ErrorCode == CartErrorCodes.Unavailable)
+                    {
+                        return Error(503, CartErrorCodes.BatchUnavailable, allowed.ErrorMessage ?? CartErrors.Unavailable);
+                    }
+
+                    var blockingId = (allowed as CheckoutBlockingFailure)?.BlockingBatchId;
+                    var errorCode = allowed.ErrorCode ?? CartErrorCodes.BatchConflict;
+                    return new(409, Error: new(errorCode, allowed.ErrorMessage ?? CartErrors.Conflict, blockingId ?? r.Id, []));
+                }
+
                 var created = await store.CreateAsync(candidate, ct);
                 if (!created.IsSuccess)
                 {

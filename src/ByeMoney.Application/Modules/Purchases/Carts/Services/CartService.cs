@@ -30,7 +30,9 @@ public sealed class CartService(
     ICoursePurchaseRepository purchases,
     ITopUpRequestRepository topUps,
     IShippingOriginCityReader? originCities = null,
-    ILogger<CartService>? logger = null)
+    ILogger<CartService>? logger = null,
+    ICheckoutReplacementStore? replacementStore = null,
+    CheckoutReplacementCoordinator? replacementCoordinator = null)
 {
     internal static bool OriginMatches(IShippingOriginCityReader? cities, string? originId, int? quotedCityId) =>
         quotedCityId is null || cities?.GetCityId(originId) == quotedCityId;
@@ -48,12 +50,22 @@ public sealed class CartService(
         CartItemInput[] items,
         string? code,
         CancellationToken ct) =>
+        PrepareAsync(buyerId, id, items, code, replaceTarget: null, ct);
+
+    public Task<Result<CartResponse>> PrepareAsync(
+        Guid buyerId,
+        Guid id,
+        CartItemInput[] items,
+        string? code,
+        CheckoutReplaceTarget? replaceTarget,
+        CancellationToken ct) =>
         PrepareCoreAsync(
             buyerId,
             id,
             items,
             user => Cart.Create(id, buyerId, user.ExternalUserId, items, code, FinancialScope.TarheElahi),
             enforceSingleActiveBuyerCart: true,
+            replaceTarget,
             ct);
 
     /// <summary>
@@ -81,6 +93,7 @@ public sealed class CartService(
             items,
             user => Cart.CreateAdminOrder(id, buyerId, user.ExternalUserId, items, adminUserId, freeReason, FinancialScope.TarheElahi),
             enforceSingleActiveBuyerCart: false,
+            replaceTarget: null,
             ct);
 
         // درخواست هم‌زمان یکسان ممکن است میان دو چک همین سبد را پرداخت کرده باشد؛ آن را تکرار موفق بدان.
@@ -122,6 +135,7 @@ public sealed class CartService(
         CartItemInput[] items,
         Func<User, Cart> createCart,
         bool enforceSingleActiveBuyerCart,
+        CheckoutReplaceTarget? replaceTarget,
         CancellationToken ct)
     {
         var user = await users.GetByIdAsync(new UserId(buyerId), ct);
@@ -146,11 +160,26 @@ public sealed class CartService(
             return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
         }
 
-        await using var buyerLock = enforceSingleActiveBuyerCart
+        if (enforceSingleActiveBuyerCart && replacementCoordinator is not null)
+        {
+            var replaced = await replacementCoordinator.EnsureCanStartAsync(
+                buyerId,
+                FinancialScope.TarheElahi,
+                CheckoutReplaceTarget.CartType,
+                id,
+                replaceTarget,
+                ct);
+            if (replaced.IsFailure)
+            {
+                return Copy<CartResponse>(replaced);
+            }
+        }
+
+        await using var buyerLock = enforceSingleActiveBuyerCart && replacementCoordinator is null
             ? await store.AcquireBuyerPrepareLockAsync(buyerId, ct)
             : null;
 
-        if (enforceSingleActiveBuyerCart)
+        if (enforceSingleActiveBuyerCart && replacementCoordinator is null)
         {
             var replaced = await ReleaseAndCloseOtherActiveCartAsync(buyerId, id, ct);
             if (replaced.IsFailure)
@@ -166,13 +195,78 @@ public sealed class CartService(
         }
 
         var cart = created.Value;
-        if (cart.Status == CartStatus.AwaitingTopUp && cart.TopUpRequestId is Guid previousTopUpId)
+        if (replacementStore is not null && replacementCoordinator is not null)
         {
-            var previousTopUp = await topUps.GetByIdAsync(new TopUpRequestId(previousTopUpId), ct);
-            var canReopenAwaitingTopUp = previousTopUp is not null &&
-                (previousTopUp.IsExceptionalConfirmation ||
-                 previousTopUp.Status is TopUpStatus.Pending or TopUpStatus.UnderReview or TopUpStatus.Rejected or TopUpStatus.Unresolved or TopUpStatus.ManuallyRefunded);
-            if (canReopenAwaitingTopUp)
+            var shouldCheckReopen = cart.Status == CartStatus.AwaitingTopUp ||
+                (cart.Status is CartStatus.Preparing or CartStatus.Ready && cart.ExpiresAtUtc <= DateTime.UtcNow) ||
+                (cart.Status == CartStatus.Ready && !cart.CanFreezeSalesSnapshot());
+            if (shouldCheckReopen)
+            {
+                var decision = await replacementStore.DecideSameCartReopenAsync(
+                    buyerId,
+                    FinancialScope.TarheElahi,
+                    id,
+                    cart.ReservationId,
+                    ct);
+                if (decision.Failure is not null)
+                {
+                    return Copy<CartResponse>(decision.Failure);
+                }
+
+                if (decision.CartToRelease is { } toRelease)
+                {
+                    var released = await replacementCoordinator.ReleaseCartAsync(toRelease, buyerId, ct);
+                    if (released.IsFailure)
+                    {
+                        return Copy<CartResponse>(released);
+                    }
+                }
+
+                cart = (await FindVisibleAsync(id, buyerId, ct))!;
+            }
+        }
+        else
+        {
+            if (cart.Status == CartStatus.AwaitingTopUp && cart.TopUpRequestId is Guid previousTopUpId)
+            {
+                var previousTopUp = await topUps.GetByIdAsync(new TopUpRequestId(previousTopUpId), ct);
+                var canReopenAwaitingTopUp = previousTopUp is not null &&
+                    (previousTopUp.IsExceptionalConfirmation ||
+                     previousTopUp.Status is TopUpStatus.Pending or TopUpStatus.UnderReview or TopUpStatus.Rejected or TopUpStatus.Unresolved or TopUpStatus.ManuallyRefunded);
+                if (canReopenAwaitingTopUp)
+                {
+                    var release = await pricing.TransitionAsync(
+                        new(cart.ReservationId, cart.BuyerExternalUserId),
+                        "release",
+                        ct);
+                    if (release.IsFailure)
+                    {
+                        return Copy<CartResponse>(release);
+                    }
+
+                    await store.FailAsync(id, buyerId, false, cart.ReservationId, ct);
+                    await store.RecordSynchronizationAsync(id, buyerId, true, null, cart.ReservationId, ct);
+                    cart = (await FindVisibleAsync(id, buyerId, ct))!;
+                }
+            }
+
+            if (cart.Status is CartStatus.Preparing or CartStatus.Ready && cart.ExpiresAtUtc <= DateTime.UtcNow)
+            {
+                var release = await pricing.TransitionAsync(
+                    new(cart.ReservationId, cart.BuyerExternalUserId),
+                    "release",
+                    ct);
+                if (release.IsFailure)
+                {
+                    return Copy<CartResponse>(release);
+                }
+
+                await store.FailAsync(id, buyerId, true, cart.ReservationId, ct);
+                await store.RecordSynchronizationAsync(id, buyerId, true, null, cart.ReservationId, ct);
+                cart = (await FindVisibleAsync(id, buyerId, ct))!;
+            }
+
+            if (cart.Status is CartStatus.Ready or CartStatus.AwaitingTopUp && !cart.CanFreezeSalesSnapshot())
             {
                 var release = await pricing.TransitionAsync(
                     new(cart.ReservationId, cart.BuyerExternalUserId),
@@ -187,38 +281,6 @@ public sealed class CartService(
                 await store.RecordSynchronizationAsync(id, buyerId, true, null, cart.ReservationId, ct);
                 cart = (await FindVisibleAsync(id, buyerId, ct))!;
             }
-        }
-
-        if (cart.Status is CartStatus.Preparing or CartStatus.Ready && cart.ExpiresAtUtc <= DateTime.UtcNow)
-        {
-            var release = await pricing.TransitionAsync(
-                new(cart.ReservationId, cart.BuyerExternalUserId),
-                "release",
-                ct);
-            if (release.IsFailure)
-            {
-                return Copy<CartResponse>(release);
-            }
-
-            await store.FailAsync(id, buyerId, true, cart.ReservationId, ct);
-            await store.RecordSynchronizationAsync(id, buyerId, true, null, cart.ReservationId, ct);
-            cart = (await FindVisibleAsync(id, buyerId, ct))!;
-        }
-
-        if (cart.Status is CartStatus.Ready or CartStatus.AwaitingTopUp && !cart.CanFreezeSalesSnapshot())
-        {
-            var release = await pricing.TransitionAsync(
-                new(cart.ReservationId, cart.BuyerExternalUserId),
-                "release",
-                ct);
-            if (release.IsFailure)
-            {
-                return Copy<CartResponse>(release);
-            }
-
-            await store.FailAsync(id, buyerId, false, cart.ReservationId, ct);
-            await store.RecordSynchronizationAsync(id, buyerId, true, null, cart.ReservationId, ct);
-            cart = (await FindVisibleAsync(id, buyerId, ct))!;
         }
 
         if (cart.Status is CartStatus.Failed or CartStatus.Expired)
