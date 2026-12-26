@@ -6,7 +6,7 @@ ByeMoney is a modular-monolith digital wallet. Use Persian for explanations, pla
 ## نقطهٔ ورود اسناد
 
 - نقشهٔ اسناد و وضعیت محیط‌ها: `docs/README.md`. اعداد و قواعد در سند تصمیم‌ها هستند.
-- برای هر تسک: همین قواعد + `TASKS.md`، سپس فقط بند D یا I مربوط. خواندن کامل سند تصمیم‌ها یا قرارداد اتصال برای هر تغییر لازم نیست.
+- برای هر تسک: همین قواعد و ردیف مربوط در `TASKS.md` یا `HOTFIXES.md`، سپس فقط بند D یا I مربوط. خواندن کامل سند تصمیم‌ها یا قرارداد اتصال برای هر تغییر لازم نیست.
 
 Prefer the smallest change that fully satisfies the requested work. Do not add speculative functionality or infrastructure. When a proposal is justified only by a possible future need, record it as deferred and implement only what the current task requires.
 
@@ -19,14 +19,14 @@ Prefer the smallest change that fully satisfies the requested work. Do not add s
 - **ترتیب اجرا:** اول باگ‌هایی که محتمل‌اند و پیامد مالی، امنیتی یا مسدودکنندهٔ کاربر دارند؛ سپس باگ‌های کم‌احتمال با پیامد جدی؛ باگ‌های نظری یا کم‌اثر مؤجل می‌شوند.
 - **ثبت صادقانه:** باگی که وقوع واقعی‌اش اثبات نشده، با برچسب «تأییدنشده» و همراه شاهد کد ثبت شود، نه به‌عنوان باگ قطعی. موردی که اصلاحش پرهزینه‌تر از احتمال وقوعش است، با ذکر دلیل مؤجل شود.
 - **اصلاح حداقلی:** کوچک‌ترین تغییری که مشکل واقعی را برطرف کند؛ بازسازی گسترده یا تغییر ساختار فقط وقتی که خودِ باگ واقعی آن را اقتضا کند.
-- **راه‌حل درست، نه میان‌بر و نه پیچیده:** «حداقلی» یعنی بدون زیرساخت و تعمیم اضافه، نه ارزان‌ترین راه. برای سادگی و کم‌هزینه‌بودن، کیفیت و روش اصولی فدا نشود. راه‌حل پیشنهادی باید ریشهٔ مشکل را اصولی حل کند. دور زدن مشکل با حذف داده، ضعیف‌کردن آزمون یا خاموش‌کردن قید، ممنوع است. اگر راه اصولی هزینه یا ریسک بیشتری دارد، همان را با دلیل پیشنهاد بده و کاربر تصمیم بگیرد؛ راه ارزان‌تر را فقط به‌عنوان گزینهٔ جایگزین، با ذکر ضعفش، بیاور. اگر بین این دو مردد بودی، خودت انتخاب نکن و پیش از اجرا از کاربر بپرس.
+- **راه‌حل درست، نه میان‌بر و نه پیچیده:** «حداقلی» یعنی بدون زیرساخت و تعمیم اضافه، نه ارزان‌ترین راه. برای سادگی و کم‌هزینه‌بودن، کیفیت و روش اصولی فدا نشود. راه‌حل پیشنهادی باید ریشهٔ مشکل را اصولی حل کند. دور زدن مشکل با حذف داده، ضعیف‌کردن آزمون یا خاموش‌کردن قید، ممنوع است. تصمیم فنی معمول با مجری است. برای ریسک یا هزینهٔ مهم خارج از توافق، دلیل و راه پیشنهادی را کوتاه بیان کن.
 
 ## Communication with the user (الزامی)
 
 - خروجی اجرایی کوتاه باشد: چند خط خلاصهٔ روند، اجرا و نتیجهٔ تحلیل، بدون کد. خروجی طولانی کاربر را گیج می‌کند.
-- پلن و تحلیل به‌صورت «کدام روش را انتخاب کرده‌ام و چرا» نوشته شود، نه «کدام خط یا فایل را تغییر می‌دهم». ارجاع به شناسهٔ بندهای اسناد یا شمارهٔ خط فقط به درخواست کاربر.
+- پلن و تحلیل به‌صورت «کدام روش را انتخاب کرده‌ام و چرا» نوشته شود، نه «کدام خط یا فایل را تغییر می‌دهم». ارجاع دقیق را برای تحویل کار به مجری، شاهد بازبینی یا درخواست کاربر بیاور.
 - کد تغییریافته در پاسخ نهایی بازتولید نشود مگر ضروری یا به درخواست کاربر؛ کاربر کدها را در فایل‌ها می‌بیند.
-- هر تسکی که حین کار دیده شد و خارج از دامنهٔ تسک جاری است، در بخش «یادداشت‌های خارج از اسکوپ» فایل `TASKS.md` ثبت شود و اجرا نشود. استثنا: مورد کوتاه و کم‌حجم (چند خط، بدون اثر مالی/معماری/API و بدون مهاجرت) همان لحظه انجام شود و نیازی به ثبت نیست.
+- هر تسکی که حین کار دیده شد و خارج از دامنهٔ تسک جاری است، در بخش «یادداشت‌های خارج از اسکوپ» فایل `TASKS.md` ثبت شود و اجرا نشود. باگ مستقل سایت تابع قواعد HOTFIXES است.
 
 ## Architecture
 
@@ -53,7 +53,7 @@ Prefer the smallest change that fully satisfies the requested work. Do not add s
 >    - ریپازیتوری‌ها و Storeها در لایه زیرساخت (Infrastructure) صرفاً متولی پایدارسازی و کوئری موجودیت‌های خود هستند.
 >    - منطق تجاری و محاسباتی، گردش کار خرید و کسر موجودی، ساخت رکوردهای Ledger و هماهنگی سرویس‌ها باید منحصراً در لایه Application قرار گیرد.
 > 4. **پروتکل بازبینی کد (Code Review Protocol):**
->    - در صورت درخواست بررسی (Review) توسط کاربر، صرفاً باید موارد نقض کلین‌کد، هاردکد ناموجه، SQL خام خارج از استثنای بند ۱، خطاهای لاجیک و معماری گزارش شده و راه‌حل رفع آن‌ها بدون پرگویی و خروجی‌های طولانی اضافه ارائه شود (مطابق `docs/prompts/code-review-prompt.md`).
+>    - طبق [راهنمای بازبینی](docs/prompts/code-review-prompt.md) فقط یافته‌های مستند و نتیجهٔ پذیرش را گزارش کن. برای یافته‌ها محل و شاهد لازم است.
 
 ## Implementation rules
 
@@ -83,17 +83,17 @@ Prefer the smallest change that fully satisfies the requested work. Do not add s
 - For testing and release work, read section D12 of `docs/architecture/ByeMoney-Decisions.md` and section I15 of `docs/integration/ByeMoney-Strapi-Integration.md`. Open work is only in `TASKS.md`.
 - Track existing TarhElahi master bugs in `HOTFIXES.md` for independent hotfix work or handoff to the TarhElahi developer. Track user-deferred ByeMoney work and approved integration-plan tasks in `TASKS.md`; do not mix the two. If an existing bug discovered during planned work cannot be fixed within the authorized scope, record it in `HOTFIXES.md` with evidence, responsible project, and acceptance criteria. Assign an individual only when explicitly designated by the project owner. Distinguish master, integration branches, and deployed versions; record fixes and validation without assuming publication.
 - Propose a branch name for an independent feature or a substantial change. Before creating a branch, check the current branch status. Do not create one from unmerged work unless the user explicitly asks.
-- **پلن و تأیید:** اگر تسک چند فایل را تغییر می‌دهد و ماهیت تحلیلی دارد (معماری، ساختار دیتابیس، API عمومی، چند ماژول، منطق مالی)، ابتدا پلن کوتاه بر پایهٔ روش پیشنهادی بده و منتظر تأیید کاربر بمان؛ پس از تأیید اجرا کن. تسک‌های کوچک و تک‌فایلی بدون پلن اجرا شوند.
+- طبق [روند مشترک](../CLAUDE.md#روند-اجرای-تسک) ریسک را از اثر تغییر تعیین کن. کار ساده و متوسط مجاز را همان‌جا تا تست و خودبازبینی پیش ببر. برای کار حساس فقط یک‌بار پلن را تأیید بگیر. در اجرای پلن تأییدشده فقط فرضیات مؤثر را با کد تطبیق بده.
 - مجوز اجرای یک تسک شامل تغییر کد در دامنهٔ همان تسک، ساخت و اعمال migration روی دیتابیس توسعه و اجرای آزمون‌های لازم است. فقط برای گسترش دامنه، حذف داده یا انتشار و تغییر محیط عملیاتی، در صورت نبود مجوز قبلی تأیید بگیر؛ مجوز قبلی را دوباره نپرس. محدودیت‌های دسترسی خود برنامه همچنان برقرارند.
-- **بازبینی تسک‌های مالی:** برای تسکی که فایل زیاد تغییر می‌دهد و تحلیلی/مالی است، پس از اجرا یک بازبینی مستقل با الگوی «پرامپت بازبینی تسک مالی» در `docs/prompts/code-review-prompt.md` انجام شود. بازبینی فقط گزارش می‌دهد و کد را تغییر نمی‌دهد.
-- **اولویت‌بندی TASKS:** `TASKS.md` بر اساس اولویت (P0 تا P4 و مؤجل) مرتب بماند و ردیف انجام‌شده بلافاصله حذف شود.
+- تمام تغییرات حساس از جمله مالی، حتی در یک فایل، پیش از پذیرش به [بازبینی مستقل و فقط‌خواندنی](docs/prompts/code-review-prompt.md) نیاز دارند. پس از اصلاح، بررسی به تغییرات و اثرشان محدود شود.
+- **اولویت‌بندی TASKS:** `TASKS.md` بر اساس اولویت (P0 تا P4 و مؤجل) مرتب بماند و ردیف پس از پذیرش همراه بخش متناظر پلن حذف شود.
 - When preparing a task prompt for another coding agent, state the goal and hard constraints, and link the relevant sections of the project documents. Leave implementation details to code inspection unless a specific approach has already been decided.
 
 ## TarhElahi / Strapi integration
 
 راهنمای مشترک اسناد در `docs/README.md` است. از ۱۴ دسامبر ۲۰۲۶ فرانت و بکِ سرور از شاخهٔ اتصال آمده‌اند و آن شاخه‌ها با `master` یکی شده‌اند. طبق تأیید مالک در ۲۰۲۶-۱۲-۲۴، هر سه سرویس از جمله .NET بای‌مانی و PostgreSQL روی Production مستقر هستند. کارهای باز اتصال فقط در `TASKS.md` و باگ مستقل همین سایت فقط در `HOTFIXES.md` نگهداری شوند. برای هات‌فیکس‌ها پروژهٔ مسئول را بنویسید و مسئول شخصی فقط با تعیین صریح مالک ثبت شود. برای هر شاخه سند تسک موازی نسازید. پس از اتمام، ردیف حذف شود. اگر رفتار کد عوض شد، بند تصمیم یا قرارداد همان رفتار به‌روز شود. گزارش آزمون و شرح کار تمام‌شده سند نمی‌شود.
 
-Before work that touches TarhElahi or Strapi, read:
+For TarhElahi or Strapi work, read only the relevant sections of:
 
 - `docs/integration/ByeMoney-Strapi-Integration.md`
 - `docs/architecture/ByeMoney-Decisions.md`

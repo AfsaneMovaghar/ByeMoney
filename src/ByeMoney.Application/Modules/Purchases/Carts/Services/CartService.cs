@@ -89,6 +89,15 @@ public sealed class CartService(
             return paid;
         }
 
+        var existing = await FindVisibleAsync(id, buyerId, ct);
+        Guid? expectedReservationId = null;
+        if (existing is { Status: CartStatus.Failed or CartStatus.Expired } &&
+            existing.CreatedByAdminUserId == adminUserId &&
+            existing.AdminFreeReason == freeReason?.Trim())
+        {
+            expectedReservationId = existing.ReservationId;
+        }
+
         var prepared = await PrepareCoreAsync(
             buyerId,
             id,
@@ -96,7 +105,7 @@ public sealed class CartService(
             user => Cart.CreateAdminOrder(id, buyerId, user.ExternalUserId, items, adminUserId, freeReason, FinancialScope.TarheElahi),
             enforceSingleActiveBuyerCart: false,
             replaceTarget: null,
-            expectedReservationId: null,
+            expectedReservationId: expectedReservationId,
             ct);
 
         // درخواست هم‌زمان یکسان ممکن است میان دو چک همین سبد را پرداخت کرده باشد؛ آن را تکرار موفق بدان.
@@ -247,17 +256,17 @@ public sealed class CartService(
         {
             if (cart.Status == CartStatus.AwaitingTopUp && cart.TopUpRequestId is Guid previousTopUpId)
             {
-                if (!expectedReservationId.HasValue || expectedReservationId.Value != cart.ReservationId)
-                {
-                    return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
-                }
-
                 var previousTopUp = await topUps.GetByIdAsync(new TopUpRequestId(previousTopUpId), ct);
                 var canReopenAwaitingTopUp = previousTopUp is not null &&
                     (previousTopUp.IsExceptionalConfirmation ||
                      previousTopUp.Status is TopUpStatus.Pending or TopUpStatus.UnderReview or TopUpStatus.Rejected or TopUpStatus.Unresolved or TopUpStatus.ManuallyRefunded);
                 if (canReopenAwaitingTopUp)
                 {
+                    if (!expectedReservationId.HasValue || expectedReservationId.Value != cart.ReservationId)
+                    {
+                        return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+                    }
+
                     var release = await pricing.TransitionAsync(
                         new(cart.ReservationId, cart.BuyerExternalUserId),
                         "release",

@@ -847,9 +847,14 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
         {
             using var requestScope = _provider.CreateScope();
             return await requestScope.ServiceProvider.GetRequiredService<CartService>()
-                .PrepareAsync(_buyer.Id.Value, cart.Id, ["a", "b"], "OFF", default);
+                .PrepareAsync(_buyer.Id.Value, cart.Id, [new("a", ProductItemType.Course, 1), new("b", ProductItemType.Course, 1)], "OFF", null, default, expectedReservationId: cart.ReservationId);
         }));
-        previews.Should().OnlyContain(x => x.IsSuccess && x.Value.CartId == cart.Id && x.Value.PriceInNoor == 270);
+        // طبق قرارداد H02: در سه درخواست هم‌زمان با همان نسخهٔ رزرو قبلی، دقیقاً درخواست برنده بازگشایی و قیمت تازه را می‌گیرد
+        // و درخواست‌های دیررس با نسخهٔ رزرو قدیمی نباید رزرو تازه را آزاد کنند (CART_CONFLICT).
+        previews.Where(x => x.IsSuccess)
+            .Should().ContainSingle(x => x.Value.CartId == cart.Id && x.Value.PriceInNoor == 270);
+        previews.Where(x => x.IsFailure)
+            .Should().OnlyContain(x => x.ErrorCode == CartErrorCodes.Conflict);
         var current = (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!;
         current.ReservationId.Should().NotBe(cart.ReservationId);
         (await Store.FindByTopUpAsync(previousTopUp, _buyer.Id.Value, default))!.Id.Should().Be(cart.Id);

@@ -220,7 +220,7 @@ public sealed class CartRefreshTests
         var service = new CartService(_store.Object, _pricing.Object, users.Object,
             Mock.Of<IWalletRepository>(), settings.Object, Mock.Of<ICoursePurchaseRepository>(), topUps.Object);
 
-        var result = await service.PrepareAsync(_buyer.Id.Value, cart.Id, ["course"], null, default);
+        var result = await service.PrepareAsync(_buyer.Id.Value, cart.Id, [new("course", ProductItemType.Course, 1)], null, null, default, expectedReservationId: cart.ReservationId);
 
         result.IsSuccess.Should().BeTrue();
         result.Value.Status.Should().Be("Ready");
@@ -280,7 +280,7 @@ public sealed class CartRefreshTests
         var service = new CartService(_store.Object, _pricing.Object, users.Object,
             Mock.Of<IWalletRepository>(), settings.Object, Mock.Of<ICoursePurchaseRepository>(), topUps.Object);
 
-        var result = await service.PrepareAsync(_buyer.Id.Value, cart.Id, ["course"], null, default);
+        var result = await service.PrepareAsync(_buyer.Id.Value, cart.Id, [new("course", ProductItemType.Course, 1)], null, null, default, expectedReservationId: cart.ReservationId);
 
         result.IsSuccess.Should().BeTrue();
         result.Value.Status.Should().Be("Ready");
@@ -388,7 +388,7 @@ public sealed class CartRefreshTests
         cart.Fail();
         cart.RecordSynchronization(true, null);
 
-        var second = await Service().PrepareAsync(_buyer.Id.Value, cart.Id, items, null, default);
+        var second = await Service().PrepareAsync(_buyer.Id.Value, cart.Id, items, null, null, default, expectedReservationId: cart.ReservationId);
         second.IsSuccess.Should().BeTrue();
         cart.RequestPostexPackaging.Should().BeFalse();
         cart.PackagingAmountInNoor.Should().Be(5m);
