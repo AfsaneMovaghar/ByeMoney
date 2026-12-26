@@ -370,7 +370,8 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
 
         // محاسبه کسری با نرخ نامعتبر باید Result ساختاریافته برگرداند، نه Exception
         var shortCart = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId, ["short"], null, FinancialScope.TarheElahi);
-        await db.Set<Cart>().Where(x => x.Id == readyCart.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, CartStatus.Failed));
+        await db.Set<Cart>().Where(x => x.Id == readyCart.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, CartStatus.Failed).SetProperty(x => x.Synchronized, true));
         (await Store.CreateAsync(shortCart, default)).IsSuccess.Should().BeTrue();
         shortCart = await Store.SetQuoteAsync(shortCart.Id, _buyer.Id.Value,
             [new("short", "دوره گران", wallet.WithdrawableBalance + 50, 0, 0, wallet.WithdrawableBalance + 50)],

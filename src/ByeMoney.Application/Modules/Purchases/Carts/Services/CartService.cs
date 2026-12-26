@@ -325,6 +325,11 @@ public sealed class CartService(
             }
         }
 
+        if (expectedReservationId.HasValue && cart.ReservationId != expectedReservationId.Value)
+        {
+            return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+        }
+
         if (cart.Status is CartStatus.Failed or CartStatus.Expired)
         {
             if (!expectedReservationId.HasValue || expectedReservationId.Value != cart.ReservationId)
