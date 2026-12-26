@@ -894,7 +894,9 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
 
         using var serviceScope = _provider.CreateScope();
         var service = serviceScope.ServiceProvider.GetRequiredService<CartService>();
-        var preview = await service.PrepareAsync(_buyer.Id.Value, cart.Id, ["a", "b"], "OFF", default);
+        var preview = await service.PrepareAsync(
+            _buyer.Id.Value, cart.Id, [new CartItemInput("a"), new CartItemInput("b")], "OFF",
+            replaceTarget: null, default, expectedReservationId: cart.ReservationId);
         preview.IsSuccess.Should().BeTrue();
         preview.Value.CartId.Should().Be(cart.Id);
         preview.Value.PriceInNoor.Should().Be(270);
@@ -954,7 +956,9 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
 
         using var serviceScope = _provider.CreateScope();
         var service = serviceScope.ServiceProvider.GetRequiredService<CartService>();
-        var preview = await service.PrepareAsync(_buyer.Id.Value, cart.Id, ["a", "b"], "OFF", default);
+        var preview = await service.PrepareAsync(
+            _buyer.Id.Value, cart.Id, [new CartItemInput("a"), new CartItemInput("b")], "OFF",
+            replaceTarget: null, default, expectedReservationId: cart.ReservationId);
         preview.IsSuccess.Should().BeTrue();
         preview.Value.PriceInNoor.Should().Be(270);
 
@@ -1194,7 +1198,9 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
         // مسیر ۱: کاربر در حالی که سبد هنوز AwaitingTopUp است مستقیماً PrepareAsync را صدا می‌زند
         using var serviceScope = _provider.CreateScope();
         var service = serviceScope.ServiceProvider.GetRequiredService<CartService>();
-        var preview = await service.PrepareAsync(_buyer.Id.Value, cart.Id, ["a", "b"], "OFF", default);
+        var preview = await service.PrepareAsync(
+            _buyer.Id.Value, cart.Id, [new CartItemInput("a"), new CartItemInput("b")], "OFF",
+            replaceTarget: null, default, expectedReservationId: cart.ReservationId);
         preview.IsSuccess.Should().BeTrue();
         preview.Value.CartId.Should().Be(cart.Id);
         preview.Value.PriceInNoor.Should().Be(270);
@@ -1257,7 +1263,9 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
 
         using var serviceScope = _provider.CreateScope();
         var service = serviceScope.ServiceProvider.GetRequiredService<CartService>();
-        var preview = await service.PrepareAsync(_buyer.Id.Value, cart.Id, ["a", "b"], "OFF", default);
+        var preview = await service.PrepareAsync(
+            _buyer.Id.Value, cart.Id, [new CartItemInput("a"), new CartItemInput("b")], "OFF",
+            replaceTarget: null, default, expectedReservationId: failedCart.ReservationId);
         preview.IsSuccess.Should().BeTrue();
         preview.Value.PriceInNoor.Should().Be(270);
 
@@ -1357,7 +1365,7 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
         var service = scope.ServiceProvider.GetRequiredService<CartService>();
         var newId = Guid.NewGuid();
 
-        var target = new CheckoutReplaceTarget("cart", oldCart.Id, ExpectedStatus: "Ready");
+        var target = new CheckoutReplaceTarget("cart", oldCart.Id, ExpectedStatus: "Ready", ExpectedReservationId: oldCart.ReservationId);
         var failedReplace = await service.PrepareAsync(_buyer.Id.Value, newId, [new CartItemInput("b")], null, target, default);
         failedReplace.IsFailure.Should().BeTrue();
         failedReplace.ErrorCode.Should().Be(CartErrorCodes.Unavailable);
@@ -1419,7 +1427,7 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
 
         var nextId = Guid.NewGuid();
         var nextPrepare = await service.PrepareAsync(
-            _buyer.Id.Value, nextId, [new CartItemInput("b")], null, new("cart", cart.Id, ExpectedStatus: "Ready"), default);
+            _buyer.Id.Value, nextId, [new CartItemInput("b")], null, new("cart", cart.Id, ExpectedStatus: "Ready", ExpectedReservationId: cart.ReservationId), default);
         nextPrepare.IsSuccess.Should().BeTrue();
         (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!.Status.Should().Be(CartStatus.Failed);
         _pricing.Verify(x => x.TransitionAsync(
@@ -1448,7 +1456,7 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
         var service = scope.ServiceProvider.GetRequiredService<CartService>();
         var nextId = Guid.NewGuid();
         var result = await service.PrepareAsync(
-            _buyer.Id.Value, nextId, [new CartItemInput("b")], null, new("cart", stale.Id, ExpectedStatus: "Ready"), default);
+            _buyer.Id.Value, nextId, [new CartItemInput("b")], null, new("cart", stale.Id, ExpectedStatus: "Ready", ExpectedReservationId: stale.ReservationId), default);
 
         result.IsSuccess.Should().BeTrue();
         var oldAfter = (await Store.FindAsync(stale.Id, _buyer.Id.Value, default))!;
@@ -1482,7 +1490,10 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
         using var scope = _provider.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<CartService>();
         var reopened = await service.PrepareAsync(
-            _buyer.Id.Value, failed.Id, [new CartItemInput("a")], "OFF", new("cart", active.Id, ExpectedStatus: "Ready"), default);
+            _buyer.Id.Value, failed.Id, [new CartItemInput("a")], "OFF",
+            new("cart", active.Id, ExpectedStatus: "Ready", ExpectedReservationId: active.ReservationId),
+            default,
+            expectedReservationId: failed.ReservationId);
 
         reopened.IsSuccess.Should().BeTrue();
         reopened.Value.Status.Should().Be("Ready");
@@ -1502,7 +1513,7 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
 
         var blocked = await service.PrepareAsync(
             _buyer.Id.Value, newId, [new CartItemInput("c")], null,
-            new("cart", cart.Id, ExpectedStatus: "AwaitingTopUp", ExpectedTopUpRequestId: cart.TopUpRequestId), default);
+            new("cart", cart.Id, ExpectedStatus: "AwaitingTopUp", ExpectedTopUpRequestId: cart.TopUpRequestId, ExpectedReservationId: cart.ReservationId), default);
         blocked.IsFailure.Should().BeTrue();
         blocked.ErrorCode.Should().Be(CartErrorCodes.Conflict);
 
@@ -1556,7 +1567,7 @@ public sealed partial class CartPostgresTests : IAsyncLifetime
         var newId = Guid.NewGuid();
         var prepared = await service.PrepareAsync(
             _buyer.Id.Value, newId, [new CartItemInput("new-course")], null,
-            new("cart", oldCart.Id, ExpectedStatus: "AwaitingTopUp", ExpectedTopUpRequestId: oldTopUpId), default);
+            new("cart", oldCart.Id, ExpectedStatus: "AwaitingTopUp", ExpectedTopUpRequestId: oldTopUpId, ExpectedReservationId: oldCart.ReservationId), default);
 
         prepared.IsSuccess.Should().BeTrue();
         prepared.Value.CartId.Should().Be(newId);

@@ -110,6 +110,11 @@ public sealed class BatchHandler(ICurrentUserService current, IUserRepository us
                 var created = await store.CreateAsync(candidate, ct);
                 if (!created.IsSuccess)
                 {
+                    if (created.ErrorCode is CartErrorCodes.BatchUnavailable or CartErrorCodes.Unavailable)
+                    {
+                        return Error(503, CartErrorCodes.BatchUnavailable, created.ErrorMessage ?? CartErrors.Unavailable);
+                    }
+
                     return Error(409, created.ErrorCode ?? CartErrorCodes.BatchConflict, CartErrors.Conflict);
                 }
                 fresh = ReferenceEquals(candidate, created.Value);

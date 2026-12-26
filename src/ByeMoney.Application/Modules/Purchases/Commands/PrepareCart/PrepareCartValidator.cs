@@ -47,5 +47,9 @@ public sealed class PrepareCartValidator : AbstractValidator<PrepareCartCommand>
         RuleFor(x => x.ReplaceTarget)
             .Must(CheckoutReplaceTarget.IsValid)
             .WithMessage(CartErrors.Invalid);
+
+        RuleFor(x => x.ExpectedReservationId)
+            .Must(id => id is null || id.Value != Guid.Empty)
+            .WithMessage(CartErrors.Invalid);
     }
 }

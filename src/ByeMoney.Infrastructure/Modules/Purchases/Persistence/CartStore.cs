@@ -93,11 +93,19 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                         : Conflict();
                 }
 
-                if (cart.CreatedByAdminUserId is null &&
-                    (await CheckoutBatchStore.ActiveBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct) ||
-                     await CheckoutBatchStore.ReleaseBlockedBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct)))
+                if (cart.CreatedByAdminUserId is null)
                 {
-                    return Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout);
+                    if (await CheckoutBatchStore.ActiveBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct) ||
+                        await CheckoutBatchStore.ReleaseBlockedBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct))
+                    {
+                        return Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout);
+                    }
+
+                    // پیش از تأیید آزادسازی سبد بستهٔ قبلی، ساخت سبد تازه مجاز نیست.
+                    if (await CheckoutBatchStore.UnsyncedClosedCarts(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct))
+                    {
+                        return Result<Cart>.Failure(CartErrors.Unavailable, CartErrorCodes.Unavailable);
+                    }
                 }
 
                 db.Add(cart);
@@ -187,7 +195,7 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                 var cart = await db.Set<Cart>().SingleAsync(x => x.Id == id && x.BuyerId == new UserId(buyerId), ct);
                 if (cart.ReservationId != reservationId)
                 {
-                    return Result<Cart>.Success(cart);
+                    return Conflict();
                 }
 
                 if (cart.Status is not (CartStatus.Failed or CartStatus.Expired) || !cart.Synchronized)
@@ -204,11 +212,19 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                     }
                 }
 
-                if (cart.CreatedByAdminUserId is null &&
-                    (await CheckoutBatchStore.ActiveBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct) ||
-                     await CheckoutBatchStore.ReleaseBlockedBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct)))
+                if (cart.CreatedByAdminUserId is null)
                 {
-                    return Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout);
+                    if (await CheckoutBatchStore.ActiveBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct) ||
+                        await CheckoutBatchStore.ReleaseBlockedBatches(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct))
+                    {
+                        return Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout);
+                    }
+
+                    // پیش از تأیید آزادسازی سبد بستهٔ قبلی، بازگشایی سبد دیگر مجاز نیست.
+                    if (await CheckoutBatchStore.UnsyncedClosedCarts(db, cart.BuyerId, cart.ScopeId).AnyAsync(ct))
+                    {
+                        return Result<Cart>.Failure(CartErrors.Unavailable, CartErrorCodes.Unavailable);
+                    }
                 }
 
                 cart.Reopen();

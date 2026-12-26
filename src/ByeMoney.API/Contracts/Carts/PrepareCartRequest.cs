@@ -7,4 +7,5 @@ public sealed record PrepareCartRequest(
     Guid CartId,
     CartItemInput[]? Items = null,
     string? CouponCode = null,
-    CheckoutReplaceTarget? ReplaceTarget = null);
+    CheckoutReplaceTarget? ReplaceTarget = null,
+    Guid? ExpectedReservationId = null);

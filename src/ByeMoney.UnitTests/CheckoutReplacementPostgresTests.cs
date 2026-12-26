@@ -166,7 +166,7 @@ public sealed partial class CartPostgresTests
             .ReturnsAsync((CheckoutBatch b, CancellationToken _) => BuildReserved(b));
 
         var handler = NewBatchHandler(remote.Object);
-        var target = new CheckoutReplaceTarget("cart", oldCart.Id, ExpectedStatus: "AwaitingTopUp", ExpectedTopUpRequestId: oldCart.TopUpRequestId);
+        var target = new CheckoutReplaceTarget("cart", oldCart.Id, ExpectedStatus: "AwaitingTopUp", ExpectedTopUpRequestId: oldCart.TopUpRequestId, ExpectedReservationId: oldCart.ReservationId);
         var result = await handler.Handle(new BatchRequest(
             BatchAction.Checkout, Guid.NewGuid(), Items: BatchSelectionItems(), Coupon: "OFF", ReplaceTarget: target), default);
 
@@ -511,7 +511,7 @@ public sealed partial class CartPostgresTests
         SetupCartPrepareSuccess("race-cart-new");
 
         var before = await Financials();
-        var target = new CheckoutReplaceTarget("cart", oldCart.Id, ExpectedStatus: "AwaitingTopUp", ExpectedTopUpRequestId: oldTopUpId);
+        var target = new CheckoutReplaceTarget("cart", oldCart.Id, ExpectedStatus: "AwaitingTopUp", ExpectedTopUpRequestId: oldTopUpId, ExpectedReservationId: oldCart.ReservationId);
 
         var replaceTask = Task.Run(() => NewCartService().PrepareAsync(
             _buyer.Id.Value, Guid.NewGuid(), [new CartItemInput("race-cart-new")], null, target, default));

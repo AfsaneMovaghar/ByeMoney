@@ -58,7 +58,8 @@ public sealed class CartService(
         CartItemInput[] items,
         string? code,
         CheckoutReplaceTarget? replaceTarget,
-        CancellationToken ct) =>
+        CancellationToken ct,
+        Guid? expectedReservationId = null) =>
         PrepareCoreAsync(
             buyerId,
             id,
@@ -66,6 +67,7 @@ public sealed class CartService(
             user => Cart.Create(id, buyerId, user.ExternalUserId, items, code, FinancialScope.TarheElahi),
             enforceSingleActiveBuyerCart: true,
             replaceTarget,
+            expectedReservationId,
             ct);
 
     /// <summary>
@@ -94,6 +96,7 @@ public sealed class CartService(
             user => Cart.CreateAdminOrder(id, buyerId, user.ExternalUserId, items, adminUserId, freeReason, FinancialScope.TarheElahi),
             enforceSingleActiveBuyerCart: false,
             replaceTarget: null,
+            expectedReservationId: null,
             ct);
 
         // درخواست هم‌زمان یکسان ممکن است میان دو چک همین سبد را پرداخت کرده باشد؛ آن را تکرار موفق بدان.
@@ -136,6 +139,7 @@ public sealed class CartService(
         Func<User, Cart> createCart,
         bool enforceSingleActiveBuyerCart,
         CheckoutReplaceTarget? replaceTarget,
+        Guid? expectedReservationId,
         CancellationToken ct)
     {
         var user = await users.GetByIdAsync(new UserId(buyerId), ct);
@@ -158,6 +162,15 @@ public sealed class CartService(
         if (courseExternalIds.Length > 0 && await purchases.HasPurchasedAnyAsync(new UserId(buyerId), courseExternalIds, ct: ct))
         {
             return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+        }
+
+        if (expectedReservationId.HasValue)
+        {
+            var expectedCart = await FindVisibleAsync(id, buyerId, ct);
+            if (expectedCart is null || expectedCart.ReservationId != expectedReservationId.Value)
+            {
+                return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+            }
         }
 
         if (enforceSingleActiveBuyerCart && replacementCoordinator is not null)
@@ -195,6 +208,11 @@ public sealed class CartService(
         }
 
         var cart = created.Value;
+        if (expectedReservationId.HasValue && cart.ReservationId != expectedReservationId.Value)
+        {
+            return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+        }
+
         if (replacementStore is not null && replacementCoordinator is not null)
         {
             var shouldCheckReopen = cart.Status == CartStatus.AwaitingTopUp ||
@@ -206,7 +224,7 @@ public sealed class CartService(
                     buyerId,
                     FinancialScope.TarheElahi,
                     id,
-                    cart.ReservationId,
+                    expectedReservationId,
                     ct);
                 if (decision.Failure is not null)
                 {
@@ -229,6 +247,11 @@ public sealed class CartService(
         {
             if (cart.Status == CartStatus.AwaitingTopUp && cart.TopUpRequestId is Guid previousTopUpId)
             {
+                if (!expectedReservationId.HasValue || expectedReservationId.Value != cart.ReservationId)
+                {
+                    return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+                }
+
                 var previousTopUp = await topUps.GetByIdAsync(new TopUpRequestId(previousTopUpId), ct);
                 var canReopenAwaitingTopUp = previousTopUp is not null &&
                     (previousTopUp.IsExceptionalConfirmation ||
@@ -252,6 +275,11 @@ public sealed class CartService(
 
             if (cart.Status is CartStatus.Preparing or CartStatus.Ready && cart.ExpiresAtUtc <= DateTime.UtcNow)
             {
+                if (!expectedReservationId.HasValue || expectedReservationId.Value != cart.ReservationId)
+                {
+                    return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+                }
+
                 var release = await pricing.TransitionAsync(
                     new(cart.ReservationId, cart.BuyerExternalUserId),
                     "release",
@@ -268,6 +296,11 @@ public sealed class CartService(
 
             if (cart.Status is CartStatus.Ready or CartStatus.AwaitingTopUp && !cart.CanFreezeSalesSnapshot())
             {
+                if (!expectedReservationId.HasValue || expectedReservationId.Value != cart.ReservationId)
+                {
+                    return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+                }
+
                 var release = await pricing.TransitionAsync(
                     new(cart.ReservationId, cart.BuyerExternalUserId),
                     "release",
@@ -285,6 +318,11 @@ public sealed class CartService(
 
         if (cart.Status is CartStatus.Failed or CartStatus.Expired)
         {
+            if (!expectedReservationId.HasValue || expectedReservationId.Value != cart.ReservationId)
+            {
+                return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+            }
+
             await SynchronizeAsync(id, buyerId, ct);
             var synchronized = await FindVisibleAsync(id, buyerId, ct);
             if (synchronized?.ReservationId == cart.ReservationId && !synchronized.Synchronized)
@@ -292,7 +330,7 @@ public sealed class CartService(
                 return Result<CartResponse>.Failure(CartErrors.Unavailable, CartErrorCodes.Unavailable);
             }
 
-            var reopened = await store.ReopenAsync(id, buyerId, cart.ReservationId, ct);
+            var reopened = await store.ReopenAsync(id, buyerId, expectedReservationId.Value, ct);
             if (reopened.IsFailure)
             {
                 return Copy<CartResponse, Cart>(reopened);
@@ -792,7 +830,8 @@ public sealed class CartService(
             topUp?.GatewayResultKind,
             MapShippingOrigin(cart),
             MapShippingAddress(cart),
-            cart.ShippingAddress?.Version));
+            cart.ShippingAddress?.Version,
+            cart.ReservationId));
     }
 
     private static ShippingOriginView? MapShippingOrigin(Cart cart)

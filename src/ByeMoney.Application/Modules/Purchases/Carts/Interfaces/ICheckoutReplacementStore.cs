@@ -24,6 +24,6 @@ public interface ICheckoutReplacementStore
         Guid buyerId,
         string scopeId,
         Guid cartId,
-        Guid reservationId,
+        Guid? expectedReservationId,
         CancellationToken ct);
 }

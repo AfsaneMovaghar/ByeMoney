@@ -9,4 +9,5 @@ public sealed record PrepareCartCommand(
     Guid CartId,
     CartItemInput[]? Items = null,
     string? CouponCode = null,
-    CheckoutReplaceTarget? ReplaceTarget = null) : IRequest<Result<CartResponse>>;
+    CheckoutReplaceTarget? ReplaceTarget = null,
+    Guid? ExpectedReservationId = null) : IRequest<Result<CartResponse>>;

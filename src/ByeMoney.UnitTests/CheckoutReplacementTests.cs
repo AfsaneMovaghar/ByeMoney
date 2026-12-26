@@ -23,14 +23,18 @@ public sealed class CheckoutReplacementTests
     [Fact]
     public void ReplaceTargetValidation_EnforcesTypeIdAndVersionRules()
     {
+        var reservationId = Guid.NewGuid();
         CheckoutReplaceTarget.IsValid(null).Should().BeTrue();
-        CheckoutReplaceTarget.IsValid(new("cart", Guid.NewGuid())).Should().BeTrue();
-        CheckoutReplaceTarget.IsValid(new("cart", Guid.NewGuid(), ExpectedStatus: "Ready")).Should().BeTrue();
-        CheckoutReplaceTarget.IsValid(new("cart", Guid.NewGuid(), QuoteVersion: Guid.NewGuid())).Should().BeFalse();
-        CheckoutReplaceTarget.IsValid(new("cart", Guid.Empty)).Should().BeFalse();
-        CheckoutReplaceTarget.IsValid(new("cart", Guid.NewGuid(), ExpectedStatus: "Paid")).Should().BeFalse();
+        CheckoutReplaceTarget.IsValid(new("cart", Guid.NewGuid(), ExpectedReservationId: reservationId)).Should().BeTrue();
+        CheckoutReplaceTarget.IsValid(new("cart", Guid.NewGuid(), ExpectedStatus: "Ready", ExpectedReservationId: reservationId)).Should().BeTrue();
+        CheckoutReplaceTarget.IsValid(new("cart", Guid.NewGuid())).Should().BeFalse();
+        CheckoutReplaceTarget.IsValid(new("cart", Guid.NewGuid(), ExpectedReservationId: Guid.Empty)).Should().BeFalse();
+        CheckoutReplaceTarget.IsValid(new("cart", Guid.NewGuid(), QuoteVersion: Guid.NewGuid(), ExpectedReservationId: reservationId)).Should().BeFalse();
+        CheckoutReplaceTarget.IsValid(new("cart", Guid.Empty, ExpectedReservationId: reservationId)).Should().BeFalse();
+        CheckoutReplaceTarget.IsValid(new("cart", Guid.NewGuid(), ExpectedStatus: "Paid", ExpectedReservationId: reservationId)).Should().BeFalse();
         CheckoutReplaceTarget.IsValid(new("batch", Guid.NewGuid(), QuoteVersion: null, ExpectedStatus: "Preparing")).Should().BeTrue();
         CheckoutReplaceTarget.IsValid(new("batch", Guid.NewGuid(), QuoteVersion: Guid.NewGuid(), ExpectedStatus: "AwaitingTopUp")).Should().BeTrue();
+        CheckoutReplaceTarget.IsValid(new("batch", Guid.NewGuid(), QuoteVersion: Guid.NewGuid(), ExpectedReservationId: reservationId)).Should().BeFalse();
         CheckoutReplaceTarget.IsValid(new("batch", Guid.NewGuid(), ExpectedStatus: "Finalizing")).Should().BeFalse();
         CheckoutReplaceTarget.IsValid(new("order", Guid.NewGuid())).Should().BeFalse();
     }
@@ -93,16 +97,37 @@ public sealed class CheckoutReplacementTests
         var items = new[] { new BatchItem("course", "c1", 1) };
 
         (await batchValidator.ValidateAsync(new BatchRequest(
-            BatchAction.Preview, Items: items, ReplaceTarget: new("cart", Guid.NewGuid())))).IsValid.Should().BeFalse();
+            BatchAction.Preview, Items: items, ReplaceTarget: new("cart", Guid.NewGuid(), ExpectedReservationId: Guid.NewGuid())))).IsValid.Should().BeFalse();
 
         (await batchValidator.ValidateAsync(new BatchRequest(
-            BatchAction.Checkout, Id: Guid.NewGuid(), Items: items, ReplaceTarget: new("cart", Guid.NewGuid(), QuoteVersion: Guid.NewGuid())))).IsValid.Should().BeFalse();
+            BatchAction.Checkout, Id: Guid.NewGuid(), Items: items, ReplaceTarget: new("cart", Guid.NewGuid(), QuoteVersion: Guid.NewGuid(), ExpectedReservationId: Guid.NewGuid())))).IsValid.Should().BeFalse();
+
+        (await batchValidator.ValidateAsync(new BatchRequest(
+            BatchAction.Checkout, Id: Guid.NewGuid(), Items: items, ReplaceTarget: new("cart", Guid.NewGuid())))).IsValid.Should().BeFalse();
+
+        (await batchValidator.ValidateAsync(new BatchRequest(
+            BatchAction.Checkout, Id: Guid.NewGuid(), Items: items, ReplaceTarget: new("cart", Guid.NewGuid(), ExpectedReservationId: Guid.NewGuid())))).IsValid.Should().BeTrue();
 
         (await batchValidator.ValidateAsync(new BatchRequest(
             BatchAction.Checkout, Id: Guid.NewGuid(), Items: items, ReplaceTarget: new("batch", Guid.NewGuid(), QuoteVersion: Guid.NewGuid())))).IsValid.Should().BeTrue();
 
+        (await batchValidator.ValidateAsync(new BatchRequest(
+            BatchAction.Checkout, Id: Guid.NewGuid(), Items: items, ReplaceTarget: new("batch", Guid.NewGuid(), QuoteVersion: Guid.NewGuid(), ExpectedReservationId: Guid.NewGuid())))).IsValid.Should().BeFalse();
+
         (await cartValidator.ValidateAsync(new PrepareCartCommand(
             Guid.NewGuid(), [new("c1")], null, new("batch", Guid.NewGuid(), QuoteVersion: Guid.NewGuid())))).IsValid.Should().BeTrue();
+
+        (await cartValidator.ValidateAsync(new PrepareCartCommand(
+            Guid.NewGuid(), [new("c1")], null, new("cart", Guid.NewGuid())))).IsValid.Should().BeFalse();
+
+        (await cartValidator.ValidateAsync(new PrepareCartCommand(
+            Guid.NewGuid(), [new("c1")], null, new("cart", Guid.NewGuid(), ExpectedReservationId: Guid.NewGuid())))).IsValid.Should().BeTrue();
+
+        (await cartValidator.ValidateAsync(new PrepareCartCommand(
+            Guid.NewGuid(), [new("c1")], null, ExpectedReservationId: Guid.Empty))).IsValid.Should().BeFalse();
+
+        (await cartValidator.ValidateAsync(new PrepareCartCommand(
+            Guid.NewGuid(), [new("c1")], null, ExpectedReservationId: Guid.NewGuid()))).IsValid.Should().BeTrue();
 
         (await cartValidator.ValidateAsync(new PrepareCartCommand(
             Guid.NewGuid(), [new("c1")], null, new("invalid", Guid.NewGuid())))).IsValid.Should().BeFalse();
@@ -191,5 +216,42 @@ public sealed class CheckoutReplacementTests
         var cancelFinalizing = await handler.Handle(new BatchRequest(BatchAction.Cancel, Id: batch.Id), default);
         cancelFinalizing.Status.Should().Be(409);
         cancelFinalizing.Error!.Code.Should().Be(CartErrorCodes.BatchConflict);
+    }
+
+    [Fact]
+    public async Task BatchHandler_MapsCreateAsyncUnavailableTo503InsteadOf409()
+    {
+        var buyer = User.CreateInitial("handler-create-unavailable");
+        var current = new Mock<ICurrentUserService>();
+        current.SetupGet(x => x.UserId).Returns(buyer.Id.Value);
+        var users = new Mock<IUserRepository>();
+        users.Setup(x => x.GetByIdAsync(buyer.Id, It.IsAny<CancellationToken>())).ReturnsAsync(buyer);
+
+        var batchStore = new Mock<ICheckoutBatchStore>();
+        batchStore.Setup(x => x.CreateAsync(It.IsAny<CheckoutBatch>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<CheckoutBatch>.Failure(CartErrors.Unavailable, CartErrorCodes.BatchUnavailable));
+
+        var replacementStore = new Mock<ICheckoutReplacementStore>();
+        replacementStore.Setup(x => x.DecideAsync(buyer.Id.Value, FinancialScope.TarheElahi, "batch", It.IsAny<Guid>(), It.IsAny<CheckoutReplaceTarget?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CheckoutReplacementState(Failure: null));
+
+        var coordinator = new CheckoutReplacementCoordinator(
+            replacementStore.Object,
+            Mock.Of<ICartStore>(),
+            Mock.Of<ICartPricingClient>(),
+            Mock.Of<IBatchReservations>(),
+            Mock.Of<IBatchTransaction>(),
+            NullLogger<CheckoutReplacementCoordinator>.Instance);
+
+        var remote = new Mock<IBatchReservations>();
+        var processor = new BatchProcessor(batchStore.Object, Mock.Of<IBatchTransaction>(), remote.Object, NullLogger<BatchProcessor>.Instance);
+        var handler = new BatchHandler(current.Object, users.Object, batchStore.Object, remote.Object, processor, coordinator, NullLogger<BatchHandler>.Instance);
+
+        var result = await handler.Handle(new BatchRequest(
+            BatchAction.Checkout, Id: Guid.NewGuid(), Items: [new("product", "p1", 1), new("product", "p2", 1)]), default);
+
+        result.Status.Should().Be(503);
+        result.Error!.Code.Should().Be(CartErrorCodes.BatchUnavailable);
+        remote.Verify(x => x.Prepare(It.IsAny<CheckoutBatch>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

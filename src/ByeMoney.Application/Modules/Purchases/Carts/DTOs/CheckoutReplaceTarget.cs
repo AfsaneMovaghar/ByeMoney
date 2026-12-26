@@ -8,7 +8,8 @@ public sealed record CheckoutReplaceTarget(
     Guid Id,
     Guid? QuoteVersion = null,
     string? ExpectedStatus = null,
-    Guid? ExpectedTopUpRequestId = null)
+    Guid? ExpectedTopUpRequestId = null,
+    Guid? ExpectedReservationId = null)
 {
     public const string CartType = "cart";
     public const string BatchType = "batch";
@@ -28,14 +29,17 @@ public sealed record CheckoutReplaceTarget(
         if (string.Equals(target.Type, CartType, StringComparison.Ordinal))
         {
             return target.QuoteVersion is null &&
+                   target.ExpectedReservationId is { } reservationId &&
+                   reservationId != Guid.Empty &&
                    (target.ExpectedStatus is null ||
                     target.ExpectedStatus is "Preparing" or "Ready" or "AwaitingTopUp");
         }
 
         if (string.Equals(target.Type, BatchType, StringComparison.Ordinal))
         {
-            return target.ExpectedStatus is null ||
-                   target.ExpectedStatus is "Preparing" or "Ready" or "AwaitingTopUp";
+            return target.ExpectedReservationId is null &&
+                   (target.ExpectedStatus is null ||
+                    target.ExpectedStatus is "Preparing" or "Ready" or "AwaitingTopUp");
         }
 
         return false;

@@ -100,14 +100,8 @@ public sealed class CheckoutReplacementStore(IServiceScopeFactory scopes) : IChe
             return new CheckoutReplacementState(Failure: null, BatchToRelease: releasePendingBatch);
         }
 
-        var unsyncedCart = await db.Set<Cart>()
+        var unsyncedCart = await CheckoutBatchStore.UnsyncedClosedCarts(db, buyer, scopeId)
             .AsNoTracking()
-            .Where(x => x.BuyerId == buyer &&
-                        x.ScopeId == scopeId &&
-                        x.CreatedByAdminUserId == null &&
-                        x.CheckoutBatchId == null &&
-                        !x.Synchronized &&
-                        (x.Status == CartStatus.Failed || x.Status == CartStatus.Expired))
             .OrderBy(x => x.UpdatedAtUtc)
             .ThenBy(x => x.Id)
             .FirstOrDefaultAsync(ct);
@@ -123,7 +117,7 @@ public sealed class CheckoutReplacementStore(IServiceScopeFactory scopes) : IChe
         Guid buyerId,
         string scopeId,
         Guid cartId,
-        Guid reservationId,
+        Guid? expectedReservationId,
         CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
@@ -139,9 +133,22 @@ public sealed class CheckoutReplacementStore(IServiceScopeFactory scopes) : IChe
                                        x.BuyerId == buyer &&
                                        x.ScopeId == scopeId &&
                                        x.CheckoutBatchId == null, ct);
-        if (cart is null || cart.ReservationId != reservationId || cart.Status == CartStatus.Paid)
+        if (cart is null)
         {
-            return new CheckoutReplacementState(Failure: null);
+            return new CheckoutReplacementState(Result.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict));
+        }
+
+        if (cart.Status == CartStatus.Paid)
+        {
+            return expectedReservationId.HasValue && cart.ReservationId != expectedReservationId.Value
+                ? new CheckoutReplacementState(Result.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict))
+                : new CheckoutReplacementState(Failure: null);
+        }
+
+        // بازگشایی یا بستن همان سبد تنها با نسخهٔ رزرو صریحِ ارسالی کلاینت مجاز است.
+        if (expectedReservationId is not { } version || version == Guid.Empty || cart.ReservationId != version)
+        {
+            return new CheckoutReplacementState(Result.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict));
         }
 
         if (cart.Status is CartStatus.Failed or CartStatus.Expired)
@@ -236,7 +243,9 @@ public sealed class CheckoutReplacementStore(IServiceScopeFactory scopes) : IChe
         if (replaceTarget is null ||
             !string.Equals(replaceTarget.Type, CheckoutReplaceTarget.CartType, StringComparison.Ordinal) ||
             replaceTarget.Id != activeCartId ||
-            replaceTarget.QuoteVersion is not null)
+            replaceTarget.QuoteVersion is not null ||
+            replaceTarget.ExpectedReservationId is not { } expectedReservationId ||
+            expectedReservationId == Guid.Empty)
         {
             return new CheckoutReplacementState(Result.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout));
         }
@@ -249,7 +258,7 @@ public sealed class CheckoutReplacementStore(IServiceScopeFactory scopes) : IChe
                                        x.ScopeId == scopeId &&
                                        x.CreatedByAdminUserId == null &&
                                        x.CheckoutBatchId == null, ct);
-        if (cart is null)
+        if (cart is null || cart.ReservationId != expectedReservationId)
         {
             return new CheckoutReplacementState(Result.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout));
         }
@@ -450,6 +459,9 @@ public sealed class CheckoutReplacementStore(IServiceScopeFactory scopes) : IChe
                 cart.CreatedByAdminUserId.HasValue ||
                 cart.CheckoutBatchId.HasValue ||
                 cart.Status is not (CartStatus.Failed or CartStatus.Expired) ||
+                target.ExpectedReservationId is not { } expectedReservationId ||
+                expectedReservationId == Guid.Empty ||
+                cart.ReservationId != expectedReservationId ||
                 cart.TopUpRequestId != target.ExpectedTopUpRequestId)
             {
                 return new CheckoutReplacementState(Result.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout));
