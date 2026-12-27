@@ -8,4 +8,4 @@ public sealed record AdminOrderListItem(
     string CarrierReturnStatus = "None",
     string CarrierAlertStatus = "None",
     string ClosedParcelRefundStatus = "None",
-    bool NeedsShipment = false);
+    bool NeedsShipment = false, OrderCheckoutBatch? SharedCheckout = null, string? ShippingOriginLabel = null);

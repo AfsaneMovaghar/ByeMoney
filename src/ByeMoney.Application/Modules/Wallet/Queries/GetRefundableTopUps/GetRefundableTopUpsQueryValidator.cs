@@ -10,6 +10,8 @@ public sealed class GetRefundableTopUpsQueryValidator : AbstractValidator<GetRef
         RuleLevelCascadeMode = CascadeMode.Stop;
         ClassLevelCascadeMode = CascadeMode.Stop;
 
+        RuleFor(x => x.Search).MaximumLength(50).WithMessage(NoorWithdrawalErrors.InvalidTopUpSearch);
+
         RuleFor(x => x.UserExternalId)
             .Must(value => !string.IsNullOrWhiteSpace(value))
             .WithMessage(NoorWithdrawalErrors.InvalidUser)

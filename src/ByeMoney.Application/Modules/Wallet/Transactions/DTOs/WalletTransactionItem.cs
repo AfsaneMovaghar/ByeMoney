@@ -12,4 +12,4 @@ public sealed record WalletTransactionItem(
     DateTime CreatedAtUtc,
     string? OrderId,
     string? TopUpId,
-    string? PaymentMethod = null);
+    string? PaymentMethod = null, string? ClientReferenceCode = null);

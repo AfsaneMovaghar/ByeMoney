@@ -13,6 +13,7 @@
   <data name="Conflict" xml:space="preserve"><value>وضعیت کیف پول یا خروج هم‌زمان تغییر کرد؛ دوباره بررسی کنید.</value></data>
   <data name="InvalidOperationId" xml:space="preserve"><value>شناسهٔ عملیات معتبر نیست.</value></data>
   <data name="InvalidWithdrawalId" xml:space="preserve"><value>شناسهٔ خروج نور معتبر نیست.</value></data>
+  <data name="InvalidTopUpSearch" xml:space="preserve"><value>شناسهٔ جستجوی شارژ حداکثر ۵۰ نویسه دارد.</value></data>
   <data name="InvalidUser" xml:space="preserve"><value>شناسهٔ کاربر الزامی است.</value></data>
   <data name="InvalidKind" xml:space="preserve"><value>نوع خروج نور معتبر نیست.</value></data>
   <data name="TopUpRequired" xml:space="preserve"><value>برای استرداد پرداخت تکراری، شارژ مربوط الزامی است.</value></data>

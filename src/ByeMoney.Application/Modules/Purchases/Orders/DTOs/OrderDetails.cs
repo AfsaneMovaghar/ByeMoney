@@ -13,11 +13,12 @@ public record OrderDetails(
     decimal ShippingRegularRefundInNoor = 0m,
     decimal ShippingGiftRefundInNoor = 0m,
     decimal? ReferenceRialPerNoorAtPurchaseTime = null,
-    Guid? CheckoutBatchId = null)
+    Guid? CheckoutBatchId = null, OrderCheckoutBatch? SharedCheckout = null, string? ShippingOriginLabel = null,
+    string? ShippingOriginId = null)
 {
     public OrderListItem ToListItem() => new(
         OrderId, SourceType, CartId, CreatedAtUtc, UpdatedAtUtc, FinancialStatus,
         DeliveryStatus, FinalAmountInNoor, ItemCount,
         OrderCarrierReturnStatus.For(this),
-        ReferenceRialPerNoorAtPurchaseTime);
+        ReferenceRialPerNoorAtPurchaseTime, SharedCheckout, ShippingOriginLabel);
 }

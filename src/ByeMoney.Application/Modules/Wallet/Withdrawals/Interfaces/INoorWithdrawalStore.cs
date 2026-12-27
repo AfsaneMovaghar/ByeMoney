@@ -37,7 +37,7 @@ public interface INoorWithdrawalStore
 
     /// <summary>شارژهای تأییدشدهٔ دارای نرخ ثبت‌شدهٔ یک کاربر، جدیدترین اول؛ مبنای انتخاب در استرداد.</summary>
     Task<IReadOnlyList<RefundableTopUpResponse>> ListRefundableTopUpsAsync(
-        string userExternalId, int limit, string scopeId, CancellationToken ct);
+        string userExternalId, int limit, string scopeId, CancellationToken ct, string? search = null);
 
     Task<IReadOnlyList<NoorWithdrawalResponse>> ListAsync(
         NoorWithdrawalStatus? status, string? userExternalId, int limit, string scopeId, CancellationToken ct);

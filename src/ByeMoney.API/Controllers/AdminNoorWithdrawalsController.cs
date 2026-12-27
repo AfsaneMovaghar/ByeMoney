@@ -50,9 +50,9 @@ public sealed class AdminNoorWithdrawalsController(
     [ProducesResponseType(typeof(IReadOnlyList<RefundableTopUpResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<RefundableTopUpResponse>>> RefundableTopUps(
         [FromQuery] string userExternalId,
-        CancellationToken ct)
+        CancellationToken ct, [FromQuery] string? search = null)
     {
-        return Ok(await sender.Send(new GetRefundableTopUpsQuery(userExternalId), ct));
+        return Ok(await sender.Send(new GetRefundableTopUpsQuery(userExternalId, search), ct));
     }
 
     [HttpGet("{withdrawalId:guid}")]

@@ -14,4 +14,4 @@ public sealed record WalletTransactionRow(
     decimal GiftAmountNoor,
     DateTime CreatedAtUtc,
     Guid? OrderCartId,
-    PaymentMethod? PaymentMethod = null);
+    PaymentMethod? PaymentMethod = null, string? ClientReferenceCode = null);

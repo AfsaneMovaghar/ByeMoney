@@ -15,7 +15,7 @@ public sealed record ClassifiedOrderSearch(
     string NormalizedTerm,
     bool AllowOrderPrefixMatch,
     Guid? ExactOrderGuid,
-    IReadOnlyList<string> PhoneVariants);
+    IReadOnlyList<string> PhoneVariants, string? PaymentTerm = null);
 
 public static class OrderSearchNormalization
 {
@@ -58,6 +58,16 @@ public static class OrderSearchNormalization
     }
 
     public static ClassifiedOrderSearch Classify(string? search, string? legacyOrderSearch = null)
+    {
+        var classified = ClassifyCore(search, legacyOrderSearch);
+        var term = NormalizeDigits(search).Trim();
+        if (term.Length is >= 1 and <= 50 && !term.Any(char.IsWhiteSpace) &&
+            !term.StartsWith('#') && !OrderPrefixes.Any(p => term.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+            return classified with { PaymentTerm = term };
+        return classified;
+    }
+
+    private static ClassifiedOrderSearch ClassifyCore(string? search, string? legacyOrderSearch)
     {
         var raw = !string.IsNullOrWhiteSpace(search) ? search : null;
         if (raw is null)

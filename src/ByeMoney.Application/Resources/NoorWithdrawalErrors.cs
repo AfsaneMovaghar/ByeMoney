@@ -18,6 +18,7 @@ public static class NoorWithdrawalErrors
     public static string Conflict => Get(nameof(Conflict));
     public static string InvalidOperationId => Get(nameof(InvalidOperationId));
     public static string InvalidWithdrawalId => Get(nameof(InvalidWithdrawalId));
+    public static string InvalidTopUpSearch => Get(nameof(InvalidTopUpSearch));
     public static string InvalidUser => Get(nameof(InvalidUser));
     public static string InvalidKind => Get(nameof(InvalidKind));
     public static string TopUpRequired => Get(nameof(TopUpRequired));

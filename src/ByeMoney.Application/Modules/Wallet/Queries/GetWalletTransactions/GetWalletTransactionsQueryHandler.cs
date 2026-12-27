@@ -52,6 +52,6 @@ public sealed class GetWalletTransactionsQueryHandler(
             row.CreatedAtUtc,
             orderId,
             topUpId,
-            paymentMethod);
+            paymentMethod, row.ClientReferenceCode);
     }
 }
