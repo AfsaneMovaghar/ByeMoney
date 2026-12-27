@@ -11,4 +11,4 @@ public sealed record RefundableTopUpResponse(
     decimal AmountRial,
     decimal RialPerNoor,
     DateTime? ConfirmedAtUtc,
-    bool HasActiveRefund);
+    bool HasActiveRefund, string? BankReferenceNumber = null);

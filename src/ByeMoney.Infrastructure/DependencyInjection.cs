@@ -52,6 +52,7 @@ public static class DependencyInjection
         services.AddScoped<BatchProcessor>();
         services.AddSingleton<BatchRecoverySignal>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.Carts.Interfaces.ICheckoutBatchStore, CheckoutBatchStore>();
+        services.AddScoped<ByeMoney.Application.Modules.Purchases.Carts.Interfaces.ICheckoutReplacementStore, CheckoutReplacementStore>();
         services.AddHostedService<CartRecoveryBackgroundService>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces.IPhysicalCancellationStore, PhysicalCancellationStore>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces.IClosedParcelRefundStore, ClosedParcelRefundStore>();

@@ -51,6 +51,7 @@ public sealed class GetAdminOrderCountsQueryHandler(IOrderReader reader, ICurren
         foreach (var row in rows)
         {
             if (!OrderPaging.MatchesBaseFilters(row.Details, baseFilter)) continue;
+            if (!OrderPaging.MatchesShippingOrigin(row.Details, request.Filter.ShippingOriginId)) continue;
             if (!OrderPaging.MatchesClassifiedSearch(row, classified, buyers)) continue;
             if (legacyOrder is not null && !OrderPaging.MatchesClassifiedSearch(row, legacyOrder, buyers)) continue;
 

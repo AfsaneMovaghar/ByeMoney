@@ -34,9 +34,16 @@ public sealed class CheckoutBatchStore(ApplicationDbContext db) : ICheckoutBatch
         }
 
         if (await ActiveCarts(db, batch.BuyerId, batch.ScopeId).AnyAsync(ct) ||
-            await ActiveBatches(db, batch.BuyerId, batch.ScopeId).AnyAsync(ct))
+            await ActiveBatches(db, batch.BuyerId, batch.ScopeId).AnyAsync(ct) ||
+            await ReleaseBlockedBatches(db, batch.BuyerId, batch.ScopeId).AnyAsync(ct))
         {
             return Result<CheckoutBatch>.Conflict(CartErrors.Conflict, CartErrorCodes.ActiveCheckout);
+        }
+
+        // پیش از تأیید آزادسازی سبد بستهٔ قبلی، ثبت خرید گروهی تازه مجاز نیست.
+        if (await UnsyncedClosedCarts(db, batch.BuyerId, batch.ScopeId).AnyAsync(ct))
+        {
+            return Result<CheckoutBatch>.Failure(CartErrors.Unavailable, CartErrorCodes.BatchUnavailable);
         }
 
         db.Add(batch);
@@ -93,11 +100,24 @@ public sealed class CheckoutBatchStore(ApplicationDbContext db) : ICheckoutBatch
             (x.Status == CheckoutBatchStatus.Preparing || x.Status == CheckoutBatchStatus.Ready ||
              x.Status == CheckoutBatchStatus.AwaitingTopUp || x.Status == CheckoutBatchStatus.Finalizing));
 
+    internal static IQueryable<CheckoutBatch> ReleaseBlockedBatches(ApplicationDbContext db, UserId buyerId, string scopeId) =>
+        db.Set<CheckoutBatch>().Where(x => x.BuyerId == buyerId && x.ScopeId == scopeId &&
+            x.Status != CheckoutBatchStatus.Paid &&
+            (x.SyncStatus == CheckoutBatchSyncStatus.ReleasePending ||
+             x.SyncStatus == CheckoutBatchSyncStatus.ManualReview));
+
     internal static IQueryable<Cart> ActiveCarts(ApplicationDbContext db, UserId buyerId, string scopeId) =>
         db.Set<Cart>().Where(x => x.BuyerId == buyerId && x.ScopeId == scopeId &&
             x.CreatedByAdminUserId == null &&
             (x.Status == CartStatus.Preparing || x.Status == CartStatus.Ready ||
              x.Status == CartStatus.AwaitingTopUp));
+
+    internal static IQueryable<Cart> UnsyncedClosedCarts(ApplicationDbContext db, UserId buyerId, string scopeId) =>
+        db.Set<Cart>().Where(x => x.BuyerId == buyerId && x.ScopeId == scopeId &&
+            x.CreatedByAdminUserId == null &&
+            x.CheckoutBatchId == null &&
+            !x.Synchronized &&
+            (x.Status == CartStatus.Failed || x.Status == CartStatus.Expired));
 
     private IQueryable<CheckoutBatch> Batches() => db.Set<CheckoutBatch>().AsNoTracking().Include(x => x.Groups);
 

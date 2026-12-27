@@ -6,6 +6,8 @@ public static class CartErrorCodes
     public const string Conflict = "CART_CONFLICT";
     public const string BatchConflict = "BATCH_CONFLICT";
     public const string ActiveCheckout = "ACTIVE_CHECKOUT";
+    public const string BatchReplaced = "BATCH_REPLACED";
+    public const string BatchUnavailable = "BATCH_UNAVAILABLE";
     public const string RouteChanged = "ROUTE_CHANGED";
     public const string NotFound = "CART_NOT_FOUND";
     public const string InsufficientBalance = "CART_INSUFFICIENT_BALANCE";

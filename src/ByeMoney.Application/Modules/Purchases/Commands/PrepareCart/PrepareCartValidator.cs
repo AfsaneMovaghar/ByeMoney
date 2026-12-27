@@ -1,4 +1,5 @@
 using ByeMoney.Application.Modules.Purchases.Carts.Constants;
+using ByeMoney.Application.Modules.Purchases.Carts.DTOs;
 using ByeMoney.Domain.Modules.Purchases;
 using FluentValidation;
 
@@ -41,6 +42,14 @@ public sealed class PrepareCartValidator : AbstractValidator<PrepareCartCommand>
             .MaximumLength(100)
             .WithMessage(CartErrors.Invalid)
             .Must(code => code is null || !string.IsNullOrWhiteSpace(code))
+            .WithMessage(CartErrors.Invalid);
+
+        RuleFor(x => x.ReplaceTarget)
+            .Must(CheckoutReplaceTarget.IsValid)
+            .WithMessage(CartErrors.Invalid);
+
+        RuleFor(x => x.ExpectedReservationId)
+            .Must(id => id is null || id.Value != Guid.Empty)
             .WithMessage(CartErrors.Invalid);
     }
 }

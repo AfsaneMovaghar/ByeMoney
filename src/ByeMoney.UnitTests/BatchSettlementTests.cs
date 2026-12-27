@@ -104,6 +104,32 @@ public sealed class BatchSettlementTests
     }
 
     [Fact]
+    public void GatewayReferenceIsSharedAcrossPaidOrdersWithoutChangingOrderProjection()
+    {
+        var batch = NewBatch();
+        SetQuote(batch);
+        var funds = Funds(batch, 160);
+        var topUp = BatchSettlement.Apply(batch, null, funds).Charge!;
+        topUp.ConfirmGateway("batch-reference", "123456789012", "SEP").IsSuccess.Should().BeTrue();
+        funds.Wallet.Wallet.ApplyCredit(105);
+        BatchSettlement.Apply(batch, topUp, funds);
+        var payments = BatchSettlement.Apply(batch, topUp, funds).Payments!;
+        var snapshot = new ByeMoney.Application.Modules.Purchases.Orders.DTOs.OrderSnapshot(
+            payments.Select(p => p.Order!).ToArray(), [topUp],
+            payments.SelectMany(p => p.Purchases).ToArray(),
+            [new ByeMoney.Application.Modules.Purchases.Orders.DTOs.OrderBuyer(batch.BuyerId.Value, batch.BuyerExternalUserId, "Buyer", null)],
+            payments.SelectMany(p => p.PhysicalPurchases).ToArray(), []);
+        var admin = ByeMoney.Application.Modules.Purchases.Orders.Services.OrderMapping.Build(snapshot, true);
+        var customer = ByeMoney.Application.Modules.Purchases.Orders.Services.OrderMapping.Build(snapshot);
+        admin.Should().HaveCount(3).And.OnlyContain(r => r.GatewayTopUps!.Single().Id == topUp.Id);
+        admin.Select(r => (r.Details.OrderId, r.Details.FinancialStatus, r.Details.FinalAmountInNoor))
+            .Should().BeEquivalentTo(customer.Select(r => (r.Details.OrderId, r.Details.FinancialStatus, r.Details.FinalAmountInNoor)));
+        ByeMoney.Application.Modules.Purchases.Orders.Services.OrderPaging.Page(admin,
+            new ByeMoney.Application.Modules.Purchases.Orders.DTOs.OrderFilter(), search: "123456789012")
+            .Items.Should().HaveCount(3);
+    }
+
+    [Fact]
     public void ExceptionalCreditNeverTriggersPurchase()
     {
         var b = NewBatch();

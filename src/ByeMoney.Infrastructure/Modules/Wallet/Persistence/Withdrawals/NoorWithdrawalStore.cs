@@ -104,20 +104,26 @@ public sealed class NoorWithdrawalStore(ApplicationDbContext db) : INoorWithdraw
     }
 
     public async Task<IReadOnlyList<RefundableTopUpResponse>> ListRefundableTopUpsAsync(
-        string userExternalId, int limit, string scopeId, CancellationToken ct)
+        string userExternalId, int limit, string scopeId, CancellationToken ct, string? search = null)
     {
         var userIds = db.Set<User>()
             .Where(u => u.ExternalUserId == userExternalId)
             .Select(u => u.Id);
 
-        var topUps = await db.Set<TopUpRequest>()
+        var query = db.Set<TopUpRequest>()
             .AsNoTracking()
             .Where(t => userIds.Contains(t.UserId) &&
                 t.ScopeId == scopeId &&
                 t.Status == TopUpStatus.Confirmed &&
                 t.AmountRial != null &&
-                t.RialPerNoorSnapshot != null)
-            .OrderByDescending(t => t.ConfirmedAtUtc)
+                t.RialPerNoorSnapshot != null);
+        var term = ByeMoney.Application.Modules.Purchases.Orders.Services.OrderSearchNormalization.NormalizeDigits(search).Trim();
+        var clientTerm = term.ToUpperInvariant();
+        if (term.Length > 0)
+            query = query.Where(t => t.ClientReferenceCode.Contains(clientTerm) ||
+                (t.PaymentMethod == PaymentMethod.Gateway &&
+                    (t.ExternalTransactionId == term || t.BankReferenceNumber == term)));
+        var topUps = await query.OrderByDescending(t => t.ConfirmedAtUtc)
             .ThenByDescending(t => t.Id)
             .Take(limit)
             .ToListAsync(ct);
@@ -139,7 +145,7 @@ public sealed class NoorWithdrawalStore(ApplicationDbContext db) : INoorWithdraw
                 t.AmountRial!.Value,
                 t.RialPerNoorSnapshot!.Value,
                 t.ConfirmedAtUtc,
-                refundedIds.Contains(t.Id)))
+                refundedIds.Contains(t.Id), t.PaymentMethod == PaymentMethod.Gateway ? t.BankReferenceNumber : null))
             .ToList();
     }
 

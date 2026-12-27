@@ -166,6 +166,28 @@ public sealed class AdminOrderUnifiedSearchTests
     }
 
     [Fact]
+    public void GatewaySearchMatchesExactReferenceAndKeepsOrderStatusUnchanged()
+    {
+        var buyer = new UserId(Guid.NewGuid());
+        var cart = Cart.Create(Guid.NewGuid(), buyer.Value, "buyer", ["c1"], null, FinancialScope.TarheElahi);
+        cart.SetQuote([new CartQuoteItem("c1", "Course", 100, 0, 0, 100)]);
+        var topUp = TopUpRequest.CreateGateway(buyer, 100, 1000, FinancialScope.TarheElahi);
+        cart.AwaitTopUp(topUp.Id.Value);
+        topUp.AttachToCart(cart.Id);
+        topUp.ConfirmGateway("CaseSensitiveRef", "001234567890", "SEP").IsSuccess.Should().BeTrue();
+
+        var snapshot = new OrderSnapshot([cart], [topUp], [], [new OrderBuyer(buyer.Value, "buyer", "User", null)], [], []);
+        var admin = OrderMapping.Build(snapshot, includeAdminResolutionDetails: true);
+        var customer = OrderMapping.Build(snapshot);
+        admin.Single().Details.FinancialStatus.Should().Be(customer.Single().Details.FinancialStatus);
+        customer.Single().GatewayTopUps.Should().BeNull();
+        foreach (var query in new[] { topUp.ClientReferenceCode.ToLowerInvariant(), "CaseSensitiveRef", "۰۰۱۲۳۴۵۶۷۸۹۰" })
+            OrderPaging.Page(admin, new OrderFilter(), search: query).Items.Should().ContainSingle();
+        OrderPaging.Page(admin, new OrderFilter(), search: "casesensitiveref").Items.Should().BeEmpty();
+        OrderPaging.Page(admin, new OrderFilter(), search: "001234").Items.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ValidatorsRejectOverlongSearch()
     {
         var tooLong = new string('a', 101);

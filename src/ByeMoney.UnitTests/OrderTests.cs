@@ -393,6 +393,31 @@ public sealed class OrderTests
     }
 
     [Fact]
+    public async Task AdminOrderListIncludesStoredOriginForSingleOriginCart()
+    {
+        var cart = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId,
+            [new CartItemInput("book", ProductItemType.Product, 1)], null, FinancialScope.TarheElahi);
+        cart.SetQuote([new CartQuoteItem("book", "Book", 50m, 0m, 0m, 50m, ProductItemType.Product, null, 1)],
+            shippingAddress: new ShippingAddress("v1", "P", "C", null, "Street 1", "R", "09120000000"),
+            shippingOriginId: "tabriz", shippingOriginLabel: "تبریز");
+        var digitalCart = QuotedCart();
+        var snapshot = Snapshot([cart, digitalCart], [], []);
+        var reader = new Mock<IOrderReader>();
+        reader.Setup(item => item.ReadAsync(null, null, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(snapshot);
+        var user = new Mock<ICurrentUserService>();
+        user.SetupGet(item => item.UserId).Returns(Guid.NewGuid());
+
+        var page = await new GetAdminOrdersQueryHandler(reader.Object, user.Object)
+            .Handle(new GetAdminOrdersQuery(new AdminOrderFilter()), default);
+
+        page.Items.Single(item => item.CartId == cart.Id).ShippingOriginLabel.Should().Be("تبریز");
+        page.Items.Single(item => item.CartId == digitalCart.Id).ShippingOriginLabel.Should().BeNull();
+        OrderMapping.Build(snapshot).Single(row => row.Details.CartId == cart.Id)
+            .Details.ShippingOriginLabel.Should().BeNull();
+    }
+
+    [Fact]
     public async Task AdminDetailsRejectsMissingIdentityUnknownOrderAndMalformedId()
     {
         var reader = new Mock<IOrderReader>();

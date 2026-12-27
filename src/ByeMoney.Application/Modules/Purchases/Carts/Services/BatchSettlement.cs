@@ -54,13 +54,8 @@ public static class BatchSettlement
         {
             if (top.Status != TopUpStatus.Pending || top.IsUnderReview)
             {
-                var reason = top.IsExceptionalConfirmation ? "TOPUP_EXCEPTIONAL" : top.Status switch
-                {
-                    TopUpStatus.Rejected => "TOPUP_REJECTED",
-                    TopUpStatus.ManuallyRefunded => "TOPUP_REFUNDED",
-                    _ => "TOPUP_REVIEW"
-                };
-                b.Close(reason == "TOPUP_REVIEW" ? CheckoutBatchStatus.Review : CheckoutBatchStatus.Failed, reason);
+                var (status, reason) = CloseOutcomeForTopUp(top);
+                b.Close(status, reason);
             }
             return new();
         }
@@ -79,6 +74,36 @@ public static class BatchSettlement
             throw new InvalidOperationException();
         }
         return new(Payments: CartPayment.ApplyBatch(b, version, funds.Wallet, funds.System, funds.Rate));
+    }
+
+    public static (CheckoutBatchStatus Status, string ReasonCode) CloseOutcomeForTopUp(TopUpRequest top)
+    {
+        if (top.IsExceptionalConfirmation)
+        {
+            return (CheckoutBatchStatus.Failed, "TOPUP_EXCEPTIONAL");
+        }
+
+        if (top.Status == TopUpStatus.ManuallyRefunded)
+        {
+            return (CheckoutBatchStatus.Failed, "TOPUP_REFUNDED");
+        }
+
+        if (top.IsUnderReview || top.Status is TopUpStatus.UnderReview or TopUpStatus.Unresolved)
+        {
+            return (CheckoutBatchStatus.Review, "TOPUP_REVIEW");
+        }
+
+        if (top.Status == TopUpStatus.Rejected)
+        {
+            return (CheckoutBatchStatus.Failed, "TOPUP_REJECTED");
+        }
+
+        if (top.Status == TopUpStatus.Pending)
+        {
+            return (CheckoutBatchStatus.Failed, CartErrorCodes.BatchReplaced);
+        }
+
+        return (CheckoutBatchStatus.Review, "TOPUP_REVIEW");
     }
 }
 

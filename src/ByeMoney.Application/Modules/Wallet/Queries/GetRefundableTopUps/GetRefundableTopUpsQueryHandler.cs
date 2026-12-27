@@ -9,5 +9,5 @@ public sealed class GetRefundableTopUpsQueryHandler(INoorWithdrawalStore store) 
     IRequestHandler<GetRefundableTopUpsQuery, IReadOnlyList<RefundableTopUpResponse>>
 {
     public Task<IReadOnlyList<RefundableTopUpResponse>> Handle(GetRefundableTopUpsQuery request, CancellationToken ct) =>
-        store.ListRefundableTopUpsAsync(request.UserExternalId.Trim(), GetRefundableTopUpsQuery.MaxResults, FinancialScope.TarheElahi, ct);
+        store.ListRefundableTopUpsAsync(request.UserExternalId.Trim(), GetRefundableTopUpsQuery.MaxResults, FinancialScope.TarheElahi, ct, request.Search);
 }

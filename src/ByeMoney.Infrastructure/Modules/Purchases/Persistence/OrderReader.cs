@@ -4,6 +4,8 @@ using ByeMoney.Application.Modules.Purchases.Orders.Services;
 using System.Data;
 using ByeMoney.Domain.Modules.Identity.Users;
 using ByeMoney.Domain.Modules.Purchases;
+using ByeMoney.Domain.Modules.Wallet.Accounts;
+using ByeMoney.Domain.Modules.Wallet.Ledgers;
 using ByeMoney.Domain.Modules.Wallet.TopUps;
 using ByeMoney.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +38,15 @@ public sealed class OrderReader(ApplicationDbContext db) : IOrderReader
             users = users.Where(user => user.ExternalUserId == buyerExternalUserId);
         }
 
+        var paymentTerm = search?.PaymentTerm;
+        var clientTerm = paymentTerm?.ToUpperInvariant();
+        var referenceOwners = db.Set<TopUpRequest>().AsNoTracking()
+            .Where(t => paymentTerm != null && t.ScopeId == scopeId &&
+                t.PaymentMethod == PaymentMethod.Gateway &&
+                (t.ClientReferenceCode == clientTerm ||
+                 t.ExternalTransactionId == paymentTerm || t.BankReferenceNumber == paymentTerm))
+            .Select(t => t.UserId);
+
         if (search?.Kind == OrderSearchKind.Phone && search.PhoneVariants.Count > 0)
         {
             var v0 = search.PhoneVariants[0];
@@ -43,14 +54,14 @@ public sealed class OrderReader(ApplicationDbContext db) : IOrderReader
             var v2 = search.PhoneVariants.Count > 2 ? search.PhoneVariants[2] : v0;
             var v3 = search.PhoneVariants.Count > 3 ? search.PhoneVariants[3] : v0;
             users = users.Where(user =>
-                user.Phone != null &&
-                (user.Phone.Contains(v0) || user.Phone.Contains(v1) || user.Phone.Contains(v2) || user.Phone.Contains(v3)));
+                referenceOwners.Contains(user.Id) || (user.Phone != null &&
+                (user.Phone.Contains(v0) || user.Phone.Contains(v1) || user.Phone.Contains(v2) || user.Phone.Contains(v3))));
         }
         else if (search?.Kind == OrderSearchKind.BuyerName && !string.IsNullOrEmpty(search.NormalizedTerm))
         {
             var lowerTerm = search.NormalizedTerm.ToLowerInvariant();
             users = users.Where(user =>
-                ((user.FirstName ?? "") + " " + (user.LastName ?? ""))
+                referenceOwners.Contains(user.Id) || ((user.FirstName ?? "") + " " + (user.LastName ?? ""))
                     .Replace("ي", "ی")
                     .Replace("ك", "ک")
                     .ToLower()
@@ -80,7 +91,7 @@ public sealed class OrderReader(ApplicationDbContext db) : IOrderReader
         var physicalPurchasesQuery = db.Set<PhysicalProductPurchase>().AsNoTracking()
             .Where(purchase => userIds.Contains(purchase.BuyerId) && purchase.ScopeId == scopeId);
 
-        if (exactGuid.HasValue)
+        if (exactGuid.HasValue && (paymentTerm is null || !await referenceOwners.AnyAsync(ct)))
         {
             var g = exactGuid.Value;
             var topUpId = new TopUpRequestId(g);
@@ -93,6 +104,16 @@ public sealed class OrderReader(ApplicationDbContext db) : IOrderReader
         }
 
         var carts = await cartsQuery.AsSplitQuery().ToListAsync(ct);
+        var batchIds = carts.Where(cart => cart.CheckoutBatchId.HasValue)
+            .Select(cart => cart.CheckoutBatchId!.Value).Distinct().ToArray();
+        var paidCheckoutBatches = batchIds.Length == 0
+            ? new Dictionary<Guid, OrderCheckoutBatch>()
+            : await db.Set<CheckoutBatch>().AsNoTracking()
+                .Where(batch => batchIds.Contains(batch.Id) && batch.ScopeId == scopeId &&
+                    cartOwners.Contains(batch.BuyerId) && batch.Status == CheckoutBatchStatus.Paid &&
+                    batch.Totals != null)
+                .Select(batch => new OrderCheckoutBatch(batch.Id, batch.Groups.Count, batch.Totals!.PriceInNoor))
+                .ToDictionaryAsync(batch => batch.Id, ct);
         var topUps = await topUpsQuery.ToListAsync(ct);
         var purchases = await purchasesQuery.ToListAsync(ct);
         var physicalPurchases = await physicalPurchasesQuery.ToListAsync(ct);
@@ -111,6 +132,41 @@ public sealed class OrderReader(ApplicationDbContext db) : IOrderReader
         await transaction.CommitAsync(ct);
         return new OrderSnapshot(
             carts, topUps, purchases, buyers, physicalPurchases, cancellations,
-            closedParcelRefunds, settledOrderIds.ToHashSet(StringComparer.Ordinal));
+            closedParcelRefunds, settledOrderIds.ToHashSet(StringComparer.Ordinal), paidCheckoutBatches);
+    }
+
+    public async Task<IReadOnlyList<OrderPurchaseLedgerDebit>> ReadPurchaseLedgerDebitsAsync(
+        string scopeId,
+        Guid buyerId,
+        IReadOnlyCollection<string> referenceIds,
+        CancellationToken ct)
+    {
+        if (referenceIds.Count == 0)
+        {
+            return [];
+        }
+
+        var userId = new UserId(buyerId);
+        var refs = referenceIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return await db.Set<LedgerEntry>().AsNoTracking()
+            .Join(
+                db.Set<Account>().AsNoTracking()
+                    .Where(account =>
+                        account.Type == AccountType.User &&
+                        account.UserId == userId &&
+                        account.ScopeId == scopeId),
+                entry => entry.AccountId,
+                account => account.Id,
+                (entry, _) => entry)
+            .Where(entry =>
+                entry.ReferenceType == LedgerReferenceType.Purchase &&
+                entry.Amount < 0 &&
+                entry.ReferenceId != null &&
+                refs.Contains(entry.ReferenceId))
+            .Select(entry => new OrderPurchaseLedgerDebit(
+                entry.ReferenceId!,
+                entry.BalanceType,
+                -entry.Amount))
+            .ToListAsync(ct);
     }
 }

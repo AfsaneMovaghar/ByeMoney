@@ -11,4 +11,6 @@ public sealed record AdminOrderDetails(
     string? CreatedByAdminExternalUserId = null,
     string? AdminFreeReason = null,
     ShippingOriginView? ShippingOrigin = null,
-    decimal? ActualCarrierCostIrr = null);
+    decimal? ActualCarrierCostIrr = null,
+    IReadOnlyList<AdminOrderGatewayTopUp>? GatewayTopUps = null,
+    AdminOrderPaymentBreakdown? PaymentBreakdown = null);

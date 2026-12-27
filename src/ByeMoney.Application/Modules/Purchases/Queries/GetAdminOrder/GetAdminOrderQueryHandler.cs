@@ -31,6 +31,16 @@ public sealed class GetAdminOrderQueryHandler(IOrderReader reader, ICurrentUserS
             ? snapshot.Buyers.SingleOrDefault(item => item.Id == adminUserId)?.ExternalUserId
             : null;
 
+        AdminOrderPaymentBreakdown? paymentBreakdown = null;
+        var breakdownRefIds = OrderMapping.GetPaymentBreakdownReferenceIds(snapshot, row.BuyerId, row.Details);
+        if (breakdownRefIds.Count > 0)
+        {
+            var purchaseDebits = await reader.ReadPurchaseLedgerDebitsAsync(
+                FinancialScope.TarheElahi, row.BuyerId, breakdownRefIds, ct);
+            paymentBreakdown = OrderMapping.BuildPaymentBreakdown(
+                snapshot, row.BuyerId, row.Details, purchaseDebits ?? []);
+        }
+
         return new AdminOrderDetails(
             buyer.ExternalUserId,
             string.IsNullOrWhiteSpace(buyer.DisplayName) ? null : buyer.DisplayName,
@@ -39,7 +49,11 @@ public sealed class GetAdminOrderQueryHandler(IOrderReader reader, ICurrentUserS
             createdByAdmin,
             cart?.AdminFreeReason,
             MapShippingOrigin(cart),
-            cart?.ActualCarrierCostIrr);
+            cart?.ActualCarrierCostIrr,
+            row.GatewayTopUps?.Select(t => new AdminOrderGatewayTopUp(t.Id.Value, t.ClientReferenceCode,
+                t.BankReferenceNumber, t.Status.ToString(), t.AmountNoor, t.CreatedAtUtc,
+                t.ConfirmedAtUtc, t.GatewayResultKind, t.ReviewReasonCode, t.CheckoutBatchId.HasValue)).ToArray(),
+            paymentBreakdown);
     }
 
     private static OrderShippingAddress? MapShippingAddress(Cart? cart)

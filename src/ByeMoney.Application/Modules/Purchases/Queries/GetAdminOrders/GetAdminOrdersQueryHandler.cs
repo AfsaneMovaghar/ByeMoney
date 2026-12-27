@@ -31,7 +31,8 @@ public sealed class GetAdminOrdersQueryHandler(IOrderReader reader, ICurrentUser
             request.Filter.InTransit,
             request.Filter.OrderSearch,
             request.Filter.Search,
-            buyers);
+            buyers,
+            request.Filter.ShippingOriginId);
         var refundsByCart = OrderRefunds.ByCart(snapshot);
         var items = page.Items.Select(row =>
         {
@@ -47,7 +48,7 @@ public sealed class GetAdminOrdersQueryHandler(IOrderReader reader, ICurrentUser
                 order.CreatedAtUtc, order.UpdatedAtUtc, order.FinancialStatus, order.DeliveryStatus,
                 order.FinalAmountInNoor, order.ItemCount, order.TopUps.Count, buyer.ExternalUserId,
                 string.IsNullOrWhiteSpace(buyer.DisplayName) ? null : buyer.DisplayName, refunded,
-                carrierReturnStatus, carrierAlertStatus, closedParcelRefundStatus, needsShipment);
+                carrierReturnStatus, carrierAlertStatus, closedParcelRefundStatus, needsShipment, order.SharedCheckout, order.ShippingOriginLabel);
         }).ToArray();
         return new PurchasePage<AdminOrderListItem>(items, page.Page, page.PageSize, page.TotalCount);
     }

@@ -25,5 +25,6 @@ public sealed record CartResponse(
     string? GatewayResultKind = null,
     ShippingOriginView? ShippingOrigin = null,
     MyOrderShippingAddress? ShippingAddress = null,
-    string? AddressVersion = null);
+    string? AddressVersion = null,
+    Guid ReservationId = default);
 

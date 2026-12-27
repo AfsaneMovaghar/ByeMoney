@@ -9,4 +9,4 @@ public sealed record OrderSnapshot(
     IReadOnlyList<PhysicalProductPurchase> PhysicalPurchases,
     IReadOnlyList<PhysicalProductCancellation> PhysicalCancellations,
     IReadOnlyList<ClosedParcelRefund>? ClosedParcelRefunds = null,
-    IReadOnlySet<string>? SettledOrderIds = null);
+    IReadOnlySet<string>? SettledOrderIds = null, IReadOnlyDictionary<Guid, OrderCheckoutBatch>? PaidCheckoutBatches = null);

@@ -14,4 +14,11 @@ public interface IOrderReader
         ClassifiedOrderSearch? search,
         CancellationToken ct) =>
         ReadAsync(buyerId, buyerExternalUserId, scopeId, ct);
+
+    Task<IReadOnlyList<OrderPurchaseLedgerDebit>> ReadPurchaseLedgerDebitsAsync(
+        string scopeId,
+        Guid buyerId,
+        IReadOnlyCollection<string> referenceIds,
+        CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<OrderPurchaseLedgerDebit>>([]);
 }

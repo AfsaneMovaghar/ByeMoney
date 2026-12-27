@@ -1,4 +1,7 @@
 using ByeMoney.Application.Modules.Purchases.Carts.Services;
+using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
+using ByeMoney.Application.Modules.Purchases.Orders.Services;
+using ByeMoney.Application.Modules.Purchases.Orders.DTOs;
 using ByeMoney.Application.Modules.Purchases.Carts.Constants;
 using ByeMoney.Application.Modules.Purchases.Carts.Interfaces;
 using ByeMoney.Domain.Modules.Purchases;
@@ -99,6 +102,9 @@ public sealed partial class CartPostgresTests
         var waiting = (await batches.FindByTopUpAsync(topUp.Id.Value, _buyer.Id.Value, batch.ScopeId, default))!;
         waiting.Batch.Groups.Should().HaveCount(3);
         waiting.Orders.Should().BeEmpty();
+        var reader = scope.ServiceProvider.GetRequiredService<IOrderReader>();
+        var unpaidSnapshot = await reader.ReadAsync(_buyer.Id.Value, null, batch.ScopeId, default);
+        unpaidSnapshot.PaidCheckoutBatches.Should().BeEmpty();
         waiting.TopUp!.Id.Should().Be(topUp.Id);
         (await batches.FindByTopUpAsync(topUp.Id.Value, Guid.NewGuid(), batch.ScopeId, default)).Should().BeNull();
         (await batches.FindAsync(batch.Id, _buyer.Id.Value, FinancialScope.BuyMoney, default)).Should().BeNull();
@@ -115,6 +121,17 @@ public sealed partial class CartPostgresTests
         var paid = (await batches.GetPendingAsync(default)).Should().ContainSingle().Which;
         paid.Orders.Should().HaveCount(3).And.OnlyContain(x => x.CheckoutBatchId == batch.Id && !x.Synchronized);
         paid.Orders.Sum(x => x.Total).Should().Be(265);
+        var summary = new OrderCheckoutBatch(batch.Id, 3, 265);
+        var snapshot = await reader.ReadAsync(_buyer.Id.Value, null, batch.ScopeId, default);
+        OrderMapping.Build(snapshot).Where(row => row.Details.CheckoutBatchId == batch.Id)
+            .Select(row => row.Details.ToListItem().SharedCheckout)
+            .Should().HaveCount(3).And.OnlyContain(checkout => checkout == summary);
+
+        var exact = OrderSearchNormalization.Classify(null, $"cart:{paid.Orders[0].Id}");
+        var filtered = await reader.ReadAsync(_buyer.Id.Value, null, batch.ScopeId, exact, default);
+        filtered.Carts.Should().ContainSingle();
+        OrderMapping.Build(filtered).Single(row => row.Details.CartId == paid.Orders[0].Id)
+            .Details.ToListItem().SharedCheckout.Should().Be(summary);
         paid.Orders.Single(x => x.ShippingOriginId == "tabriz").Items.Single().UnitSupplyCostAmount.Should().Be(0);
         paid.Orders.Single(x => x.ShippingOriginId == "ramsar").Items.Single().UnitSupplyCostAmount.Should().BeNull();
         (await Store.GetPendingAsync(default)).Should().BeEmpty();

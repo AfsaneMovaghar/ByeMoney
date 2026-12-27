@@ -51,6 +51,14 @@ public sealed class WalletTransactionReader(ApplicationDbContext db)
 
         var metadata = await LoadMetadataAsync(accountEntries, pageRows, ct);
 
+        var topUpIds = pageRows.Where(row => row.ReferenceType == LedgerReferenceType.TopUp)
+            .Select(row => metadata.ReferenceIds.GetValueOrDefault((row.TransactionId, row.AccountId)))
+            .Where(id => Guid.TryParse(id, out _)).Select(id => new TopUpRequestId(Guid.Parse(id!))).Distinct().ToArray();
+        var references = await db.Set<TopUpRequest>().AsNoTracking()
+            .Where(t => topUpIds.Contains(t.Id) && t.UserId == userId && t.ScopeId == scopeId &&
+                t.PaymentMethod == PaymentMethod.Gateway)
+            .Select(t => new { t.Id, t.ClientReferenceCode })
+            .ToDictionaryAsync(t => t.Id, t => t.ClientReferenceCode, ct);
         var items = pageRows
             .Select(row => new WalletTransactionRow(
                 row.TransactionId,
@@ -60,7 +68,9 @@ public sealed class WalletTransactionReader(ApplicationDbContext db)
                 row.GiftAmountNoor,
                 row.CreatedAtUtc,
                 metadata.OrderCartIds.TryGetValue(row.TransactionId, out var cartId) ? cartId : null,
-                metadata.PaymentMethodsByTransaction.TryGetValue(row.TransactionId, out var method) ? method : null))
+                metadata.PaymentMethodsByTransaction.TryGetValue(row.TransactionId, out var method) ? method : null,
+                row.ReferenceType == LedgerReferenceType.TopUp && Guid.TryParse(metadata.ReferenceIds.GetValueOrDefault((row.TransactionId, row.AccountId)), out var id)
+                    ? references.GetValueOrDefault(new TopUpRequestId(id)) : null))
             .ToArray();
 
         return new WalletTransactionPage<WalletTransactionRow>(items, page, pageSize, totalCount);

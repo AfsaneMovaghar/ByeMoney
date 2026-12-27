@@ -4,6 +4,7 @@ using ByeMoney.Application.Modules.Purchases.Orders.DTOs;
 using ByeMoney.Application.Modules.Purchases.EventHandlers;
 using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Constants;
 using ByeMoney.Domain.Modules.Purchases;
+using ByeMoney.Domain.Modules.Wallet.Ledgers;
 using ByeMoney.Domain.Modules.Wallet.TopUps;
 
 namespace ByeMoney.Application.Modules.Purchases.Orders.Services;
@@ -18,6 +19,8 @@ public static class OrderMapping
         var cartIds = snapshot.Carts.Select(cart => cart.Id).ToHashSet();
         var topUpsByCart = snapshot.TopUps.Where(topUp => topUp.CartId.HasValue)
             .ToLookup(topUp => topUp.CartId!.Value);
+        var topUpsByBatch = snapshot.TopUps.Where(t => t.CheckoutBatchId.HasValue)
+            .ToLookup(t => t.CheckoutBatchId!.Value);
         var attachedTopUps = snapshot.TopUps
             .Where(topUp => topUp.CartId.HasValue && cartIds.Contains(topUp.CartId.Value))
             .Select(topUp => topUp.Id.Value).ToHashSet();
@@ -47,7 +50,12 @@ public static class OrderMapping
             groupedPhysicalPurchases.UnionWith(ownedPhysicalPurchases.Select(purchase => purchase.Id.Value));
             rows.Add(new OrderReadRow(cart.BuyerId.Value,
                 MapCart(cart, ownedPurchases, ownedPhysicalPurchases, ownedTopUps, invalidLink, snapshot,
-                    includeAdminResolutionDetails, externalUserIds, closedRefundsByPurchase, settledOrderIds)));
+                    includeAdminResolutionDetails, externalUserIds, closedRefundsByPurchase, settledOrderIds),
+                includeAdminResolutionDetails
+                    ? ownedTopUps.Concat(cart.CheckoutBatchId is Guid batchId
+                        ? topUpsByBatch[batchId].Where(t => t.UserId == cart.BuyerId && t.ScopeId == cart.ScopeId)
+                        : []).Where(t => t.PaymentMethod == PaymentMethod.Gateway && t.ScopeId == cart.ScopeId).ToArray()
+                    : null));
         }
 
         var purchasesById = snapshot.Purchases.ToDictionary(purchase => purchase.Id);
@@ -64,7 +72,8 @@ public static class OrderMapping
                 .Where(purchasesById.ContainsKey).Select(id => purchasesById[id])
                 .Where(purchase => purchase.CartId is null && purchase.BuyerId == topUp.UserId).ToArray();
             groupedPurchases.UnionWith(purchases.Select(purchase => purchase.Id.Value));
-            rows.Add(new OrderReadRow(topUp.UserId.Value, MapTopUp(topUp, pending, purchases)));
+            rows.Add(new OrderReadRow(topUp.UserId.Value, MapTopUp(topUp, pending, purchases),
+                includeAdminResolutionDetails && topUp.PaymentMethod == PaymentMethod.Gateway ? [topUp] : null));
         }
 
         foreach (var purchase in snapshot.Purchases.Where(purchase => !groupedPurchases.Contains(purchase.Id.Value)))
@@ -153,13 +162,18 @@ public static class OrderMapping
             cart.OriginalTotal, cart.ItemDiscountInNoor, cart.CouponDiscountInNoor,
             cart.Total, cart.ShippingAmountInNoor) : null;
         var shipping = ShippingRefundOf(snapshot, cart.Id);
+        var sharedCheckout = cart.CheckoutBatchId is Guid batchId
+            ? snapshot.PaidCheckoutBatches?.GetValueOrDefault(batchId) : null;
         return new OrderDetails(
             OrderIdFormat.For(OrderSourceType.Cart, cart.Id), OrderSourceType.Cart.ToString(),
             cart.Id, cart.CreatedAtUtc, UpdatedAt(cart.UpdatedAtUtc, purchases, physicalPurchases, topUps),
             status.ToString(), Delivery(items).ToString(), summary?.FinalAmountInNoor, expectedKeys.Length,
             cart.Status.ToString(), cart.ExpiresAtUtc, cart.TopUpRequestId, summary, items, MapTopUps(topUps),
             CommittedReservationId(cart), cart.CouponCode, shipping.Regular, shipping.Gift,
-            PaidReferenceRate(status, purchases, physicalPurchases), cart.CheckoutBatchId);
+            PaidReferenceRate(status, purchases, physicalPurchases), cart.CheckoutBatchId,
+            sharedCheckout, includeAdminResolutionDetails || sharedCheckout is not null
+                ? cart.ShippingOriginLabel : null,
+            includeAdminResolutionDetails ? cart.ShippingOriginId : null);
     }
 
     // A paid cart can no longer be reopened, so its current reservation is the one committed to Strapi.
@@ -518,4 +532,229 @@ public static class OrderMapping
         .Select(topUp => new OrderTopUp(topUp.Id.Value, topUp.Status.ToString(),
             topUp.AmountNoor, topUp.AmountRial, topUp.RialPerNoorSnapshot, topUp.ClientReferenceCode,
             topUp.CreatedAtUtc, topUp.ConfirmedAtUtc, topUp.GatewayResultKind, topUp.ReviewReasonCode)).ToArray();
+
+    /// <summary>
+    /// شناسهٔ مرجع‌های دفتر کل مورد نیاز برای محاسبهٔ تفکیک منابع پرداخت سفارش (و بستهٔ هم‌زمان در صورت شارژ مشترک).
+    /// برای سفارش‌های غیرپرداختی یا رایگان مجموعهٔ خالی برمی‌گرداند.
+    /// </summary>
+    public static IReadOnlyList<string> GetPaymentBreakdownReferenceIds(
+        OrderSnapshot snapshot,
+        Guid buyerId,
+        OrderDetails details)
+    {
+        if (!IsBreakdownEligible(details))
+        {
+            return [];
+        }
+
+        var refs = CollectOrderReferenceIds(details);
+        var cart = OrderShippingAddressFinder.FindCart(snapshot, details);
+        if (cart?.CheckoutBatchId is Guid batchId &&
+            FindSharedBatchGatewayTopUp(snapshot, cart, batchId) is not null)
+        {
+            refs.UnionWith(CollectBatchReferenceIds(snapshot, cart, batchId));
+        }
+
+        return refs.ToArray();
+    }
+
+    /// <summary>
+    /// محاسبهٔ تفکیک منابع پرداخت سفارش ادمین از روی بدهکارهای واقعی خرید در دفتر کل (بدون تکیه بر TransactionId).
+    /// </summary>
+    public static AdminOrderPaymentBreakdown? BuildPaymentBreakdown(
+        OrderSnapshot snapshot,
+        Guid buyerId,
+        OrderDetails details,
+        IReadOnlyList<OrderPurchaseLedgerDebit>? purchaseDebits)
+    {
+        if (!IsBreakdownEligible(details) || purchaseDebits is null || purchaseDebits.Count == 0)
+        {
+            return null;
+        }
+
+        var orderRefIds = CollectOrderReferenceIds(details);
+        var orderDebits = purchaseDebits
+            .Where(debit => debit.AmountInNoor > 0 && orderRefIds.Contains(debit.ReferenceId))
+            .ToArray();
+        if (orderDebits.Length == 0)
+        {
+            return null;
+        }
+
+        var giftAmount = orderDebits
+            .Where(debit => debit.BalanceType == LedgerBalanceType.Gift)
+            .Sum(debit => debit.AmountInNoor);
+        var regularAmount = orderDebits
+            .Where(debit => debit.BalanceType == LedgerBalanceType.Regular)
+            .Sum(debit => debit.AmountInNoor);
+
+        var cart = OrderShippingAddressFinder.FindCart(snapshot, details);
+        if (cart?.CheckoutBatchId is Guid batchId &&
+            FindSharedBatchGatewayTopUp(snapshot, cart, batchId) is { } sharedTopUp)
+        {
+            var batchRefIds = CollectBatchReferenceIds(snapshot, cart, batchId);
+            var batchDebits = purchaseDebits
+                .Where(debit => debit.AmountInNoor > 0 && batchRefIds.Contains(debit.ReferenceId))
+                .ToArray();
+            var batchGift = batchDebits
+                .Where(debit => debit.BalanceType == LedgerBalanceType.Gift)
+                .Sum(debit => debit.AmountInNoor);
+            var batchRegular = batchDebits
+                .Where(debit => debit.BalanceType == LedgerBalanceType.Regular)
+                .Sum(debit => debit.AmountInNoor);
+            var batchTotal = batchGift + batchRegular;
+            var batchApplied = Math.Min(batchRegular, sharedTopUp.AmountNoor);
+            var batchPreviousWallet = batchRegular - batchApplied;
+
+            return new AdminOrderPaymentBreakdown(
+                GiftAmountInNoor: giftAmount,
+                RegularAmountInNoor: regularAmount,
+                IsSharedGatewayTopUp: true,
+                GatewayTopUpAppliedInNoor: null,
+                GatewayTopUpTotalInNoor: null,
+                GatewayTopUpAmountRial: null,
+                PreviousWalletRegularInNoor: null,
+                BatchTotalInNoor: batchTotal,
+                BatchGiftInNoor: batchGift,
+                BatchRegularInNoor: batchRegular,
+                BatchGatewayTopUpAppliedInNoor: batchApplied,
+                BatchGatewayTopUpTotalInNoor: sharedTopUp.AmountNoor,
+                BatchGatewayTopUpAmountRial: sharedTopUp.AmountRial,
+                BatchPreviousWalletRegularInNoor: batchPreviousWallet);
+        }
+
+        var linkedTopUp = FindSingleOrderGatewayTopUp(snapshot, buyerId, details, cart);
+        var applied = linkedTopUp is null ? 0m : Math.Min(regularAmount, linkedTopUp.AmountNoor);
+        var previousWallet = regularAmount - applied;
+
+        return new AdminOrderPaymentBreakdown(
+            GiftAmountInNoor: giftAmount,
+            RegularAmountInNoor: regularAmount,
+            IsSharedGatewayTopUp: false,
+            GatewayTopUpAppliedInNoor: applied,
+            GatewayTopUpTotalInNoor: linkedTopUp?.AmountNoor,
+            GatewayTopUpAmountRial: linkedTopUp?.AmountRial,
+            PreviousWalletRegularInNoor: previousWallet);
+    }
+
+    private static bool IsBreakdownEligible(OrderDetails details) =>
+        details.FinancialStatus == OrderFinancialStatus.Paid.ToString() &&
+        details.FinalAmountInNoor > 0m;
+
+    private static HashSet<string> CollectOrderReferenceIds(OrderDetails details)
+    {
+        var refs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in details.Items)
+        {
+            if (item.PurchaseId is Guid purchaseId)
+            {
+                refs.Add(purchaseId.ToString());
+            }
+        }
+
+        if (details.CartId is Guid cartId)
+        {
+            refs.Add(cartId.ToString());
+        }
+
+        return refs;
+    }
+
+    private static HashSet<string> CollectBatchReferenceIds(
+        OrderSnapshot snapshot,
+        Cart currentCart,
+        Guid batchId)
+    {
+        var siblingCartIds = snapshot.Carts
+            .Where(cart =>
+                cart.CheckoutBatchId == batchId &&
+                cart.BuyerId == currentCart.BuyerId &&
+                cart.ScopeId == currentCart.ScopeId)
+            .Select(cart => cart.Id)
+            .ToHashSet();
+
+        var refs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var cartId in siblingCartIds)
+        {
+            refs.Add(cartId.ToString());
+        }
+
+        foreach (var purchase in snapshot.Purchases)
+        {
+            if (purchase.BuyerId == currentCart.BuyerId &&
+                purchase.CartId is Guid cartId &&
+                siblingCartIds.Contains(cartId))
+            {
+                refs.Add(purchase.Id.Value.ToString());
+            }
+        }
+
+        foreach (var physical in snapshot.PhysicalPurchases)
+        {
+            if (physical.BuyerId == currentCart.BuyerId &&
+                siblingCartIds.Contains(physical.CartId))
+            {
+                refs.Add(physical.Id.Value.ToString());
+            }
+        }
+
+        return refs;
+    }
+
+    private static TopUpRequest? FindSharedBatchGatewayTopUp(
+        OrderSnapshot snapshot,
+        Cart cart,
+        Guid batchId)
+    {
+        var matches = snapshot.TopUps
+            .Where(topUp =>
+                topUp.CheckoutBatchId == batchId &&
+                topUp.UserId == cart.BuyerId &&
+                topUp.ScopeId == cart.ScopeId &&
+                topUp.PaymentMethod == PaymentMethod.Gateway &&
+                topUp.Status == TopUpStatus.Confirmed &&
+                !topUp.IsExceptionalConfirmation)
+            .ToArray();
+        return matches.Length == 1 ? matches[0] : null;
+    }
+
+    private static TopUpRequest? FindSingleOrderGatewayTopUp(
+        OrderSnapshot snapshot,
+        Guid buyerId,
+        OrderDetails details,
+        Cart? cart)
+    {
+        if (cart is not null)
+        {
+            if (cart.TopUpRequestId is not Guid linkedTopUpId)
+            {
+                return null;
+            }
+
+            return snapshot.TopUps.SingleOrDefault(topUp =>
+                topUp.Id.Value == linkedTopUpId &&
+                topUp.CartId == cart.Id &&
+                topUp.CheckoutBatchId is null &&
+                topUp.UserId.Value == buyerId &&
+                topUp.ScopeId == cart.ScopeId &&
+                topUp.PaymentMethod == PaymentMethod.Gateway &&
+                topUp.Status == TopUpStatus.Confirmed &&
+                !topUp.IsExceptionalConfirmation);
+        }
+
+        if (details.SourceType == OrderSourceType.TopUpCheckout.ToString() &&
+            details.CurrentTopUpRequestId is Guid sourceTopUpId)
+        {
+            return snapshot.TopUps.SingleOrDefault(topUp =>
+                topUp.Id.Value == sourceTopUpId &&
+                topUp.CartId is null &&
+                topUp.CheckoutBatchId is null &&
+                topUp.UserId.Value == buyerId &&
+                topUp.PaymentMethod == PaymentMethod.Gateway &&
+                topUp.Status == TopUpStatus.Confirmed &&
+                !topUp.IsExceptionalConfirmation);
+        }
+
+        return null;
+    }
 }

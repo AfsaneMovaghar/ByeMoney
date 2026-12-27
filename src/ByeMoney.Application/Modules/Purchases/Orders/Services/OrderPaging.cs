@@ -23,7 +23,8 @@ public static class OrderPaging
         bool inTransit = false,
         string? orderSearch = null,
         string? search = null,
-        IReadOnlyDictionary<Guid, OrderBuyer>? buyers = null)
+        IReadOnlyDictionary<Guid, OrderBuyer>? buyers = null,
+        string? shippingOriginId = null)
     {
         var classified = OrderSearchNormalization.Classify(search, orderSearch);
         var legacyOrder = !string.IsNullOrWhiteSpace(search) && !string.IsNullOrWhiteSpace(orderSearch)
@@ -35,6 +36,7 @@ public static class OrderPaging
             (!awaitingShipment || AwaitsShipment(row.Details)) &&
             (!needsCarrierAction || NeedsCarrierAction(row.Details)) &&
             (!inTransit || IsInTransit(row.Details)) &&
+            MatchesShippingOrigin(row.Details, shippingOriginId) &&
             MatchesClassifiedSearch(row, classified, buyers) &&
             (legacyOrder is null || MatchesClassifiedSearch(row, legacyOrder, buyers))).ToArray();
         var items = filtered.OrderByDescending(row => row.Details.CreatedAtUtc)
@@ -50,11 +52,27 @@ public static class OrderPaging
         (filter.DeliveryStatus is null || details.DeliveryStatus == filter.DeliveryStatus) &&
         (filter.SourceType is null || details.SourceType == filter.SourceType);
 
+    public static bool MatchesShippingOrigin(OrderDetails details, string? shippingOriginId)
+    {
+        if (string.IsNullOrWhiteSpace(shippingOriginId))
+        {
+            return true;
+        }
+
+        return string.Equals(details.ShippingOriginId, shippingOriginId.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool MatchesClassifiedSearch(
         OrderReadRow row,
         ClassifiedOrderSearch classified,
         IReadOnlyDictionary<Guid, OrderBuyer>? buyers = null)
     {
+        if (classified.PaymentTerm is { } term && row.GatewayTopUps?.Any(t =>
+            string.Equals(t.ClientReferenceCode, term, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t.ExternalTransactionId, term, StringComparison.Ordinal) ||
+            string.Equals(t.BankReferenceNumber, term, StringComparison.Ordinal)) == true)
+            return true;
+
         switch (classified.Kind)
         {
             case OrderSearchKind.None:
