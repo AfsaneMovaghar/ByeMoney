@@ -81,7 +81,11 @@ public sealed class PostexQuoteClient(
 
         try
         {
-            using var response = await http.PostAsJsonAsync(Endpoint, body, requestCt);
+            using var httpRequest = new HttpRequestMessage(HttpMethod.Post, Endpoint)
+            {
+                Content = JsonContent.Create(body)
+            };
+            using var response = await http.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, requestCt);
             var status = (int)response.StatusCode;
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {

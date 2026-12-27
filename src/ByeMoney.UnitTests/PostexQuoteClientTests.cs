@@ -122,7 +122,10 @@ public sealed class PostexQuoteClientTests
     public async Task TimeoutWhileReadingBadRequestBodyRemainsBusinessRejected()
     {
         var handler = new ThrowingContentHandler(HttpStatusCode.BadRequest, new TaskCanceledException());
-        var result = await Client(handler).QuoteAsync(Request, default);
+        var client = new PostexQuoteClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") },
+            new PostexOptions { Enabled = true, ApiKey = "test" });
+        var result = await client.QuoteAsync(Request, default);
         Assert.False(result.IsSuccess);
         Assert.Equal(PostexQuoteErrorCodes.BusinessRejected, result.ErrorCode);
     }

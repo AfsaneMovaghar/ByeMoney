@@ -1,10 +1,12 @@
 using ByeMoney.Application.Modules.Purchases.Carts.Constants;
+using ByeMoney.Application.Modules.Purchases.Carts.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Carts.Services;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet;
 using ByeMoney.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 
 namespace ByeMoney.UnitTests;
 
@@ -249,6 +251,9 @@ public sealed partial class CartPostgresTests
                 ShippingPackagingMode.Manual, ShippingCollectionType.CourierDropOff, "IR_POST", "EXPRESS",
                 packagingAmountInNoor: 4m));
             await seedDb.SaveChangesAsync();
+            await seedScope.ServiceProvider
+                .GetRequiredService<ByeMoney.Application.Modules.Settings.Interfaces.ISystemSettingRepository>()
+                .SetValueAsync("ConversionRate:RialToNoor", "10");
         }
 
         var fallbackFailing = true;
@@ -267,7 +272,7 @@ public sealed partial class CartPostgresTests
             return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
                 Content = new StringContent(
-                    $$"""{"total_cost":{{totalCostIrr}},"value_added_service_price":{{vasIrr}},"excluded_services":{}}""",
+                    "{\"total_cost\":" + totalCostIrr + ",\"value_added_service_price\":" + vasIrr + ",\"excluded_services\":{}}",
                     System.Text.Encoding.UTF8,
                     "application/json")
             };
@@ -309,9 +314,20 @@ public sealed partial class CartPostgresTests
 
         var created = await batchStore.CreateAsync(batch, default);
         Assert.True(created.IsSuccess);
-        var reserved = await pricing.PrepareBatchAsync(batch, default);
-        await batchTx.Run(batch, reserved.Freeze, default);
-        await batchTx.Pay(batch, BatchSettlement.Apply, default);
+        var persisted = (await batchStore.FindAsync(batch.Id, _buyer.Id.Value, FinancialScope.TarheElahi, default))!.Batch;
+        factsClient.Setup(x => x.PrepareBatchAsync(Moq.It.IsAny<ByeMoney.Application.Modules.Purchases.Carts.DTOs.BatchCartFactsPrepareRequest>(), Moq.It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ByeMoney.Domain.Common.Generic.Result<ByeMoney.Application.Modules.Purchases.Carts.DTOs.BatchCartFactsPrepareResponse>.Success(
+                new("batch-facts-v1", persisted.Id, _buyer.ExternalUserId, "reserved", quoteVersion, persisted.ExpiresAtUtc,
+                    null, address.Version, address, "259", [g1, g2], new(200m, 0m, 0m, 200m, 200m))));
+        var reserved = await pricing.PrepareBatchAsync(persisted, default);
+        await batchTx.Run(persisted, reserved.Freeze, default);
+        var readyBatch = (await batchStore.FindAsync(batch.Id, _buyer.Id.Value, FinancialScope.TarheElahi, default))!.Batch;
+        await batchTx.Pay(readyBatch, BatchSettlement.Apply, default);
+        var finalizingBatch = (await batchStore.FindAsync(batch.Id, _buyer.Id.Value, FinancialScope.TarheElahi, default))!.Batch;
+        Assert.Equal(CheckoutBatchStatus.Finalizing, finalizingBatch.Status);
+        await batchTx.Pay(finalizingBatch, BatchSettlement.Apply, default);
+        var paidBatch = (await batchStore.FindAsync(batch.Id, _buyer.Id.Value, FinancialScope.TarheElahi, default))!.Batch;
+        Assert.Equal(CheckoutBatchStatus.Paid, paidBatch.Status);
 
         // fallback: 100 + 20 + 5 = 125; online: 100 + ceil(100/10) + 4 = 114; total = 239
         var loaded = await db.Set<Cart>().AsNoTracking()
