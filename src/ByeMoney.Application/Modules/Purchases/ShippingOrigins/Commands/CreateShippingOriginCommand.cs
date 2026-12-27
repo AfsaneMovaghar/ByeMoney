@@ -1,10 +1,13 @@
+using ByeMoney.Application.Modules.Geography.Interfaces;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Constants;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Services;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Validators;
 using ByeMoney.Application.Resources;
+using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Common.Generic;
+using ByeMoney.Domain.Modules.Geography;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet;
 using FluentValidation;
@@ -16,7 +19,7 @@ public sealed record CreateShippingOriginCommand(
     string OriginId,
     string DisplayName,
     Guid RegionId,
-    ShippingSenderProfileDto? SenderProfile = null,
+    UpsertShippingSenderProfileDto? SenderProfile = null,
     bool IsActive = false)
     : IRequest<Result<AdminShippingOriginResponse>>;
 
@@ -46,12 +49,14 @@ public sealed class CreateShippingOriginCommandValidator : AbstractValidator<Cre
         When(x => x.SenderProfile is not null, () =>
         {
             RuleFor(x => x.SenderProfile!)
-                .SetValidator(new ShippingSenderProfileDtoValidator());
+                .SetValidator(new UpsertShippingSenderProfileDtoValidator());
         });
     }
 }
 
-public sealed class CreateShippingOriginCommandHandler(IShippingOriginStore store)
+public sealed class CreateShippingOriginCommandHandler(
+    IShippingOriginStore store,
+    IGeographyStore geographyStore)
     : IRequestHandler<CreateShippingOriginCommand, Result<AdminShippingOriginResponse>>
 {
     public Task<Result<AdminShippingOriginResponse>> Handle(
@@ -82,9 +87,29 @@ public sealed class CreateShippingOriginCommandHandler(IShippingOriginStore stor
                 ShippingOriginErrorCodes.RegionNotFound);
         }
 
-        var senderProfile = request.SenderProfile is null
-            ? null
-            : ShippingSenderProfileInspector.ToDomain(request.SenderProfile);
+        ShippingSenderProfile? senderProfile = null;
+        City? city = null;
+        Province? province = null;
+
+        if (request.SenderProfile is not null)
+        {
+            var resolvedGeo = await ShippingOriginGeographyResolver.ResolveForSelectionAsync(
+                geographyStore,
+                request.SenderProfile.ProvinceId,
+                request.SenderProfile.InternalCityId,
+                ct);
+
+            if (!resolvedGeo.IsSuccess)
+            {
+                return resolvedGeo.Status == ResultStatus.NotFound
+                    ? Result<AdminShippingOriginResponse>.NotFound(resolvedGeo.ErrorMessage!, resolvedGeo.ErrorCode)
+                    : Result<AdminShippingOriginResponse>.Failure(resolvedGeo.ErrorMessage!, resolvedGeo.ErrorCode);
+            }
+
+            city = resolvedGeo.Value!.City;
+            province = resolvedGeo.Value.Province;
+            senderProfile = ShippingSenderProfileInspector.ToDomain(request.SenderProfile, city);
+        }
 
         if (request.IsActive)
         {
@@ -129,6 +154,6 @@ public sealed class CreateShippingOriginCommandHandler(IShippingOriginStore stor
         }
 
         return Result<AdminShippingOriginResponse>.Success(
-            ShippingOriginMapper.ToAdminOriginResponse(origin, region, hasSettings: false));
+            ShippingOriginMapper.ToAdminOriginResponse(origin, region, hasSettings: false, city, province));
     }
 }

@@ -34,10 +34,48 @@ public sealed class GeographyStore(ApplicationDbContext db) : IGeographyStore
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.Id == provinceId, ct);
 
+    public async Task<City?> GetCityByIdReadOnlyAsync(CityId cityId, CancellationToken ct) =>
+        await db.Set<City>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == cityId, ct);
+
     public async Task<IReadOnlyList<City>> GetCitiesByProvinceIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct) =>
         await db.Set<City>()
             .AsNoTracking()
             .Where(c => c.ProvinceId == provinceId)
+            .OrderBy(c => c.PostexCode)
+            .ThenBy(c => c.Id)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<City>> GetCitiesByIdsReadOnlyAsync(IReadOnlyCollection<CityId> cityIds, CancellationToken ct)
+    {
+        if (cityIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.Set<City>()
+            .AsNoTracking()
+            .Where(c => cityIds.Contains(c.Id))
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<Province>> GetProvincesByIdsReadOnlyAsync(IReadOnlyCollection<ProvinceId> provinceIds, CancellationToken ct)
+    {
+        if (provinceIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.Set<Province>()
+            .AsNoTracking()
+            .Where(p => provinceIds.Contains(p.Id))
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<City>> GetAllCitiesReadOnlyAsync(CancellationToken ct) =>
+        await db.Set<City>()
+            .AsNoTracking()
             .OrderBy(c => c.PostexCode)
             .ThenBy(c => c.Id)
             .ToListAsync(ct);

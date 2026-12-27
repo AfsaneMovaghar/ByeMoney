@@ -566,6 +566,12 @@ namespace ByeMoney.Application.Resources {
         public static string ShippingOrigin_RegionIdRequired => ResourceManager.GetString("ShippingOrigin_RegionIdRequired", resourceCulture)!;
         public static string ShippingOrigin_SenderFieldInvalid => ResourceManager.GetString("ShippingOrigin_SenderFieldInvalid", resourceCulture)!;
         public static string ShippingOrigin_SenderCityIdInvalid => ResourceManager.GetString("ShippingOrigin_SenderCityIdInvalid", resourceCulture)!;
+        public static string ShippingOrigin_SenderProvinceIdInvalid => ResourceManager.GetString("ShippingOrigin_SenderProvinceIdInvalid", resourceCulture)!;
+        public static string ShippingOrigin_SenderInternalCityIdInvalid => ResourceManager.GetString("ShippingOrigin_SenderInternalCityIdInvalid", resourceCulture)!;
+        public static string ShippingOrigin_SenderCityNotFound => ResourceManager.GetString("ShippingOrigin_SenderCityNotFound", resourceCulture)!;
+        public static string ShippingOrigin_SenderCityProvinceMismatch => ResourceManager.GetString("ShippingOrigin_SenderCityProvinceMismatch", resourceCulture)!;
+        public static string ShippingOrigin_ImportSenderCityNotInGeography => ResourceManager.GetString("ShippingOrigin_ImportSenderCityNotInGeography", resourceCulture)!;
+        public static string ShippingOrigin_ImportSenderCityNameMismatch => ResourceManager.GetString("ShippingOrigin_ImportSenderCityNameMismatch", resourceCulture)!;
         public static string ShippingOrigin_SenderCoordinatesInvalid => ResourceManager.GetString("ShippingOrigin_SenderCoordinatesInvalid", resourceCulture)!;
         public static string ShippingOrigin_ImportSourcesRequired => ResourceManager.GetString("ShippingOrigin_ImportSourcesRequired", resourceCulture)!;
         public static string ShippingOrigin_ImportDuplicateOrigin => ResourceManager.GetString("ShippingOrigin_ImportDuplicateOrigin", resourceCulture)!;

@@ -1,5 +1,7 @@
 using System.Reflection;
+using System.Text.Json;
 using ByeMoney.API.Controllers;
+using ByeMoney.Application.Modules.Geography.Interfaces;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Commands;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Constants;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
@@ -8,6 +10,7 @@ using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Queries;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Services;
 using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Common.Generic;
+using ByeMoney.Domain.Modules.Geography;
 using ByeMoney.Domain.Modules.Identity.Constants;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet;
@@ -29,6 +32,59 @@ public sealed class ShippingOriginManagementTests
             .Returns((Func<Task<Result<T>>> operation, CancellationToken _) => operation());
     }
 
+    private static readonly ProvinceId MazandaranId = ProvinceId.New();
+    private static readonly ProvinceId GilanId = ProvinceId.New();
+    private static readonly CityId RamsarCityId = CityId.New();
+    private static readonly CityId RashtCityId = CityId.New();
+
+    private static Province MazandaranProvince() => Province.Create(MazandaranId, "مازندران", 21);
+    private static Province GilanProvince() => Province.Create(GilanId, "گیلان", 25);
+    private static City RamsarCity() => City.Create(RamsarCityId, MazandaranId, "رامسر", 573);
+    private static City RashtCity() => City.Create(RashtCityId, GilanId, "رشت", 1);
+
+    private static Mock<IGeographyStore> CreateGeographyMock()
+    {
+        var geo = new Mock<IGeographyStore>();
+        var mazandaran = MazandaranProvince();
+        var gilan = GilanProvince();
+        var ramsar = RamsarCity();
+        var rasht = RashtCity();
+
+        geo.Setup(g => g.GetCityByIdReadOnlyAsync(RamsarCityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ramsar);
+        geo.Setup(g => g.GetCityByIdReadOnlyAsync(RashtCityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rasht);
+        geo.Setup(g => g.GetProvinceByIdReadOnlyAsync(MazandaranId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(mazandaran);
+        geo.Setup(g => g.GetProvinceByIdReadOnlyAsync(GilanId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(gilan);
+        geo.Setup(g => g.GetAllCitiesReadOnlyAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([ramsar, rasht]);
+        return geo;
+    }
+
+    private static UpsertShippingSenderProfileDto ValidUpsertSenderDto(
+        Guid? provinceId = null,
+        Guid? internalCityId = null,
+        string mobileNo = "09112223344",
+        string telephoneNo = "01155223344",
+        string address = "رامسر، خیابان شهید مطهری، پلاک ۱۲",
+        double? lat = 36.9169,
+        double? lon = 50.6584) =>
+        new(
+            FirstName: "علی",
+            LastName: "رضایی",
+            MobileNo: mobileNo,
+            TelephoneNo: telephoneNo,
+            CompanyName: "شرکت خاک تا افلاک",
+            NationalCode: null,
+            Address: address,
+            ProvinceId: provinceId ?? MazandaranId.Value,
+            InternalCityId: internalCityId ?? RamsarCityId.Value,
+            PostCode: "4691712345",
+            Lat: lat,
+            Lon: lon);
+
     private static ShippingSenderProfileDto ValidSenderDto(
         int cityId = 573,
         string cityName = "رامسر",
@@ -47,6 +103,10 @@ public sealed class ShippingOriginManagementTests
             Address: address,
             CityId: cityId,
             CityName: cityName,
+            InternalCityId: RamsarCityId.Value,
+            ProvinceId: MazandaranId.Value,
+            ProvinceName: "مازندران",
+            CityMatchStatus: ShippingSenderCityMatchStatuses.Matched,
             PostCode: "4691712345",
             Lat: lat,
             Lon: lon);
@@ -109,14 +169,21 @@ public sealed class ShippingOriginManagementTests
                 "ramsar",
                 "رامسر",
                 Guid.NewGuid(),
-                ValidSenderDto(lat: 36.9, lon: null)))
+                ValidUpsertSenderDto(lat: 36.9, lon: null)))
             .IsValid.Should().BeFalse();
 
         createValidator.Validate(new CreateShippingOriginCommand(
                 "ramsar",
                 "رامسر",
                 Guid.NewGuid(),
-                ValidSenderDto(cityId: 0)))
+                ValidUpsertSenderDto(internalCityId: Guid.Empty)))
+            .IsValid.Should().BeFalse();
+
+        createValidator.Validate(new CreateShippingOriginCommand(
+                "ramsar",
+                "رامسر",
+                Guid.NewGuid(),
+                ValidUpsertSenderDto(provinceId: Guid.Empty)))
             .IsValid.Should().BeFalse();
 
         var updateRegionValidator = new UpdateShippingRegionCommandValidator();
@@ -153,7 +220,8 @@ public sealed class ShippingOriginManagementTests
         store.Setup(s => s.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(ShippingOriginSaveResult.Saved);
 
-        var handler = new CreateShippingOriginCommandHandler(store.Object);
+        var geo = CreateGeographyMock();
+        var handler = new CreateShippingOriginCommandHandler(store.Object, geo.Object);
 
         // Active without sender profile -> rejected
         var missingSender = await handler.Handle(
@@ -168,7 +236,7 @@ public sealed class ShippingOriginManagementTests
                 "ramsar",
                 "رامسر",
                 north.Id.Value,
-                ValidSenderDto(mobileNo: ShippingSenderProfileInspector.SampleMobileNo),
+                ValidUpsertSenderDto(mobileNo: ShippingSenderProfileInspector.SampleMobileNo),
                 IsActive: true),
             CancellationToken.None);
         sampleSender.Status.Should().Be(ResultStatus.Conflict);
@@ -180,7 +248,7 @@ public sealed class ShippingOriginManagementTests
                 "ramsar",
                 "رامسر",
                 north.Id.Value,
-                ValidSenderDto(address: "رامسر"),
+                ValidUpsertSenderDto(address: "رامسر"),
                 IsActive: true),
             CancellationToken.None);
         bareAddress.Status.Should().Be(ResultStatus.Conflict);
@@ -221,12 +289,14 @@ public sealed class ShippingOriginManagementTests
         deactivateRegion.Status.Should().Be(ResultStatus.Conflict);
         deactivateRegion.ErrorCode.Should().Be(ShippingOriginErrorCodes.RegionHasActiveOrigins);
 
-        var senderHandler = new UpdateShippingOriginSenderProfileCommandHandler(store.Object);
+        var geo = CreateGeographyMock();
+        var senderHandler = new UpdateShippingOriginSenderProfileCommandHandler(store.Object, geo.Object);
         var clearSender = await senderHandler.Handle(
             new UpdateShippingOriginSenderProfileCommand("ramsar", null),
             CancellationToken.None);
         clearSender.Status.Should().Be(ResultStatus.Conflict);
         clearSender.ErrorCode.Should().Be(ShippingOriginErrorCodes.ActiveRequiresSenderProfile);
+        geo.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -255,7 +325,8 @@ public sealed class ShippingOriginManagementTests
             .ReturnsAsync(ShippingOriginSaveResult.DuplicateOriginId);
 
         var reader = new Mock<IPostexLegacyOriginReader>(MockBehavior.Strict);
-        var service = new ShippingOriginImportService(store.Object, reader.Object);
+        var geo = CreateGeographyMock();
+        var service = new ShippingOriginImportService(store.Object, reader.Object, geo.Object);
         var result = await service.ImportAsync(
             false,
             [new("ramsar", "Ramsar", 573, "Ramsar", "north", null),
@@ -323,5 +394,127 @@ public sealed class ShippingOriginManagementTests
         legacyOrigins.Should().ContainKey(PostexOptions.DefaultOriginId);
         legacyOrigins[PostexOptions.DefaultOriginId].CityId.Should().Be(573);
         legacyOrigins[PostexOptions.DefaultOriginId].MobileNo.Should().BeNull();
+    }
+
+    [Fact]
+    public void UpsertSenderProfileDtoRejectsManualCityIdAndCityName()
+    {
+        var json = $$"""
+            {
+              "firstName": "علی",
+              "lastName": "رضایی",
+              "mobileNo": "09112223344",
+              "telephoneNo": "01155223344",
+              "address": "رامسر، خیابان شهید مطهری، پلاک ۱۲",
+              "provinceId": "{{MazandaranId.Value}}",
+              "internalCityId": "{{RamsarCityId.Value}}",
+              "cityId": 573,
+              "cityName": "رامسر"
+            }
+            """;
+
+        var act = () => JsonSerializer.Deserialize<UpsertShippingSenderProfileDto>(
+            json,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+        act.Should().Throw<JsonException>();
+    }
+
+    [Fact]
+    public async Task UpdateSenderProfileValidatesCityAndProvinceAndPopulatesAuthoritativeCityFields()
+    {
+        var north = ShippingRegion.Create(ShippingRegionId.New(), FinancialScope.TarheElahi, "north", "شمال");
+        var origin = ShippingOrigin.Create(
+            ShippingOriginId.New(), "ramsar", FinancialScope.TarheElahi, "رامسر", north, isActive: false);
+
+        var store = new Mock<IShippingOriginStore>();
+        SetupMutation<AdminShippingOriginResponse>(store);
+        store.Setup(s => s.GetOriginBySlugForSellerAsync("ramsar", FinancialScope.TarheElahi, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(origin);
+        store.Setup(s => s.GetRegionByIdAsync(north.Id, FinancialScope.TarheElahi, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(north);
+        store.Setup(s => s.GetOriginIdsWithSettingsAsync(It.IsAny<IReadOnlyCollection<ShippingOriginId>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HashSet<ShippingOriginId>());
+        store.Setup(s => s.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ShippingOriginSaveResult.Saved);
+
+        var geo = CreateGeographyMock();
+        var handler = new UpdateShippingOriginSenderProfileCommandHandler(store.Object, geo.Object);
+
+        // Non-existent city -> 404 SENDER_CITY_NOT_FOUND
+        var missingCity = await handler.Handle(
+            new UpdateShippingOriginSenderProfileCommand(
+                "ramsar",
+                ValidUpsertSenderDto(internalCityId: Guid.NewGuid())),
+            CancellationToken.None);
+        missingCity.Status.Should().Be(ResultStatus.NotFound);
+        missingCity.ErrorCode.Should().Be(ShippingOriginErrorCodes.CityNotFound);
+
+        // City belonging to another province -> 400 SENDER_CITY_PROVINCE_MISMATCH
+        var mismatchProvince = await handler.Handle(
+            new UpdateShippingOriginSenderProfileCommand(
+                "ramsar",
+                ValidUpsertSenderDto(provinceId: GilanId.Value, internalCityId: RamsarCityId.Value)),
+            CancellationToken.None);
+        mismatchProvince.Status.Should().Be(ResultStatus.Failure);
+        mismatchProvince.ErrorCode.Should().Be(ShippingOriginErrorCodes.CityProvinceMismatch);
+
+        // Valid selection -> server populates official Postex code, name, and Matched status
+        var saved = await handler.Handle(
+            new UpdateShippingOriginSenderProfileCommand("ramsar", ValidUpsertSenderDto()),
+            CancellationToken.None);
+        saved.IsSuccess.Should().BeTrue();
+        saved.Value.SenderProfile.Should().NotBeNull();
+        saved.Value.SenderProfile!.CityId.Should().Be(573);
+        saved.Value.SenderProfile.CityName.Should().Be("رامسر");
+        saved.Value.SenderProfile.InternalCityId.Should().Be(RamsarCityId.Value);
+        saved.Value.SenderProfile.ProvinceId.Should().Be(MazandaranId.Value);
+        saved.Value.SenderProfile.ProvinceName.Should().Be("مازندران");
+        saved.Value.SenderProfile.CityMatchStatus.Should().Be(ShippingSenderCityMatchStatuses.Matched);
+    }
+
+    [Fact]
+    public void LegacyImportFlagsCityNameMismatchAndMissingGeographyWithoutOverwriting()
+    {
+        var geoCities = new Dictionary<int, City>
+        {
+            [573] = RamsarCity()
+        };
+
+        // Name mismatch: stored "رامسر جدید" vs official "رامسر"
+        var mismatchData = new LegacyPostexSenderData(
+            "علی", "رضایی", "09112223344", "01155223344", null, null,
+            "خیابان شهید مطهری، پلاک ۱۲", 573, "رامسر جدید", null, 36.9, 50.6);
+
+        ShippingSenderProfileInspector.TryBuildFromLegacy(
+            mismatchData, out var mismatchProfile, out var mismatchIssues, geoCities).Should().BeTrue();
+        mismatchProfile.Should().NotBeNull();
+        mismatchProfile!.InternalCityId.Should().BeNull();
+        mismatchProfile.CityName.Should().Be("رامسر جدید");
+        mismatchIssues.Should().Contain(i => i.Code == ShippingOriginImportIssueCodes.SenderCityNameMismatch);
+
+        // Code not found in geography
+        var missingGeoData = new LegacyPostexSenderData(
+            "علی", "رضایی", "09112223344", "01155223344", null, null,
+            "خیابان امام، پلاک ۵", 999, "شهر نامعلوم", null, 36.9, 50.6);
+
+        ShippingSenderProfileInspector.TryBuildFromLegacy(
+            missingGeoData, out var missingProfile, out var missingIssues, geoCities).Should().BeTrue();
+        missingProfile.Should().NotBeNull();
+        missingProfile!.InternalCityId.Should().BeNull();
+        missingIssues.Should().Contain(i => i.Code == ShippingOriginImportIssueCodes.SenderCityNotInGeography);
+
+        // Exact match: links InternalCityId
+        var exactData = new LegacyPostexSenderData(
+            "علی", "رضایی", "09112223344", "01155223344", null, null,
+            "خیابان شهید مطهری، پلاک ۱۲", 573, "رامسر", null, 36.9, 50.6);
+
+        ShippingSenderProfileInspector.TryBuildFromLegacy(
+            exactData, out var exactProfile, out var exactIssues, geoCities).Should().BeTrue();
+        exactProfile.Should().NotBeNull();
+        exactProfile!.InternalCityId.Should().Be(RamsarCityId);
+        exactIssues.Should().NotContain(i =>
+            i.Code == ShippingOriginImportIssueCodes.SenderCityNameMismatch
+            || i.Code == ShippingOriginImportIssueCodes.SenderCityNotInGeography);
     }
 }

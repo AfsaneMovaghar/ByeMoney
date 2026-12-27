@@ -23,7 +23,15 @@ public interface IGeographyStore
 
     Task<Province?> GetProvinceByIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct);
 
+    Task<City?> GetCityByIdReadOnlyAsync(CityId cityId, CancellationToken ct);
+
     Task<IReadOnlyList<City>> GetCitiesByProvinceIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct);
+
+    Task<IReadOnlyList<City>> GetCitiesByIdsReadOnlyAsync(IReadOnlyCollection<CityId> cityIds, CancellationToken ct);
+
+    Task<IReadOnlyList<Province>> GetProvincesByIdsReadOnlyAsync(IReadOnlyCollection<ProvinceId> provinceIds, CancellationToken ct);
+
+    Task<IReadOnlyList<City>> GetAllCitiesReadOnlyAsync(CancellationToken ct);
 
     Task<GeographyDatasetSnapshot> GetDatasetSnapshotAsync(CancellationToken ct);
 

@@ -1,6 +1,7 @@
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Constants;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
 using ByeMoney.Application.Resources;
+using ByeMoney.Domain.Modules.Geography;
 using ByeMoney.Domain.Modules.Purchases;
 
 namespace ByeMoney.Application.Modules.Purchases.ShippingOrigins.Services;
@@ -20,6 +21,22 @@ public static class ShippingSenderProfileInspector
         string? cityName) =>
         ShippingSenderProfile.IsSample(mobileNo, telephoneNo, address, cityName);
 
+    public static ShippingSenderProfile ToDomain(UpsertShippingSenderProfileDto dto, City city) =>
+        ShippingSenderProfile.Create(
+            firstName: dto.FirstName,
+            lastName: dto.LastName,
+            mobileNo: dto.MobileNo,
+            telephoneNo: dto.TelephoneNo,
+            address: dto.Address,
+            cityId: city.PostexCode,
+            cityName: city.Name,
+            companyName: dto.CompanyName,
+            nationalCode: dto.NationalCode,
+            postCode: dto.PostCode,
+            lat: dto.Lat,
+            lon: dto.Lon,
+            internalCityId: city.Id);
+
     public static ShippingSenderProfile ToDomain(ShippingSenderProfileDto dto) =>
         ShippingSenderProfile.Create(
             firstName: dto.FirstName,
@@ -33,14 +50,42 @@ public static class ShippingSenderProfileInspector
             nationalCode: dto.NationalCode,
             postCode: dto.PostCode,
             lat: dto.Lat,
-            lon: dto.Lon);
+            lon: dto.Lon,
+            internalCityId: dto.InternalCityId.HasValue ? new CityId(dto.InternalCityId.Value) : null);
 
-    public static ShippingSenderProfileDto? ToDto(ShippingSenderProfile? profile)
+    public static string ResolveCityMatchStatus(ShippingSenderProfile profile, City? city)
+    {
+        if (!profile.InternalCityId.HasValue)
+        {
+            return ShippingSenderCityMatchStatuses.Unmapped;
+        }
+
+        if (city is null || city.Id != profile.InternalCityId.Value)
+        {
+            return ShippingSenderCityMatchStatuses.Mismatch;
+        }
+
+        var namesMatch = string.Equals(
+            city.Name.Trim(),
+            profile.CityName.Trim(),
+            StringComparison.Ordinal);
+
+        return city.PostexCode == profile.CityId && namesMatch
+            ? ShippingSenderCityMatchStatuses.Matched
+            : ShippingSenderCityMatchStatuses.Mismatch;
+    }
+
+    public static ShippingSenderProfileDto? ToDto(
+        ShippingSenderProfile? profile,
+        City? city = null,
+        Province? province = null)
     {
         if (profile is null)
         {
             return null;
         }
+
+        var matchStatus = ResolveCityMatchStatus(profile, city);
 
         return new ShippingSenderProfileDto(
             FirstName: profile.FirstName,
@@ -52,6 +97,10 @@ public static class ShippingSenderProfileInspector
             Address: profile.Address,
             CityId: profile.CityId,
             CityName: profile.CityName,
+            InternalCityId: profile.InternalCityId?.Value,
+            ProvinceId: city?.ProvinceId.Value,
+            ProvinceName: province?.Name,
+            CityMatchStatus: matchStatus,
             PostCode: profile.PostCode,
             Lat: profile.Lat,
             Lon: profile.Lon);
@@ -60,7 +109,8 @@ public static class ShippingSenderProfileInspector
     public static bool TryBuildFromLegacy(
         LegacyPostexSenderData data,
         out ShippingSenderProfile? profile,
-        out List<ImportIssueDto> issues)
+        out List<ImportIssueDto> issues,
+        IReadOnlyDictionary<int, City>? geographyCitiesByCode = null)
     {
         profile = null;
         issues = [];
@@ -114,19 +164,57 @@ public static class ShippingSenderProfileInspector
                 ApplicationErrors.ShippingOrigin_ImportMissingPickupCoordinates));
         }
 
+        var resolvedCityId = data.CityId!.Value;
+        var resolvedCityName = data.CityName!.Trim();
+        CityId? resolvedInternalCityId = null;
+
+        if (geographyCitiesByCode is not null)
+        {
+            if (geographyCitiesByCode.TryGetValue(resolvedCityId, out var geoCity))
+            {
+                if (string.Equals(geoCity.Name.Trim(), resolvedCityName, StringComparison.Ordinal))
+                {
+                    resolvedInternalCityId = geoCity.Id;
+                    resolvedCityId = geoCity.PostexCode;
+                    resolvedCityName = geoCity.Name;
+                }
+                else
+                {
+                    issues.Add(new ImportIssueDto(
+                        ShippingOriginImportIssueCodes.SenderCityNameMismatch,
+                        ShippingOriginImportSeverities.Warning,
+                        string.Format(
+                            ApplicationErrors.ShippingOrigin_ImportSenderCityNameMismatch,
+                            resolvedCityName,
+                            geoCity.Name,
+                            resolvedCityId)));
+                }
+            }
+            else
+            {
+                issues.Add(new ImportIssueDto(
+                    ShippingOriginImportIssueCodes.SenderCityNotInGeography,
+                    ShippingOriginImportSeverities.Warning,
+                    string.Format(
+                        ApplicationErrors.ShippingOrigin_ImportSenderCityNotInGeography,
+                        resolvedCityId)));
+            }
+        }
+
         profile = ShippingSenderProfile.Create(
             firstName: data.FirstName!,
             lastName: data.LastName!,
             mobileNo: data.MobileNo!,
             telephoneNo: data.TelephoneNo!,
             address: data.Address!,
-            cityId: data.CityId!.Value,
-            cityName: data.CityName!,
+            cityId: resolvedCityId,
+            cityName: resolvedCityName,
             companyName: data.CompanyName,
             nationalCode: data.NationalCode,
             postCode: data.PostCode,
             lat: data.Lat,
-            lon: data.Lon);
+            lon: data.Lon,
+            internalCityId: resolvedInternalCityId);
 
         return true;
     }

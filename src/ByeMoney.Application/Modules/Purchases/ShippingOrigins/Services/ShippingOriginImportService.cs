@@ -1,7 +1,9 @@
+using ByeMoney.Application.Modules.Geography.Interfaces;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Constants;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Resources;
+using ByeMoney.Domain.Modules.Geography;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Common.Generic;
 using ByeMoney.Domain.Modules.Wallet;
@@ -10,7 +12,8 @@ namespace ByeMoney.Application.Modules.Purchases.ShippingOrigins.Services;
 
 public sealed class ShippingOriginImportService(
     IShippingOriginStore store,
-    IPostexLegacyOriginReader postexLegacyReader)
+    IPostexLegacyOriginReader postexLegacyReader,
+    IGeographyStore geographyStore)
 {
     public Task<Result<ImportShippingOriginsReport>> ImportAsync(
         bool dryRun,
@@ -38,6 +41,9 @@ public sealed class ShippingOriginImportService(
         var configuredSenders = useConfiguredPostexSenders
             ? postexLegacyReader.ReadConfiguredOrigins()
             : new Dictionary<string, LegacyPostexSenderData>(StringComparer.OrdinalIgnoreCase);
+
+        var geographyCities = await geographyStore.GetAllCitiesReadOnlyAsync(ct);
+        var geographyCitiesByCode = geographyCities.ToDictionary(c => c.PostexCode);
 
         var (explicitMappings, duplicateMappingOriginIds) = BuildRegionMappings(regionMappings);
         var sourceDuplicateIds = FindDuplicateOriginIds(sourceItems);
@@ -75,6 +81,7 @@ public sealed class ShippingOriginImportService(
                 sellerId,
                 regionsByCode,
                 configuredSenders,
+                geographyCitiesByCode,
                 explicitMappings,
                 duplicateMappingOriginIds,
                 sourceDuplicateIds,
@@ -141,6 +148,7 @@ public sealed class ShippingOriginImportService(
         string sellerId,
         IReadOnlyDictionary<string, ShippingRegion> regionsByCode,
         IReadOnlyDictionary<string, LegacyPostexSenderData> configuredSenders,
+        IReadOnlyDictionary<int, City> geographyCitiesByCode,
         IReadOnlyDictionary<string, string?> explicitMappings,
         IReadOnlySet<string> duplicateMappingOriginIds,
         IReadOnlySet<string> sourceDuplicateIds,
@@ -261,7 +269,7 @@ public sealed class ShippingOriginImportService(
                     senderData.CityId.Value,
                     item.CityId.Value)));
         }
-        else if (ShippingSenderProfileInspector.TryBuildFromLegacy(senderData, out var built, out var senderIssues))
+        else if (ShippingSenderProfileInspector.TryBuildFromLegacy(senderData, out var built, out var senderIssues, geographyCitiesByCode))
         {
             validSenderProfile = built;
             issues.AddRange(senderIssues);

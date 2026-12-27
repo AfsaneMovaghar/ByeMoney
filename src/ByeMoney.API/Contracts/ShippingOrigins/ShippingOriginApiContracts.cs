@@ -14,7 +14,7 @@ public sealed record CreateShippingOriginApiRequest(
     string OriginId,
     string DisplayName,
     Guid RegionId,
-    ShippingSenderProfileDto? SenderProfile = null,
+    UpsertShippingSenderProfileDto? SenderProfile = null,
     bool IsActive = false);
 
 public sealed record UpdateShippingOriginApiRequest(
@@ -22,7 +22,7 @@ public sealed record UpdateShippingOriginApiRequest(
     Guid? RegionId);
 
 public sealed record UpdateShippingOriginSenderProfileApiRequest(
-    ShippingSenderProfileDto? SenderProfile);
+    UpsertShippingSenderProfileDto? SenderProfile);
 
 public sealed record SetShippingOriginStatusApiRequest(
     bool IsActive);

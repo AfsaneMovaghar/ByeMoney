@@ -31,6 +31,9 @@
 | AdminFinancialReports | `GET` | `/api/admin/reports/sales-profit-summary` | نیازمند پالیسی `RequireFinancialReportsView` | `Reports.Financial.View` |
 | AdminGatewayReview | `GET` | `/api/admin/topups/gateway-reviews/{clientReferenceCode}` | نیازمند پالیسی `RequireTopUpReview` | `TopUp.Review` |
 | AdminGatewayReview | `POST` | `/api/admin/topups/gateway-reviews/resolve` | نیازمند پالیسی `RequireTopUpReview` | `TopUp.Review` |
+| AdminGeography | `GET` | `/api/admin/geography/provinces/{provinceId}/cities` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminGeography | `GET` | `/api/admin/geography/provinces` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminGeography | `POST` | `/api/admin/geography/sync` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminGift | `POST` | `/api/admin/noor-gifts` | نیازمند پالیسی `RequireNoorGift` | `Noor.Gift` |
 | AdminLedger | `GET` | `/api/admin/ledger/transactions` | نیازمند پالیسی `RequireWalletView` | `Wallet.View` |
 | AdminNoorWithdrawals | `POST` | `/api/admin/noor-withdrawals` | نیازمند پالیسی `RequireNoorWithdraw` | `Noor.Withdraw` |
@@ -98,6 +101,7 @@
 | GatewayTopUp | `POST` | `/api/integrations/topups/v1/gateway-reviews/open` | عمومی (Anonymous) | — |
 | GatewayTopUp | `POST` | `/api/integrations/topups/gateway-results` | عمومی (Anonymous) | — |
 | GatewayTopUp | `POST` | `/api/integrations/topups/v1/gateway-reviews/reopen` | عمومی (Anonymous) | — |
+| GeographyIntegration | `GET` | `/api/integrations/geography/v1/dataset` | عمومی (Anonymous) | — |
 | MyOrders | `POST` | `/api/me/orders/{orderId}/confirm-delivery` | احراز هویت شده (JWT) | — |
 | MyOrders | `GET` | `/api/me/orders/{orderId}` | احراز هویت شده (JWT) | — |
 | MyOrders | `GET` | `/api/me/orders` | احراز هویت شده (JWT) | — |

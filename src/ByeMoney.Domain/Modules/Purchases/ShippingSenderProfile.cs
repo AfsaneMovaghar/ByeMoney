@@ -1,4 +1,5 @@
 using ByeMoney.Domain.Common.Exceptions;
+using ByeMoney.Domain.Modules.Geography;
 using ByeMoney.Domain.Resources;
 
 namespace ByeMoney.Domain.Modules.Purchases;
@@ -31,6 +32,7 @@ public sealed record ShippingSenderProfile
     public string Address { get; private set; } = null!;
     public int CityId { get; private set; }
     public string CityName { get; private set; } = null!;
+    public CityId? InternalCityId { get; private set; }
     public string? PostCode { get; private set; }
     public double? Lat { get; private set; }
     public double? Lon { get; private set; }
@@ -67,9 +69,15 @@ public sealed record ShippingSenderProfile
         string? nationalCode = null,
         string? postCode = null,
         double? lat = null,
-        double? lon = null)
+        double? lon = null,
+        CityId? internalCityId = null)
     {
         if (cityId < 1)
+        {
+            throw new DomainException(DomainErrors.ShippingSenderProfile_InvalidCityId);
+        }
+
+        if (internalCityId.HasValue && internalCityId.Value.Value == Guid.Empty)
         {
             throw new DomainException(DomainErrors.ShippingSenderProfile_InvalidCityId);
         }
@@ -87,6 +95,7 @@ public sealed record ShippingSenderProfile
             Address = RequireText(address, AddressMaxLength, DomainErrors.ShippingSenderProfile_InvalidField),
             CityId = cityId,
             CityName = RequireText(cityName, CityNameMaxLength, DomainErrors.ShippingSenderProfile_InvalidField),
+            InternalCityId = internalCityId,
             PostCode = NormalizeOptionalText(postCode, PostCodeMaxLength, DomainErrors.ShippingSenderProfile_InvalidField),
             Lat = lat,
             Lon = lon

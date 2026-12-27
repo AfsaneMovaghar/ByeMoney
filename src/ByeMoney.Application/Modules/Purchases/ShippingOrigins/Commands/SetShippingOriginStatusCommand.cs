@@ -1,3 +1,4 @@
+using ByeMoney.Application.Modules.Geography.Interfaces;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Constants;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
@@ -31,7 +32,9 @@ public sealed class SetShippingOriginStatusCommandValidator : AbstractValidator<
     }
 }
 
-public sealed class SetShippingOriginStatusCommandHandler(IShippingOriginStore store)
+public sealed class SetShippingOriginStatusCommandHandler(
+    IShippingOriginStore store,
+    IGeographyStore geographyStore)
     : IRequestHandler<SetShippingOriginStatusCommand, Result<AdminShippingOriginResponse>>
 {
     public Task<Result<AdminShippingOriginResponse>> Handle(
@@ -94,11 +97,14 @@ public sealed class SetShippingOriginStatusCommandHandler(IShippingOriginStore s
 
         await store.SaveChangesAsync(ct);
         var originIdsWithSettings = await store.GetOriginIdsWithSettingsAsync([origin.Id], ct);
+        var (city, province) = await ShippingOriginGeographyResolver.LoadForOriginAsync(geographyStore, origin, ct);
 
         return Result<AdminShippingOriginResponse>.Success(
             ShippingOriginMapper.ToAdminOriginResponse(
                 origin,
                 region,
-                originIdsWithSettings.Contains(origin.Id)));
+                originIdsWithSettings.Contains(origin.Id),
+                city,
+                province));
     }
 }

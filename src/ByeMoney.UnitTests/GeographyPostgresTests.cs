@@ -260,15 +260,22 @@ public sealed class GeographyPostgresTests : IAsyncLifetime
         (await TableExistsAsync(db, "Provinces")).Should().BeFalse();
         (await TableExistsAsync(db, "Cities")).Should().BeFalse();
 
-        var preservedAfterDown = await db.Set<ShippingOrigin>()
-            .AsNoTracking()
-            .SingleAsync(o => o.Id == originId);
-        preservedAfterDown.OriginId.Should().Be("geo-migration-origin");
+        var preservedAfterDownOriginId = await db.Database
+            .SqlQueryRaw<string>(
+                """SELECT "OriginId" AS "Value" FROM "ShippingOrigins" WHERE "Id" = {0}""",
+                originId.Value)
+            .SingleAsync();
+        preservedAfterDownOriginId.Should().Be("geo-migration-origin");
 
         // Re-apply Up cleanly.
         await migrator.MigrateAsync();
         (await TableExistsAsync(db, "Provinces")).Should().BeTrue();
         (await TableExistsAsync(db, "Cities")).Should().BeTrue();
+
+        var preservedAfterUp = await db.Set<ShippingOrigin>()
+            .AsNoTracking()
+            .SingleAsync(o => o.Id == originId);
+        preservedAfterUp.OriginId.Should().Be("geo-migration-origin");
     }
 
     private async Task<bool> TableExistsAsync(ApplicationDbContext db, string tableName)

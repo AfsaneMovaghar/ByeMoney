@@ -1345,7 +1345,7 @@ namespace ByeMoney.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_ShippingOrigins_SellerId", "\"SellerId\" IN ('TARHE_ELAHI', 'BUYMONEY')");
 
-                            t.HasCheckConstraint("CK_ShippingOrigins_SenderProfile", "(\"SenderFirstName\" IS NULL AND \"SenderLastName\" IS NULL AND \"SenderMobileNo\" IS NULL AND \"SenderTelephoneNo\" IS NULL AND \"SenderCompanyName\" IS NULL AND \"SenderNationalCode\" IS NULL AND \"SenderAddress\" IS NULL AND \"SenderCityId\" IS NULL AND \"SenderCityName\" IS NULL AND \"SenderPostCode\" IS NULL AND \"SenderLat\" IS NULL AND \"SenderLon\" IS NULL)\r\nOR\r\n(\"SenderFirstName\" IS NOT NULL AND btrim(\"SenderFirstName\") <> ''\r\n AND \"SenderLastName\" IS NOT NULL AND btrim(\"SenderLastName\") <> ''\r\n AND \"SenderMobileNo\" IS NOT NULL AND btrim(\"SenderMobileNo\") <> ''\r\n AND \"SenderTelephoneNo\" IS NOT NULL AND btrim(\"SenderTelephoneNo\") <> ''\r\n AND \"SenderAddress\" IS NOT NULL AND btrim(\"SenderAddress\") <> ''\r\n AND \"SenderCityId\" IS NOT NULL AND \"SenderCityId\" >= 1\r\n AND \"SenderCityName\" IS NOT NULL AND btrim(\"SenderCityName\") <> ''\r\n AND ((\"SenderLat\" IS NULL AND \"SenderLon\" IS NULL)\r\n      OR (\"SenderLat\" IS NOT NULL AND \"SenderLon\" IS NOT NULL\r\n          AND \"SenderLat\" >= -90 AND \"SenderLat\" <= 90\r\n          AND \"SenderLon\" >= -180 AND \"SenderLon\" <= 180)))");
+                            t.HasCheckConstraint("CK_ShippingOrigins_SenderProfile", "(\"SenderFirstName\" IS NULL AND \"SenderLastName\" IS NULL AND \"SenderMobileNo\" IS NULL AND \"SenderTelephoneNo\" IS NULL AND \"SenderCompanyName\" IS NULL AND \"SenderNationalCode\" IS NULL AND \"SenderAddress\" IS NULL AND \"SenderCityId\" IS NULL AND \"SenderCityName\" IS NULL AND \"SenderInternalCityId\" IS NULL AND \"SenderPostCode\" IS NULL AND \"SenderLat\" IS NULL AND \"SenderLon\" IS NULL)\r\nOR\r\n(\"SenderFirstName\" IS NOT NULL AND btrim(\"SenderFirstName\") <> ''\r\n AND \"SenderLastName\" IS NOT NULL AND btrim(\"SenderLastName\") <> ''\r\n AND \"SenderMobileNo\" IS NOT NULL AND btrim(\"SenderMobileNo\") <> ''\r\n AND \"SenderTelephoneNo\" IS NOT NULL AND btrim(\"SenderTelephoneNo\") <> ''\r\n AND \"SenderAddress\" IS NOT NULL AND btrim(\"SenderAddress\") <> ''\r\n AND \"SenderCityId\" IS NOT NULL AND \"SenderCityId\" >= 1\r\n AND \"SenderCityName\" IS NOT NULL AND btrim(\"SenderCityName\") <> ''\r\n AND ((\"SenderLat\" IS NULL AND \"SenderLon\" IS NULL)\r\n      OR (\"SenderLat\" IS NOT NULL AND \"SenderLon\" IS NOT NULL\r\n          AND \"SenderLat\" >= -90 AND \"SenderLat\" <= 90\r\n          AND \"SenderLon\" >= -180 AND \"SenderLon\" <= 180)))");
 
                             t.HasCheckConstraint("CK_ShippingOrigins_TarheElahiRegionRequired", "\"SellerId\" <> 'TARHE_ELAHI' OR \"RegionId\" IS NOT NULL");
                         });
@@ -2849,6 +2849,10 @@ namespace ByeMoney.Infrastructure.Migrations
                                 .HasColumnType("character varying(100)")
                                 .HasColumnName("SenderFirstName");
 
+                            b1.Property<Guid?>("InternalCityId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("SenderInternalCityId");
+
                             b1.Property<string>("LastName")
                                 .IsRequired()
                                 .HasMaxLength(100)
@@ -2887,7 +2891,16 @@ namespace ByeMoney.Infrastructure.Migrations
 
                             b1.HasKey("ShippingOriginId");
 
+                            b1.HasIndex("InternalCityId")
+                                .HasDatabaseName("IX_ShippingOrigins_SenderInternalCityId");
+
                             b1.ToTable("ShippingOrigins");
+
+                            b1.HasOne("ByeMoney.Domain.Modules.Geography.City", null)
+                                .WithMany()
+                                .HasForeignKey("InternalCityId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .HasConstraintName("FK_ShippingOrigins_Cities_SenderInternalCityId");
 
                             b1.WithOwner()
                                 .HasForeignKey("ShippingOriginId");

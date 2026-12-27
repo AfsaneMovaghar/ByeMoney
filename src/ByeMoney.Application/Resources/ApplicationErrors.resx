@@ -275,6 +275,12 @@
   <data name="ShippingOrigin_RegionIdRequired" xml:space="preserve"><value>شناسهٔ منطقهٔ ارسال الزامی است.</value></data>
   <data name="ShippingOrigin_SenderFieldInvalid" xml:space="preserve"><value>فیلد «{0}» فرستنده الزامی یا خارج از طول مجاز است.</value></data>
   <data name="ShippingOrigin_SenderCityIdInvalid" xml:space="preserve"><value>شناسهٔ شهر فرستنده باید عدد صحیح مثبت باشد.</value></data>
+  <data name="ShippingOrigin_SenderProvinceIdInvalid" xml:space="preserve"><value>شناسهٔ استان فرستنده الزامی و باید یک شناسهٔ معتبر باشد.</value></data>
+  <data name="ShippingOrigin_SenderInternalCityIdInvalid" xml:space="preserve"><value>شناسهٔ داخلی شهر فرستنده الزامی و باید یک شناسهٔ معتبر باشد.</value></data>
+  <data name="ShippingOrigin_SenderCityNotFound" xml:space="preserve"><value>شهر انتخاب‌شده برای فرستنده در مرجع جغرافیایی یافت نشد.</value></data>
+  <data name="ShippingOrigin_SenderCityProvinceMismatch" xml:space="preserve"><value>شهر انتخاب‌شده متعلق به استان انتخاب‌شده نیست.</value></data>
+  <data name="ShippingOrigin_ImportSenderCityNotInGeography" xml:space="preserve"><value>کد شهر فرستنده ({0}) در مرجع جغرافیایی بای‌مانی یافت نشد؛ پروفایل بدون پیوند شهر داخلی ذخیره و برای انتخاب مجدد علامت‌گذاری شد.</value></data>
+  <data name="ShippingOrigin_ImportSenderCityNameMismatch" xml:space="preserve"><value>نام شهر فرستنده ({0}) با نام رسمی مرجع جغرافیایی ({1}) برای کد {2} هم‌خوانی ندارد؛ پروفایل بدون بازنویسی خودکار و برای انتخاب مجدد علامت‌گذاری شد.</value></data>
   <data name="ShippingOrigin_SenderCoordinatesInvalid" xml:space="preserve"><value>مختصات جغرافیایی فرستنده باید هر دو با هم و در بازهٔ معتبر ثبت شوند.</value></data>
   <data name="ShippingOrigin_ImportSourcesRequired" xml:space="preserve"><value>فهرست مبدأهای ورودی برای انتقال الزامی است.</value></data>
   <data name="ShippingOrigin_ImportDuplicateOrigin" xml:space="preserve"><value>شناسهٔ مبدأ در دادهٔ ورودی تکراری است و منتقل نشد.</value></data>

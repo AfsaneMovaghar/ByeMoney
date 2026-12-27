@@ -6,8 +6,10 @@ using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Queries;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Services;
 using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Common.Generic;
+using ByeMoney.Domain.Modules.Geography;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet;
+using ByeMoney.Infrastructure.Modules.Geography.Persistence;
 using ByeMoney.Infrastructure.Modules.Purchases.Persistence;
 using ByeMoney.Infrastructure.Persistence;
 using FluentAssertions;
@@ -167,10 +169,21 @@ public sealed class ShippingOriginImportAndPostgresTests : IAsyncLifetime
             new("dup-map-origin", "south")
         };
 
+        // 0. Seed geography reference for Ramsar and Mashhad
+        var mazandaranId = ProvinceId.New();
+        var ramsarCityId = CityId.New();
+        await using (var db = CreateDbContext())
+        {
+            var mazandaran = Province.Create(mazandaranId, "مازندران", 21);
+            var ramsarCity = City.Create(ramsarCityId, mazandaranId, "رامسر", 573);
+            db.AddRange(mazandaran, ramsarCity);
+            await db.SaveChangesAsync();
+        }
+
         // 1. Dry-run writes nothing
         await using (var db = CreateDbContext())
         {
-            var service = new ShippingOriginImportService(new ShippingOriginStore(db), postexReader);
+            var service = new ShippingOriginImportService(new ShippingOriginStore(db), postexReader, new GeographyStore(db));
             var dryReportResult = await service.ImportAsync(true, sourceItems, regionMappings, true, CancellationToken.None);
             dryReportResult.IsSuccess.Should().BeTrue();
             var dryReport = dryReportResult.Value;
@@ -203,7 +216,7 @@ public sealed class ShippingOriginImportAndPostgresTests : IAsyncLifetime
         // 2. Apply creates all valid entries as INACTIVE (incomplete ones without sender profile)
         await using (var db = CreateDbContext())
         {
-            var service = new ShippingOriginImportService(new ShippingOriginStore(db), postexReader);
+            var service = new ShippingOriginImportService(new ShippingOriginStore(db), postexReader, new GeographyStore(db));
             var applyReportResult = await service.ImportAsync(false, sourceItems, regionMappings, true, CancellationToken.None);
             applyReportResult.IsSuccess.Should().BeTrue();
             var applyReport = applyReportResult.Value;
@@ -227,13 +240,14 @@ public sealed class ShippingOriginImportAndPostgresTests : IAsyncLifetime
         await using (var db = CreateDbContext())
         {
             var store = new ShippingOriginStore(db);
+            var geoStore = new GeographyStore(db);
 
-            var activateIncomplete = await new SetShippingOriginStatusCommandHandler(store)
+            var activateIncomplete = await new SetShippingOriginStatusCommandHandler(store, geoStore)
                 .Handle(new SetShippingOriginStatusCommand("bejestan", true), CancellationToken.None);
             activateIncomplete.Status.Should().Be(ResultStatus.Conflict);
             activateIncomplete.ErrorCode.Should().Be(ShippingOriginErrorCodes.SenderProfileRequired);
 
-            var updateRamsar = await new UpdateShippingOriginCommandHandler(store)
+            var updateRamsar = await new UpdateShippingOriginCommandHandler(store, geoStore)
                 .Handle(
                     new UpdateShippingOriginCommand(
                         "ramsar",
@@ -244,18 +258,20 @@ public sealed class ShippingOriginImportAndPostgresTests : IAsyncLifetime
             updateRamsar.Value.OriginId.Should().Be("ramsar");
             updateRamsar.Value.RegionCode.Should().Be("west");
 
-            var updateSender = await new UpdateShippingOriginSenderProfileCommandHandler(store)
+            var updateSender = await new UpdateShippingOriginSenderProfileCommandHandler(store, geoStore)
                 .Handle(
                     new UpdateShippingOriginSenderProfileCommand(
                         "ramsar",
-                        new ShippingSenderProfileDto(
+                        new UpsertShippingSenderProfileDto(
                             "سارا", "ویرایش‌شده", "09119998877", "01155229999",
                             "شرکت جدید", null, "رامسر، خیابان ویرایش‌شده، پلاک ۹۹",
-                            573, "رامسر", "4691799999", 36.9169, 50.6584)),
+                            mazandaranId.Value, ramsarCityId.Value, "4691799999", 36.9169, 50.6584)),
                     CancellationToken.None);
             updateSender.IsSuccess.Should().BeTrue();
+            updateSender.Value.SenderProfile!.InternalCityId.Should().Be(ramsarCityId.Value);
+            updateSender.Value.SenderProfile.CityMatchStatus.Should().Be(ShippingSenderCityMatchStatuses.Matched);
 
-            var activateRamsar = await new SetShippingOriginStatusCommandHandler(store)
+            var activateRamsar = await new SetShippingOriginStatusCommandHandler(store, geoStore)
                 .Handle(new SetShippingOriginStatusCommand("ramsar", true), CancellationToken.None);
             activateRamsar.IsSuccess.Should().BeTrue();
             activateRamsar.Value.IsOperational.Should().BeTrue();
@@ -285,7 +301,7 @@ public sealed class ShippingOriginImportAndPostgresTests : IAsyncLifetime
         // 4. Re-running import preserves admin edits and creates zero duplicates
         await using (var db = CreateDbContext())
         {
-            var service = new ShippingOriginImportService(new ShippingOriginStore(db), postexReader);
+            var service = new ShippingOriginImportService(new ShippingOriginStore(db), postexReader, new GeographyStore(db));
             var rerunReportResult = await service.ImportAsync(false, sourceItems, regionMappings, true, CancellationToken.None);
             rerunReportResult.IsSuccess.Should().BeTrue();
             var rerunReport = rerunReportResult.Value;
@@ -344,7 +360,7 @@ public sealed class ShippingOriginImportAndPostgresTests : IAsyncLifetime
         {
             await checkedRegion.Task.WaitAsync(TimeSpan.FromSeconds(15));
             await using var activateDb = CreateDbContext();
-            var activate = await new SetShippingOriginStatusCommandHandler(new ShippingOriginStore(activateDb))
+            var activate = await new SetShippingOriginStatusCommandHandler(new ShippingOriginStore(activateDb), new GeographyStore(activateDb))
                 .Handle(new SetShippingOriginStatusCommand("ramsar", true), CancellationToken.None);
             activate.IsSuccess.Should().BeTrue();
         }
@@ -393,13 +409,14 @@ public sealed class ShippingOriginImportAndPostgresTests : IAsyncLifetime
         await using (var db = CreateDbContext())
         {
             var store = new ShippingOriginStore(db);
+            var geoStore = new GeographyStore(db);
 
             var regions = await new ListAdminShippingRegionsQueryHandler(store)
                 .Handle(new ListAdminShippingRegionsQuery(), CancellationToken.None);
             regions.Should().HaveCount(4);
             regions.Should().NotContain(r => r.Code == "bm-central");
 
-            var origins = await new ListAdminShippingOriginsQueryHandler(store)
+            var origins = await new ListAdminShippingOriginsQueryHandler(store, geoStore)
                 .Handle(new ListAdminShippingOriginsQuery(), CancellationToken.None);
             origins.Should().BeEmpty();
 
@@ -407,7 +424,7 @@ public sealed class ShippingOriginImportAndPostgresTests : IAsyncLifetime
                 .Handle(new ListCatalogShippingOriginsQuery(), CancellationToken.None);
             catalog.Should().BeEmpty();
 
-            var getOtherSeller = await new GetAdminShippingOriginQueryHandler(store)
+            var getOtherSeller = await new GetAdminShippingOriginQueryHandler(store, geoStore)
                 .Handle(new GetAdminShippingOriginQuery("bm-tehran"), CancellationToken.None);
             getOtherSeller.Status.Should().Be(ResultStatus.NotFound);
         }

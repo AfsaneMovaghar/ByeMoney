@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
 
 public sealed record CatalogShippingRegionResponse(
@@ -30,6 +32,29 @@ public sealed record ShippingSenderProfileDto(
     string Address,
     int CityId,
     string CityName,
+    Guid? InternalCityId,
+    Guid? ProvinceId,
+    string? ProvinceName,
+    string CityMatchStatus,
+    string? PostCode,
+    double? Lat,
+    double? Lon);
+
+/// <summary>
+/// ورودی نوشتن پروفایل فرستنده: فقط شناسه‌های داخلی استان و شهر پذیرفته می‌شوند.
+/// فیلدهای دستی نام/کد شهر با رد اعضای ناشناخته مسدود می‌شوند.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record UpsertShippingSenderProfileDto(
+    string FirstName,
+    string LastName,
+    string MobileNo,
+    string TelephoneNo,
+    string? CompanyName,
+    string? NationalCode,
+    string Address,
+    Guid ProvinceId,
+    Guid InternalCityId,
     string? PostCode,
     double? Lat,
     double? Lon);

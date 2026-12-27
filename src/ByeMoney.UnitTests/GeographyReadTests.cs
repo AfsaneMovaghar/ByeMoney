@@ -376,12 +376,24 @@ public sealed class GeographyReadTests
         public Task<Province?> GetProvinceByIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct) =>
             Task.FromResult(provinces.FirstOrDefault(p => p.Id == provinceId));
 
+        public Task<City?> GetCityByIdReadOnlyAsync(CityId cityId, CancellationToken ct) =>
+            Task.FromResult(cities.FirstOrDefault(c => c.Id == cityId));
+
         public Task<IReadOnlyList<City>> GetCitiesByProvinceIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<City>>(cities
                 .Where(c => c.ProvinceId == provinceId)
                 .OrderBy(c => c.PostexCode)
                 .ThenBy(c => c.Id.Value)
                 .ToArray());
+
+        public Task<IReadOnlyList<City>> GetCitiesByIdsReadOnlyAsync(IReadOnlyCollection<CityId> cityIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<City>>(cities.Where(c => cityIds.Contains(c.Id)).ToArray());
+
+        public Task<IReadOnlyList<Province>> GetProvincesByIdsReadOnlyAsync(IReadOnlyCollection<ProvinceId> provinceIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<Province>>(provinces.Where(p => provinceIds.Contains(p.Id)).ToArray());
+
+        public Task<IReadOnlyList<City>> GetAllCitiesReadOnlyAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<City>>(cities.OrderBy(c => c.PostexCode).ThenBy(c => c.Id.Value).ToArray());
 
         public Task<GeographyDatasetSnapshot> GetDatasetSnapshotAsync(CancellationToken ct) =>
             Task.FromResult(new GeographyDatasetSnapshot(provinces, cities));

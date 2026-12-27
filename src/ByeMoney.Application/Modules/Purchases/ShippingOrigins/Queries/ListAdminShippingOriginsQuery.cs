@@ -1,3 +1,4 @@
+using ByeMoney.Application.Modules.Geography.Interfaces;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Services;
@@ -12,7 +13,9 @@ public sealed record ListAdminShippingOriginsQuery(
     bool? IsActive = null)
     : IRequest<IReadOnlyList<AdminShippingOriginResponse>>;
 
-public sealed class ListAdminShippingOriginsQueryHandler(IShippingOriginStore store)
+public sealed class ListAdminShippingOriginsQueryHandler(
+    IShippingOriginStore store,
+    IGeographyStore geographyStore)
     : IRequestHandler<ListAdminShippingOriginsQuery, IReadOnlyList<AdminShippingOriginResponse>>
 {
     public async Task<IReadOnlyList<AdminShippingOriginResponse>> Handle(
@@ -30,6 +33,10 @@ public sealed class ListAdminShippingOriginsQueryHandler(IShippingOriginStore st
         var originIdsWithSettings = await store.GetOriginIdsWithSettingsAsync(
             origins.Select(o => o.Id).ToArray(),
             ct);
+        var (citiesById, provincesById) = await ShippingOriginGeographyResolver.LoadForOriginsAsync(
+            geographyStore,
+            origins,
+            ct);
 
         var responses = new List<AdminShippingOriginResponse>(origins.Count);
         foreach (var origin in origins)
@@ -39,10 +46,19 @@ public sealed class ListAdminShippingOriginsQueryHandler(IShippingOriginStore st
                 continue;
             }
 
+            var city = origin.SenderProfile?.InternalCityId is { } cityId && citiesById.TryGetValue(cityId, out var c)
+                ? c
+                : null;
+            var province = city is not null && provincesById.TryGetValue(city.ProvinceId, out var p)
+                ? p
+                : null;
+
             responses.Add(ShippingOriginMapper.ToAdminOriginResponse(
                 origin,
                 region,
-                originIdsWithSettings.Contains(origin.Id)));
+                originIdsWithSettings.Contains(origin.Id),
+                city,
+                province));
         }
 
         return responses;

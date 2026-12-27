@@ -434,7 +434,8 @@ public sealed class ShippingOriginSettingApiTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HashSet<ShippingOriginId> { inactiveWithSettings.Id, activeWithSettings.Id });
 
-        var handler = new ListAdminShippingOriginsQueryHandler(store.Object);
+        var geo = new Mock<ByeMoney.Application.Modules.Geography.Interfaces.IGeographyStore>();
+        var handler = new ListAdminShippingOriginsQueryHandler(store.Object, geo.Object);
         var list = await handler.Handle(new ListAdminShippingOriginsQuery(), CancellationToken.None);
 
         list.Should().HaveCount(3);

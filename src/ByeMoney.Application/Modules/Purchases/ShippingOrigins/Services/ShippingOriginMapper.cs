@@ -1,4 +1,5 @@
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
+using ByeMoney.Domain.Modules.Geography;
 using ByeMoney.Domain.Modules.Purchases;
 
 namespace ByeMoney.Application.Modules.Purchases.ShippingOrigins.Services;
@@ -21,7 +22,9 @@ public static class ShippingOriginMapper
     public static AdminShippingOriginResponse ToAdminOriginResponse(
         ShippingOrigin origin,
         ShippingRegion region,
-        bool hasSettings)
+        bool hasSettings,
+        City? city = null,
+        Province? province = null)
     {
         var isSample = ShippingSenderProfileInspector.IsSampleProfile(origin.SenderProfile);
         var hasCoordinates = origin.SenderProfile?.HasPickupCoordinates ?? false;
@@ -45,7 +48,7 @@ public static class ShippingOriginMapper
             HasPickupCoordinates: hasCoordinates,
             HasSettings: hasSettings,
             IsOperational: isOperational,
-            SenderProfile: ShippingSenderProfileInspector.ToDto(origin.SenderProfile),
+            SenderProfile: ShippingSenderProfileInspector.ToDto(origin.SenderProfile, city, province),
             CreatedAtUtc: origin.CreatedAtUtc,
             UpdatedAtUtc: origin.UpdatedAt);
     }

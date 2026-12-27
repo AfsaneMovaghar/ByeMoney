@@ -693,8 +693,20 @@ public sealed class GeographySyncPostgresTests : IAsyncLifetime
         public Task<Province?> GetProvinceByIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct) =>
             inner.GetProvinceByIdReadOnlyAsync(provinceId, ct);
 
+        public Task<City?> GetCityByIdReadOnlyAsync(CityId cityId, CancellationToken ct) =>
+            inner.GetCityByIdReadOnlyAsync(cityId, ct);
+
         public Task<IReadOnlyList<City>> GetCitiesByProvinceIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct) =>
             inner.GetCitiesByProvinceIdReadOnlyAsync(provinceId, ct);
+
+        public Task<IReadOnlyList<City>> GetCitiesByIdsReadOnlyAsync(IReadOnlyCollection<CityId> cityIds, CancellationToken ct) =>
+            inner.GetCitiesByIdsReadOnlyAsync(cityIds, ct);
+
+        public Task<IReadOnlyList<Province>> GetProvincesByIdsReadOnlyAsync(IReadOnlyCollection<ProvinceId> provinceIds, CancellationToken ct) =>
+            inner.GetProvincesByIdsReadOnlyAsync(provinceIds, ct);
+
+        public Task<IReadOnlyList<City>> GetAllCitiesReadOnlyAsync(CancellationToken ct) =>
+            inner.GetAllCitiesReadOnlyAsync(ct);
 
         public Task<GeographyDatasetSnapshot> GetDatasetSnapshotAsync(CancellationToken ct) =>
             inner.GetDatasetSnapshotAsync(ct);
@@ -728,8 +740,20 @@ public sealed class GeographySyncPostgresTests : IAsyncLifetime
         public Task<Province?> GetProvinceByIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct) =>
             inner.GetProvinceByIdReadOnlyAsync(provinceId, ct);
 
+        public Task<City?> GetCityByIdReadOnlyAsync(CityId cityId, CancellationToken ct) =>
+            inner.GetCityByIdReadOnlyAsync(cityId, ct);
+
         public Task<IReadOnlyList<City>> GetCitiesByProvinceIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct) =>
             inner.GetCitiesByProvinceIdReadOnlyAsync(provinceId, ct);
+
+        public Task<IReadOnlyList<City>> GetCitiesByIdsReadOnlyAsync(IReadOnlyCollection<CityId> cityIds, CancellationToken ct) =>
+            inner.GetCitiesByIdsReadOnlyAsync(cityIds, ct);
+
+        public Task<IReadOnlyList<Province>> GetProvincesByIdsReadOnlyAsync(IReadOnlyCollection<ProvinceId> provinceIds, CancellationToken ct) =>
+            inner.GetProvincesByIdsReadOnlyAsync(provinceIds, ct);
+
+        public Task<IReadOnlyList<City>> GetAllCitiesReadOnlyAsync(CancellationToken ct) =>
+            inner.GetAllCitiesReadOnlyAsync(ct);
 
         public Task<GeographyDatasetSnapshot> GetDatasetSnapshotAsync(CancellationToken ct)
         {
@@ -755,7 +779,11 @@ public sealed class GeographySyncPostgresTests : IAsyncLifetime
         public Task<IReadOnlyList<City>> GetAllCitiesAsync(CancellationToken ct) => inner.GetAllCitiesAsync(ct);
         public Task<IReadOnlyList<Province>> GetAllProvincesReadOnlyAsync(CancellationToken ct) => inner.GetAllProvincesReadOnlyAsync(ct);
         public Task<Province?> GetProvinceByIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct) => inner.GetProvinceByIdReadOnlyAsync(provinceId, ct);
+        public Task<City?> GetCityByIdReadOnlyAsync(CityId cityId, CancellationToken ct) => inner.GetCityByIdReadOnlyAsync(cityId, ct);
         public Task<IReadOnlyList<City>> GetCitiesByProvinceIdReadOnlyAsync(ProvinceId provinceId, CancellationToken ct) => inner.GetCitiesByProvinceIdReadOnlyAsync(provinceId, ct);
+        public Task<IReadOnlyList<City>> GetCitiesByIdsReadOnlyAsync(IReadOnlyCollection<CityId> cityIds, CancellationToken ct) => inner.GetCitiesByIdsReadOnlyAsync(cityIds, ct);
+        public Task<IReadOnlyList<Province>> GetProvincesByIdsReadOnlyAsync(IReadOnlyCollection<ProvinceId> provinceIds, CancellationToken ct) => inner.GetProvincesByIdsReadOnlyAsync(provinceIds, ct);
+        public Task<IReadOnlyList<City>> GetAllCitiesReadOnlyAsync(CancellationToken ct) => inner.GetAllCitiesReadOnlyAsync(ct);
         public Task<GeographyDatasetSnapshot> GetDatasetSnapshotAsync(CancellationToken ct) => inner.GetDatasetSnapshotAsync(ct);
         public void AddProvince(Province province) => inner.AddProvince(province);
         public void AddCity(City city) => inner.AddCity(city);

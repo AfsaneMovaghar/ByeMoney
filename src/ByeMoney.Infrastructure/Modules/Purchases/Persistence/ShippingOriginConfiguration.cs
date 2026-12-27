@@ -1,3 +1,4 @@
+using ByeMoney.Domain.Modules.Geography;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +35,7 @@ public sealed class ShippingOriginConfiguration : IEntityTypeConfiguration<Shipp
             table.HasCheckConstraint(
                 "CK_ShippingOrigins_SenderProfile",
                 """
-                ("SenderFirstName" IS NULL AND "SenderLastName" IS NULL AND "SenderMobileNo" IS NULL AND "SenderTelephoneNo" IS NULL AND "SenderCompanyName" IS NULL AND "SenderNationalCode" IS NULL AND "SenderAddress" IS NULL AND "SenderCityId" IS NULL AND "SenderCityName" IS NULL AND "SenderPostCode" IS NULL AND "SenderLat" IS NULL AND "SenderLon" IS NULL)
+                ("SenderFirstName" IS NULL AND "SenderLastName" IS NULL AND "SenderMobileNo" IS NULL AND "SenderTelephoneNo" IS NULL AND "SenderCompanyName" IS NULL AND "SenderNationalCode" IS NULL AND "SenderAddress" IS NULL AND "SenderCityId" IS NULL AND "SenderCityName" IS NULL AND "SenderInternalCityId" IS NULL AND "SenderPostCode" IS NULL AND "SenderLat" IS NULL AND "SenderLon" IS NULL)
                 OR
                 ("SenderFirstName" IS NOT NULL AND btrim("SenderFirstName") <> ''
                  AND "SenderLastName" IS NOT NULL AND btrim("SenderLastName") <> ''
@@ -111,6 +112,19 @@ public sealed class ShippingOriginConfiguration : IEntityTypeConfiguration<Shipp
             sender.Property(s => s.CityName)
                 .HasColumnName("SenderCityName")
                 .HasMaxLength(ShippingSenderProfile.CityNameMaxLength);
+            sender.Property(s => s.InternalCityId)
+                .HasColumnName("SenderInternalCityId")
+                .HasConversion(
+                    id => id.HasValue ? id.Value.Value : (Guid?)null,
+                    value => value.HasValue ? new CityId(value.Value) : null);
+            sender.HasOne<City>()
+                .WithMany()
+                .HasForeignKey(s => s.InternalCityId)
+                .HasConstraintName("FK_ShippingOrigins_Cities_SenderInternalCityId")
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+            sender.HasIndex(s => s.InternalCityId)
+                .HasDatabaseName("IX_ShippingOrigins_SenderInternalCityId");
             sender.Property(s => s.PostCode)
                 .HasColumnName("SenderPostCode")
                 .HasMaxLength(ShippingSenderProfile.PostCodeMaxLength);

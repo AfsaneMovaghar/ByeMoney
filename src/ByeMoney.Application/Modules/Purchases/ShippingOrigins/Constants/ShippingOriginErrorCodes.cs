@@ -13,6 +13,15 @@ public static class ShippingOriginErrorCodes
     public const string NoUpdateFields = "NO_UPDATE_FIELDS";
     public const string ConcurrentChange = "SHIPPING_ORIGIN_CONCURRENT_CHANGE";
     public const string OriginSettingNotFound = "ORIGIN_SETTING_NOT_FOUND";
+    public const string CityNotFound = "SENDER_CITY_NOT_FOUND";
+    public const string CityProvinceMismatch = "SENDER_CITY_PROVINCE_MISMATCH";
+}
+
+public static class ShippingSenderCityMatchStatuses
+{
+    public const string Matched = "Matched";
+    public const string Mismatch = "Mismatch";
+    public const string Unmapped = "Unmapped";
 }
 
 public static class ShippingOriginSettingImportIssueCodes
@@ -64,6 +73,8 @@ public static class ShippingOriginImportIssueCodes
     public const string InvalidSenderCoordinates = "INVALID_SENDER_COORDINATES";
     public const string SampleSenderProfile = "SAMPLE_SENDER_PROFILE";
     public const string SenderCityMismatch = "SENDER_CITY_MISMATCH";
+    public const string SenderCityNotInGeography = "SENDER_CITY_NOT_IN_GEOGRAPHY";
+    public const string SenderCityNameMismatch = "SENDER_CITY_NAME_MISMATCH";
     public const string MissingSourceCity = "MISSING_SOURCE_CITY";
     public const string MissingPickupCoordinates = "MISSING_PICKUP_COORDINATES";
     public const string ExistingOriginPreserved = "EXISTING_ORIGIN_PRESERVED";
