@@ -17,6 +17,9 @@ public static class AddTarhElahiIntegrationModule
             .GetSection(TarhElahiOptions.SectionName)
             .Get<TarhElahiOptions>() ?? new TarhElahiOptions();
 
+        services.AddSingleton(new ByeMoney.Application.Modules.Purchases.Carts.Services.ShippingFactsOptions(
+            configuration.GetValue<bool>("TarhElahi:UseShippingFacts")));
+
         // Support BYEMONEY_SERVICE_KEY environment variable override/fallback
         var envServiceKey = configuration["BYEMONEY_SERVICE_KEY"];
         if (!string.IsNullOrWhiteSpace(envServiceKey))
@@ -51,8 +54,16 @@ public static class AddTarhElahiIntegrationModule
 
         services.AddHttpClient<ByeMoney.Application.Modules.Purchases.Carts.Interfaces.ICartFactsClient, CartFactsClient>(client =>
         {
-            if (!string.IsNullOrWhiteSpace(options.BaseUrl)) client.BaseAddress = new Uri(options.BaseUrl.Trim().TrimEnd('/') + "/");
-            if (!string.IsNullOrWhiteSpace(options.ServiceKey)) client.DefaultRequestHeaders.Add("X-Service-Key", options.ServiceKey.Trim());
+            if (!string.IsNullOrWhiteSpace(options.BaseUrl))
+            {
+                client.BaseAddress = new Uri(options.BaseUrl.Trim().TrimEnd('/') + "/");
+            }
+
+            if (!string.IsNullOrWhiteSpace(options.ServiceKey))
+            {
+                client.DefaultRequestHeaders.Add("X-Service-Key", options.ServiceKey.Trim());
+            }
+
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds > 0 ? options.TimeoutSeconds : 10);
         });
 

@@ -1,4 +1,5 @@
 using ByeMoney.Application.Modules.Purchases.Delivery.Interfaces;
+using ByeMoney.Application.Modules.Purchases.Carts.Interfaces;
 using ByeMoney.Infrastructure.Modules.PostexIntegration.Clients;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +37,9 @@ public static class AddPostexIntegrationModule
         }
 
         options.TimeoutSeconds = options.TimeoutSeconds > 0 ? options.TimeoutSeconds : 20;
+        options.QuoteTimeoutSeconds = options.QuoteTimeoutSeconds > 0 ? options.QuoteTimeoutSeconds : 3;
+        options.QuoteCircuitFailureThreshold = options.QuoteCircuitFailureThreshold > 0 ? options.QuoteCircuitFailureThreshold : 3;
+        options.QuoteCircuitBreakSeconds = options.QuoteCircuitBreakSeconds > 0 ? options.QuoteCircuitBreakSeconds : 30;
         // بایندر کانفیگ comparer را حفظ نمی‌کند؛ برای شناسهٔ مبدأ مقایسه بدون حساسیت به حروف لازم است.
         options.Origins = new Dictionary<string, PostexSenderOptions>(
             options.Origins ?? new Dictionary<string, PostexSenderOptions>(),
@@ -43,6 +47,7 @@ public static class AddPostexIntegrationModule
         options.EnsureLegacySenderMapped();
 
         services.AddSingleton(options);
+        services.AddSingleton<PostexQuoteCircuitBreaker>();
         services.AddSingleton<IShippingOriginCityReader, PostexOriginCityReader>();
         services.AddSingleton<ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces.IPostexLegacyOriginReader, PostexLegacyOriginReader>();
         services.AddHostedService<PostexConfigFingerprintLogger>();
@@ -78,6 +83,14 @@ public static class AddPostexIntegrationModule
                 factory.CreateClient(HttpClientName),
                 sp.GetRequiredService<PostexOptions>(),
                 sp.GetRequiredService<IDeliveryCityCodeReader>());
+        });
+        services.AddTransient<IPostexQuoteClient>(sp =>
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            return new PostexQuoteClient(
+                factory.CreateClient(HttpClientName),
+                sp.GetRequiredService<PostexOptions>(),
+                sp.GetRequiredService<PostexQuoteCircuitBreaker>());
         });
         services.AddTransient<ByeMoney.Application.Modules.Geography.Interfaces.IPostexLocalityClient>(sp =>
         {

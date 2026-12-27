@@ -6,6 +6,7 @@ using ByeMoney.Application.Modules.Purchases.Carts.Constants;
 using ByeMoney.Application.Modules.Purchases.Carts.DTOs;
 using ByeMoney.Application.Modules.Purchases.Carts.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Carts.Services;
+using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Common.Generic;
 using ByeMoney.Domain.Modules.Purchases;
@@ -22,6 +23,8 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
     private const string PreviewPath = "api/integrations/byemoney/v1/cart-facts/preview";
     private const string SinglePreparePath = "api/integrations/byemoney/v1/carts/facts/prepare";
     private const string BatchPreparePath = "api/integrations/byemoney/v1/cart-reservations/facts/prepare";
+    private const int MaxExternalIdLength = 100;
+    private const int MaxCouponCodeLength = 100;
 
     private static readonly JsonSerializerOptions WireJsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -32,7 +35,9 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
         CartFactsPreviewRequest request,
         CancellationToken ct)
     {
-        if (!ValidateRequestItems(request.BuyerExternalUserId, request.Items))
+        var normalizedCoupon = NormalizeCouponCode(request.CouponCode);
+        if (!ValidateRequestItems(request.BuyerExternalUserId, request.Items)
+            || !IsValidCouponCode(normalizedCoupon))
         {
             return Result<CartFactsPreviewResponse>.Failure(CartErrors.Invalid, CartErrorCodes.Invalid);
         }
@@ -40,7 +45,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
         var wireRequest = new TarhElahiCartFactsPreviewRequest(
             request.BuyerExternalUserId.Trim(),
             ToWireItems(request.Items),
-            NormalizeOptionalText(request.CouponCode));
+            normalizedCoupon);
 
         try
         {
@@ -67,8 +72,10 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
         CartFactsPrepareRequest request,
         CancellationToken ct)
     {
+        var normalizedCoupon = NormalizeCouponCode(request.CouponCode);
         if (request.CartId == Guid.Empty
             || !ValidateRequestItems(request.BuyerExternalUserId, request.Items)
+            || !IsValidCouponCode(normalizedCoupon)
             || (request.ExpiresAtUtc.HasValue && request.ExpiresAtUtc.Value.Kind != DateTimeKind.Utc))
         {
             return Result<CartFactsPrepareResponse>.Failure(CartErrors.Invalid, CartErrorCodes.Invalid);
@@ -78,7 +85,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
             request.CartId,
             request.BuyerExternalUserId.Trim(),
             ToWireItems(request.Items),
-            NormalizeOptionalText(request.CouponCode),
+            normalizedCoupon,
             request.ExpiresAtUtc);
 
         try
@@ -90,7 +97,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
             }
 
             var wire = await response.Content.ReadFromJsonAsync<TarhElahiCartFactsPrepareResponse>(WireJsonOptions, ct);
-            var mapped = wire is null ? null : MapSinglePrepareResponse(wire, request);
+            var mapped = wire is null ? null : MapSinglePrepareResponse(wire, request, normalizedCoupon);
             return mapped is null
                 ? Result<CartFactsPrepareResponse>.Failure(CartErrors.Invalid, CartErrorCodes.Invalid)
                 : Result<CartFactsPrepareResponse>.Success(mapped);
@@ -106,8 +113,10 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
         BatchCartFactsPrepareRequest request,
         CancellationToken ct)
     {
+        var normalizedCoupon = NormalizeCouponCode(request.CouponCode);
         if (request.ReservationSetId == Guid.Empty
             || !ValidateRequestItems(request.BuyerExternalUserId, request.Items)
+            || !IsValidCouponCode(normalizedCoupon)
             || request.ExpiresAtUtc.Kind != DateTimeKind.Utc)
         {
             return Result<BatchCartFactsPrepareResponse>.Failure(CartErrors.Invalid, CartErrorCodes.Invalid);
@@ -117,7 +126,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
             request.ReservationSetId,
             request.BuyerExternalUserId.Trim(),
             ToWireItems(request.Items),
-            NormalizeOptionalText(request.CouponCode),
+            normalizedCoupon,
             request.ExpiresAtUtc);
 
         try
@@ -129,7 +138,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
             }
 
             var wire = await response.Content.ReadFromJsonAsync<TarhElahiBatchCartFactsPrepareResponse>(WireJsonOptions, ct);
-            var mapped = wire is null ? null : MapBatchPrepareResponse(wire, request);
+            var mapped = wire is null ? null : MapBatchPrepareResponse(wire, request, normalizedCoupon);
             return mapped is null
                 ? Result<BatchCartFactsPrepareResponse>.Failure(CartErrors.Invalid, CartErrorCodes.Invalid)
                 : Result<BatchCartFactsPrepareResponse>.Success(mapped);
@@ -144,7 +153,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
     private static bool ValidateRequestItems(string? buyerExternalUserId, IReadOnlyList<CartItemInput>? items)
     {
         if (string.IsNullOrWhiteSpace(buyerExternalUserId)
-            || buyerExternalUserId.Trim().Length > 100
+            || buyerExternalUserId.Trim().Length > MaxExternalIdLength
             || items is null
             || items.Count is < 1 or > 100)
         {
@@ -159,12 +168,23 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
                 return false;
             }
 
+            var externalId = item.ExternalId.Trim();
+            if (externalId.Length > MaxExternalIdLength)
+            {
+                return false;
+            }
+
+            if (item.Type == ProductItemType.Product && externalId.All(char.IsAsciiDigit))
+            {
+                return false;
+            }
+
             if (item.Type is ProductItemType.Course or ProductItemType.CourseChapter && item.Quantity != 1)
             {
                 return false;
             }
 
-            if (!Enum.IsDefined(item.Type) || !seen.Add((item.Type, item.ExternalId.Trim())))
+            if (!Enum.IsDefined(item.Type) || !seen.Add((item.Type, externalId)))
             {
                 return false;
             }
@@ -172,6 +192,12 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
 
         return true;
     }
+
+    private static bool IsValidCouponCode(string? normalizedCoupon) =>
+        normalizedCoupon is null || normalizedCoupon.Length <= MaxCouponCodeLength;
+
+    private static string? NormalizeCouponCode(string? couponCode) =>
+        string.IsNullOrWhiteSpace(couponCode) ? null : couponCode.Trim().ToUpperInvariant();
 
     private static TarhElahiCartFactsItemRequest[] ToWireItems(IReadOnlyList<CartItemInput> items) =>
         items
@@ -226,6 +252,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
         var hasPhysical = physicalGroupCount > 0;
         if (!TryMapDeliveryContext(
                 hasPhysical,
+                isPreview: true,
                 wire.AddressVersion,
                 wire.AddressSnapshot,
                 wire.DestinationCityCode,
@@ -239,7 +266,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
         return new CartFactsPreviewResponse(
             wire.ContractVersion!,
             wire.Route,
-            NormalizeOptionalText(wire.CouponCode),
+            NormalizeCouponCode(wire.CouponCode),
             addressVersion,
             addressSnapshot,
             destinationCityCode,
@@ -249,7 +276,8 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
 
     private static CartFactsPrepareResponse? MapSinglePrepareResponse(
         TarhElahiCartFactsPrepareResponse wire,
-        CartFactsPrepareRequest request)
+        CartFactsPrepareRequest request,
+        string? normalizedCoupon)
     {
         if (!string.Equals(wire.ContractVersion, CartFactsContracts.SingleContractVersion, StringComparison.Ordinal))
         {
@@ -260,13 +288,14 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
             || wire.ReservationId != wire.CartId
             || !string.Equals(wire.BuyerExternalUserId?.Trim(), request.BuyerExternalUserId.Trim(), StringComparison.Ordinal)
             || wire.State is not (CartFactsContracts.StateReserved or CartFactsContracts.StateCommitted)
-            || !TryReadUtcTimestamp(wire.ExpiresAtUtc, out var expiresAtUtc))
+            || !TryReadUtcTimestamp(wire.ExpiresAtUtc, out var expiresAtUtc)
+            || !string.Equals(NormalizeCouponCode(wire.CouponCode), normalizedCoupon, StringComparison.Ordinal))
         {
             return null;
         }
 
         var items = MapLines(wire.Items);
-        if (items is null || HasDuplicateKeys(items))
+        if (items is null || HasDuplicateKeys(items) || !MatchesRequestedItems(request.Items, items))
         {
             return null;
         }
@@ -296,6 +325,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
 
         if (!TryMapDeliveryContext(
                 hasPhysical,
+                isPreview: false,
                 wire.AddressVersion,
                 wire.AddressSnapshot,
                 wire.DestinationCityCode,
@@ -313,7 +343,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
             wire.BuyerExternalUserId!.Trim(),
             wire.State,
             expiresAtUtc,
-            NormalizeOptionalText(wire.CouponCode),
+            NormalizeCouponCode(wire.CouponCode),
             addressVersion,
             addressSnapshot,
             destinationCityCode,
@@ -325,7 +355,8 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
 
     private static BatchCartFactsPrepareResponse? MapBatchPrepareResponse(
         TarhElahiBatchCartFactsPrepareResponse wire,
-        BatchCartFactsPrepareRequest request)
+        BatchCartFactsPrepareRequest request,
+        string? normalizedCoupon)
     {
         if (!string.Equals(wire.ContractVersion, CartFactsContracts.BatchContractVersion, StringComparison.Ordinal))
         {
@@ -336,13 +367,20 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
             || wire.QuoteVersion == Guid.Empty
             || !string.Equals(wire.BuyerExternalUserId?.Trim(), request.BuyerExternalUserId.Trim(), StringComparison.Ordinal)
             || wire.State is not (CartFactsContracts.StateReserved or CartFactsContracts.StateCommitted)
-            || !TryReadUtcTimestamp(wire.ExpiresAtUtc, out var expiresAtUtc))
+            || !TryReadUtcTimestamp(wire.ExpiresAtUtc, out var expiresAtUtc)
+            || !string.Equals(NormalizeCouponCode(wire.CouponCode), normalizedCoupon, StringComparison.Ordinal))
         {
             return null;
         }
 
         var groups = MapGroups(wire.Groups, requireReservationIds: true);
         if (groups is null || groups.Count(g => g.ShippingOriginId is not null) < 2)
+        {
+            return null;
+        }
+
+        var allItems = groups.SelectMany(g => g.Items).ToArray();
+        if (HasDuplicateKeys(allItems) || !MatchesRequestedItems(request.Items, allItems))
         {
             return null;
         }
@@ -355,6 +393,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
 
         if (!TryMapDeliveryContext(
                 hasPhysical: true,
+                isPreview: false,
                 wire.AddressVersion,
                 wire.AddressSnapshot,
                 wire.DestinationCityCode,
@@ -372,12 +411,37 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
             wire.State,
             wire.QuoteVersion,
             expiresAtUtc,
-            NormalizeOptionalText(wire.CouponCode),
+            NormalizeCouponCode(wire.CouponCode),
             addressVersion,
             addressSnapshot,
             destinationCityCode,
             groups,
             totals);
+    }
+
+    private static bool MatchesRequestedItems(
+        IReadOnlyList<CartItemInput> requested,
+        IReadOnlyList<CartFactsLine> returned)
+    {
+        if (requested.Count != returned.Count)
+        {
+            return false;
+        }
+
+        var expected = requested.ToDictionary(
+            item => (item.Type, item.ExternalId.Trim()),
+            item => item.Quantity);
+
+        foreach (var line in returned)
+        {
+            if (!expected.TryGetValue((line.Type, line.ExternalId), out var expectedQuantity)
+                || expectedQuantity != line.Quantity)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static CartFactsGroup[]? MapGroups(
@@ -497,9 +561,17 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
                 return null;
             }
 
-            var expectedNet = (wire.BasePriceInNoor * wire.Quantity)
-                - wire.ItemDiscountInNoor
-                - wire.CouponDiscountInNoor;
+            decimal lineGross;
+            try
+            {
+                lineGross = checked(wire.BasePriceInNoor * wire.Quantity);
+            }
+            catch (OverflowException)
+            {
+                return null;
+            }
+
+            var expectedNet = lineGross - wire.ItemDiscountInNoor - wire.CouponDiscountInNoor;
             if (expectedNet != wire.NetAmountInNoor)
             {
                 return null;
@@ -519,8 +591,14 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
                 return null;
             }
 
-            var supplyAmount = NormalizeSupplyCostAmount(wire.UnitSupplyCostAmount);
-            var supplyCurrency = NormalizeSupplyCostCurrency(wire.UnitSupplyCostAmount, wire.UnitSupplyCostCurrency);
+            if (!TryMapSupplyCost(
+                    wire.UnitSupplyCostAmount,
+                    wire.UnitSupplyCostCurrency,
+                    out var supplyAmount,
+                    out var supplyCurrency))
+            {
+                return null;
+            }
 
             result[i] = new CartFactsLine(
                 wire.Type,
@@ -540,6 +618,41 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
         return result;
     }
 
+    private static bool TryMapSupplyCost(
+        decimal? rawAmount,
+        string? rawCurrency,
+        out decimal? amount,
+        out string? currency)
+    {
+        if (rawAmount is null)
+        {
+            amount = null;
+            currency = null;
+            return true;
+        }
+
+        if (rawAmount < 0m)
+        {
+            amount = null;
+            currency = null;
+            return false;
+        }
+
+        var normalizedCurrency = string.IsNullOrWhiteSpace(rawCurrency)
+            ? "IRR"
+            : rawCurrency.Trim().ToUpperInvariant();
+        if (!string.Equals(normalizedCurrency, "IRR", StringComparison.Ordinal))
+        {
+            amount = null;
+            currency = null;
+            return false;
+        }
+
+        amount = rawAmount;
+        currency = "IRR";
+        return true;
+    }
+
     private static CartFactsParcel? MapParcel(TarhElahiCartFactsParcel? parcel)
     {
         if (parcel is null
@@ -547,6 +660,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
             || parcel.LengthCm is not int lengthCm || lengthCm < 1
             || parcel.WidthCm is not int widthCm || widthCm < 1
             || parcel.HeightCm is not int heightCm || heightCm < 1
+            || parcel.IsFragile is not bool isFragile
             || parcel.BoxTypeId is not int boxTypeId
             || boxTypeId < ParcelFacts.MinBoxTypeId
             || boxTypeId > ParcelFacts.MaxBoxTypeId)
@@ -559,7 +673,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
             lengthCm,
             widthCm,
             heightCm,
-            parcel.IsFragile == true,
+            isFragile,
             boxTypeId);
     }
 
@@ -639,6 +753,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
 
     private static bool TryMapDeliveryContext(
         bool hasPhysical,
+        bool isPreview,
         string? rawAddressVersion,
         TarhElahiCartAddressSnapshot? rawSnapshot,
         string? rawDestinationCityCode,
@@ -664,7 +779,27 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
 
         addressVersion = NormalizeOptionalText(rawAddressVersion);
         destinationCityCode = NormalizeOptionalText(rawDestinationCityCode);
-        if (addressVersion is null || destinationCityCode is null || rawSnapshot is null)
+
+        // در preview، Strapi برای کاربر دارای پروفایل ناقص یا بدون cityLink پاسخ 200 با مقادیر null می‌فرستد.
+        if (isPreview && rawSnapshot is null)
+        {
+            if (addressVersion is not null || destinationCityCode is not null)
+            {
+                addressSnapshot = null;
+                return false;
+            }
+
+            addressSnapshot = null;
+            return true;
+        }
+
+        if (rawSnapshot is null)
+        {
+            addressSnapshot = null;
+            return false;
+        }
+
+        if (!isPreview && (addressVersion is null || destinationCityCode is null))
         {
             addressSnapshot = null;
             return false;
@@ -678,7 +813,7 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
         }
 
         var candidate = new ShippingAddress(
-            addressVersion,
+            addressVersion ?? string.Empty,
             rawSnapshot.Province?.Trim() ?? string.Empty,
             rawSnapshot.City?.Trim() ?? string.Empty,
             NormalizeOptionalText(rawSnapshot.PostalCode),
@@ -686,6 +821,12 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
             rawSnapshot.RecipientName?.Trim() ?? string.Empty,
             rawSnapshot.RecipientPhone?.Trim() ?? string.Empty,
             cityDocumentId);
+
+        if (isPreview && addressVersion is null)
+        {
+            addressSnapshot = candidate;
+            return true;
+        }
 
         if (!candidate.IsValid())
         {
@@ -734,32 +875,20 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
     }
 
     private static bool IsWholeNonNegativeNoor(decimal value) =>
-        value >= 0m && decimal.Truncate(value) == value;
+        value >= 0m
+        && value <= ShippingOriginSetting.MaxWholeNoorAmount
+        && decimal.Truncate(value) == value;
 
     private static string? NormalizeOptionalText(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static decimal? NormalizeSupplyCostAmount(decimal? amount) =>
-        amount is >= 0 ? amount : null;
-
-    private static string? NormalizeSupplyCostCurrency(decimal? amount, string? currency)
-    {
-        if (amount is null or < 0)
-        {
-            return null;
-        }
-
-        if (string.IsNullOrWhiteSpace(currency))
-        {
-            return "IRR";
-        }
-
-        var normalized = currency.Trim().ToUpperInvariant();
-        return normalized.Length <= 10 ? normalized : normalized[..10];
-    }
-
     private static async Task<Result<T>> SingleFailureAsync<T>(HttpResponseMessage response, CancellationToken ct)
     {
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            return Result<T>.Failure(ApplicationErrors.Cart_ServiceUnauthorized, CartErrorCodes.ServiceUnauthorized);
+        }
+
         if (response.StatusCode == HttpStatusCode.Conflict)
         {
             var body = await ReadJsonAsync<TarhElahiCartErrorResponse>(response, ct);
@@ -797,6 +926,11 @@ public sealed class CartFactsClient(HttpClient http) : ICartFactsClient
 
     private static async Task<Result<T>> BatchFailureAsync<T>(HttpResponseMessage response, CancellationToken ct)
     {
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            return Result<T>.Failure(ApplicationErrors.Cart_ServiceUnauthorized, CartErrorCodes.ServiceUnauthorized);
+        }
+
         if ((int)response.StatusCode is 400 or 404 or 409 or 503)
         {
             var error = await ReadJsonAsync<BatchError>(response, ct);

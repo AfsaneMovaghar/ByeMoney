@@ -68,9 +68,11 @@ public sealed class CartsController(ISender sender) : ControllerBase
     [ProducesResponseType(typeof(CartResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> Purchase(
         [FromRoute] Guid cartId,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromQuery] Guid? expectedReservationId = null,
+        [FromQuery] decimal? expectedTotalInNoor = null)
     {
-        var command = new PurchaseCartCommand(cartId);
+        var command = new PurchaseCartCommand(cartId, expectedReservationId, expectedTotalInNoor);
         var result = await sender.Send(command, ct);
         return Respond(result);
     }
@@ -90,9 +92,11 @@ public sealed class CartsController(ISender sender) : ControllerBase
     [ProducesResponseType(typeof(CreateTopUpRequestResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> TopUp(
         [FromRoute] Guid cartId,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromQuery] Guid? expectedReservationId = null,
+        [FromQuery] decimal? expectedTotalInNoor = null)
     {
-        var command = new CreateCartTopUpCommand(cartId);
+        var command = new CreateCartTopUpCommand(cartId, expectedReservationId, expectedTotalInNoor);
         var result = await sender.Send(command, ct);
         return Respond(result);
     }

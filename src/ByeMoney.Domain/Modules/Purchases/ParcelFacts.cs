@@ -13,6 +13,7 @@ public sealed record ParcelFacts(
     bool IsFragile,
     int BoxTypeId)
 {
+    public const long MinimumZeroDeclaredValueIrr = 100_000L;
     public const int MinBoxTypeId = 1;
     public const int MaxBoxTypeId = 12;
 
@@ -22,7 +23,7 @@ public sealed record ParcelFacts(
         LengthCm > 0 &&
         WidthCm > 0 &&
         HeightCm > 0 &&
-        DeclaredValueIrr > 0 &&
+        DeclaredValueIrr >= 0 &&
         BoxTypeId >= MinBoxTypeId &&
         BoxTypeId <= MaxBoxTypeId;
 }

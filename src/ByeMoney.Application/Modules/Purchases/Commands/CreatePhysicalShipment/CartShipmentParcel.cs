@@ -33,7 +33,7 @@ internal static class CartShipmentParcel
         {
             var facts = purchase.Parcel!;
             var weight = Scale(facts.WeightGrams, purchase.RemainingQuantity, purchase.Quantity);
-            var value = Scale(facts.DeclaredValueIrr, purchase.RemainingQuantity, purchase.Quantity);
+            var value = Scale(facts.DeclaredValueIrr, purchase.RemainingQuantity, purchase.Quantity, allowZero: true);
             items.Add(new ShipmentParcelItem(
                 purchase.ProductTitle, purchase.RemainingQuantity, weight, value));
             totalWeight += weight;
@@ -42,6 +42,12 @@ internal static class CartShipmentParcel
             {
                 fragile = true;
             }
+        }
+
+        if (totalValue == 0)
+        {
+            totalValue = ParcelFacts.MinimumZeroDeclaredValueIrr;
+            items[0] = items[0] with { ValueIrr = totalValue };
         }
 
         if (totalWeight > int.MaxValue)
@@ -72,15 +78,15 @@ internal static class CartShipmentParcel
         return (int)scaled;
     }
 
-    private static long Scale(long total, int remaining, int original)
+    private static long Scale(long total, int remaining, int original, bool allowZero = false)
     {
-        if (original < 1 || remaining < 1 || remaining > original || total < 1)
+        if (original < 1 || remaining < 1 || remaining > original || total < (allowZero ? 0 : 1))
         {
             throw new DomainException(OrderErrors.ShipmentScaledParcelInvalid);
         }
 
-        var scaled = total * remaining / original;
-        if (scaled < 1)
+        var scaled = (long)decimal.Floor((decimal)total * remaining / original);
+        if (scaled < (allowZero ? 0 : 1))
         {
             throw new DomainException(OrderErrors.ShipmentScaledParcelInvalid);
         }

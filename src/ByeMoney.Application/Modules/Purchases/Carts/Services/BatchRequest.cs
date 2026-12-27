@@ -53,7 +53,7 @@ public sealed class BatchValidator : AbstractValidator<BatchRequest>
 
 public sealed class BatchHandler(ICurrentUserService current, IUserRepository users, ICheckoutBatchStore store,
     IBatchReservations reservations, BatchProcessor processor, CheckoutReplacementCoordinator replacement,
-    ILogger<BatchHandler> logger)
+    ILogger<BatchHandler> logger, FactsCheckoutPricing? factsPricing = null, ShippingFactsOptions? factsOptions = null)
     : IRequestHandler<BatchRequest, BatchResult>
 {
     public async Task<BatchResult> Handle(BatchRequest r, CancellationToken ct)
@@ -77,7 +77,7 @@ public sealed class BatchHandler(ICurrentUserService current, IUserRepository us
                 {
                     candidate = CheckoutBatch.Create(r.Action == Preview ? Guid.NewGuid() : r.Id, buyer,
                         user.ExternalUserId, scope, r.Items!.Select(i =>
-                            new CartItemInput(i.ExternalId, BatchItem.Parse(i.Type), i.Quantity)), r.Coupon);
+                            new CartItemInput(i.ExternalId, BatchItem.Parse(i.Type), i.Quantity)), r.Coupon, factsOptions?.Enabled == true);
                 }
                 catch (ArgumentException)
                 {
@@ -85,7 +85,9 @@ public sealed class BatchHandler(ICurrentUserService current, IUserRepository us
                 }
                 if (r.Action == Preview)
                 {
-                    return new(200, Preview: await reservations.Preview(candidate, ct));
+                    return new(200, Preview: candidate.UseShippingFacts
+                        ? await factsPricing!.PreviewAsync(candidate, ct)
+                        : await reservations.Preview(candidate, ct));
                 }
 
                 var allowed = await replacement.EnsureCanStartAsync(
@@ -162,7 +164,7 @@ public sealed class BatchHandler(ICurrentUserService current, IUserRepository us
         }
         catch (ReservationException ex)
         {
-            return new(ex.Error.Code == "BATCH_INVALID" ? 400 : 409, Error: ex.Error);
+            return new(ex.HttpStatus ?? (ex.Error.Code == "BATCH_INVALID" ? 400 : 409), Error: ex.Error);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

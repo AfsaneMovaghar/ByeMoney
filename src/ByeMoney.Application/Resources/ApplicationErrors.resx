@@ -377,4 +377,40 @@
   <data name="GeographyReconcile_CityNameDiff" xml:space="preserve"><value>نام شهر در Strapi و مجموعهٔ مرجع متفاوت است.</value></data>
   <data name="GeographyReconcile_CityMatched" xml:space="preserve"><value>شهر کاملاً منطبق است.</value></data>
   <data name="GeographyReconcile_CityOnlyInByeMoney" xml:space="preserve"><value>این شهر فقط در مجموعهٔ مرجع بای‌مانی وجود دارد.</value></data>
+  <data name="ShippingQuote_PostexLabel" xml:space="preserve"><value>برآورد پستکس</value></data>
+  <data name="ShippingQuote_InvalidConfiguration" xml:space="preserve"><value>تنظیمات ارسال یا پروفایل مبدأ معتبر نیست.</value></data>
+  <data name="ShippingQuote_OnlineRequired" xml:space="preserve"><value>استعلام آنلاین هزینهٔ ارسال یا بسته‌بندی لازم است.</value></data>
+  <data name="ShippingQuote_InvalidRate" xml:space="preserve"><value>نرخ تبدیل ریال به نور معتبر نیست.</value></data>
+  <data name="ShippingQuote_InvalidParcelOrDestination" xml:space="preserve"><value>مشخصات مرسوله یا شهر مقصد معتبر نیست.</value></data>
+  <data name="ShippingQuote_DestinationRequired" xml:space="preserve"><value>کد شهر مقصد برای محاسبهٔ هزینهٔ ارسال ثبت نشده است.</value></data>
+  <data name="ShippingQuote_BusinessRejected" xml:space="preserve"><value>پستکس امکان ارسال این مرسوله را تأیید نکرد.</value></data>
+  <data name="ShippingQuote_ServiceUnavailable" xml:space="preserve"><value>استعلام پستکس در حال حاضر در دسترس نیست.</value></data>
+  <data name="ShippingQuote_DigitalLabel" xml:space="preserve"><value>بدون هزینه ارسال (کالای دیجیتال)</value></data>
+  <data name="ShippingQuote_FreeShippingLabel" xml:space="preserve"><value>ارسال رایگان</value></data>
+  <data name="ShippingQuote_FixedShippingLabel" xml:space="preserve"><value>هزینه ارسال ثابت</value></data>
+  <data name="ShippingQuote_FallbackShippingLabel" xml:space="preserve"><value>نرخ جایگزین ارسال</value></data>
+  <data name="ShippingQuote_FallbackUnavailable" xml:space="preserve"><value>استعلام آنلاین ارسال در دسترس نیست و نرخ جایگزین معتبری برای این مبدأ ثبت نشده است.</value></data>
+  <data name="ShippingQuote_InvalidGroup" xml:space="preserve"><value>اطلاعات گروه ارسال معتبر نیست.</value></data>
+  <data name="ShippingQuote_InvalidCartForShipping" xml:space="preserve"><value>اطلاعات سبد برای محاسبهٔ ارسال معتبر نیست.</value></data>
+  <data name="ShippingQuote_InvalidGroupsList" xml:space="preserve"><value>فهرست گروه‌ها برای محاسبهٔ ارسال معتبر نیست.</value></data>
+  <data name="ShippingQuote_DuplicateOrInvalidGroupKey" xml:space="preserve"><value>شناسهٔ گروه‌های ارسال نامعتبر یا تکراری است.</value></data>
+  <data name="ShippingQuote_DuplicateOriginInGroups" xml:space="preserve"><value>شناسهٔ مبدأ ارسال بین گروه‌ها تکراری است.</value></data>
+  <data name="ShippingQuote_GroupKeyMismatch" xml:space="preserve"><value>کلید گروه با نوع یا شناسهٔ مبدأ هم‌خوان نیست.</value></data>
+  <data name="ShippingQuote_DigitalMustNotHaveOrigin" xml:space="preserve"><value>گروه دیجیتال نباید شناسهٔ مبدأ ارسال داشته باشد.</value></data>
+  <data name="ShippingQuote_PhysicalGroupContainsDigital" xml:space="preserve"><value>گروه فیزیکی در ساختار گروهی نباید شامل قلم دیجیتال باشد.</value></data>
+  <data name="ShippingQuote_OriginIdRequired" xml:space="preserve"><value>شناسهٔ مبدأ ارسال برای اقلام فیزیکی الزامی است.</value></data>
+  <data name="ShippingQuote_OriginSettingMissing" xml:space="preserve"><value>تنظیمات ارسال برای این مبدأ ثبت نشده است.</value></data>
+  <data name="ShippingQuote_NegativePhysicalSubtotal" xml:space="preserve"><value>جمع اقلام فیزیکی پس از تخفیف کالا نمی‌تواند منفی باشد.</value></data>
+  <data name="ShippingQuote_InvalidFreeThreshold" xml:space="preserve"><value>آستانهٔ ارسال رایگان مبدأ معتبر نیست.</value></data>
+  <data name="ShippingQuote_PostexQuoteRequired" xml:space="preserve"><value>محاسبهٔ آنلاین ارسال پستکس هنوز به این موتور متصل نشده است.</value></data>
+  <data name="ShippingQuote_InvalidCostMode" xml:space="preserve"><value>روش محاسبهٔ هزینهٔ ارسال مبدأ معتبر نیست.</value></data>
+  <data name="ShippingQuote_InvalidFixedAmount" xml:space="preserve"><value>مبلغ ثابت ارسال برای این مبدأ معتبر نیست.</value></data>
+  <data name="ShippingQuote_PostexPackagingQuoteRequired" xml:space="preserve"><value>محاسبهٔ آنلاین هزینهٔ بسته‌بندی پستکس هنوز به این موتور متصل نشده است.</value></data>
+  <data name="ShippingQuote_InvalidPackagingSetting" xml:space="preserve"><value>تنظیمات بسته‌بندی مبدأ معتبر نیست.</value></data>
+  <data name="ShippingQuote_InvalidLine" xml:space="preserve"><value>ردیف سبد برای محاسبهٔ ارسال معتبر نیست.</value></data>
+  <data name="ShippingQuote_InvalidLineAmount" xml:space="preserve"><value>مبالغ ردیف باید نور صحیح، غیرمنفی و در محدودهٔ مجاز باشند.</value></data>
+  <data name="ShippingQuote_LineNetMismatch" xml:space="preserve"><value>جمع خالص ردیف با قیمت پایه و تخفیف‌ها سازگار نیست.</value></data>
+  <data name="ShippingQuote_InvalidGoodsTotals" xml:space="preserve"><value>جمع خام اقلام برای محاسبهٔ ارسال معتبر نیست.</value></data>
+  <data name="ShippingQuote_GoodsTotalsMismatch" xml:space="preserve"><value>جمع خام گروه با مجموع ردیف‌ها هم‌خوان نیست.</value></data>
+  <data name="Cart_ServiceUnauthorized" xml:space="preserve"><value>احراز هویت سرویس فروشنده ناموفق بود.</value></data>
 </root>

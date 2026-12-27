@@ -32,7 +32,9 @@ public sealed class CartService(
     IShippingOriginCityReader? originCities = null,
     ILogger<CartService>? logger = null,
     ICheckoutReplacementStore? replacementStore = null,
-    CheckoutReplacementCoordinator? replacementCoordinator = null)
+    CheckoutReplacementCoordinator? replacementCoordinator = null,
+    FactsCheckoutPricing? factsPricing = null,
+    ShippingFactsOptions? factsOptions = null)
 {
     internal static bool OriginMatches(IShippingOriginCityReader? cities, string? originId, int? quotedCityId) =>
         quotedCityId is null || cities?.GetCityId(originId) == quotedCityId;
@@ -64,7 +66,7 @@ public sealed class CartService(
             buyerId,
             id,
             items,
-            user => Cart.Create(id, buyerId, user.ExternalUserId, items, code, FinancialScope.TarheElahi),
+            user => Cart.Create(id, buyerId, user.ExternalUserId, items, code, FinancialScope.TarheElahi, factsOptions?.Enabled == true),
             enforceSingleActiveBuyerCart: true,
             replaceTarget,
             expectedReservationId,
@@ -102,7 +104,7 @@ public sealed class CartService(
             buyerId,
             id,
             items,
-            user => Cart.CreateAdminOrder(id, buyerId, user.ExternalUserId, items, adminUserId, freeReason, FinancialScope.TarheElahi),
+            user => Cart.CreateAdminOrder(id, buyerId, user.ExternalUserId, items, adminUserId, freeReason, FinancialScope.TarheElahi, factsOptions?.Enabled == true),
             enforceSingleActiveBuyerCart: false,
             replaceTarget: null,
             expectedReservationId: expectedReservationId,
@@ -217,6 +219,13 @@ public sealed class CartService(
         }
 
         var cart = created.Value;
+        if (cart.FactsSelection is { } selection &&
+            !selection.OrderBy(x => x.Type).ThenBy(x => x.ExternalId, StringComparer.Ordinal)
+                .SequenceEqual(items.OrderBy(x => x.Type).ThenBy(x => x.ExternalId, StringComparer.Ordinal)))
+        {
+            return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+        }
+
         if (expectedReservationId.HasValue && cart.ReservationId != expectedReservationId.Value)
         {
             return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
@@ -355,109 +364,13 @@ public sealed class CartService(
 
         if (cart.Status == CartStatus.Preparing && cart.ExpiresAtUtc > DateTime.UtcNow)
         {
-            var quoteRequest = new CartQuoteRequest(cart.ReservationId, user.ExternalUserId, cart.CouponCode, items);
-            var quote = await pricing.PrepareAsync(quoteRequest, ct);
-            if (quote.IsFailure)
+            var prepared = await PrepareQuoteAsync(cart, items, ct);
+            if (prepared.IsFailure)
             {
-                if (quote.ErrorCode != CartErrorCodes.Unavailable)
-                {
-                    await store.FailAsync(id, buyerId, false, cart.ReservationId, ct);
-                    await SynchronizeAsync(id, buyerId, ct);
-                }
-
-                return Copy<CartResponse, CartQuote>(quote);
+                return Copy<CartResponse, Cart>(prepared);
             }
 
-            if (quote.Value.CartId != cart.ReservationId ||
-                quote.Value.BuyerExternalUserId != user.ExternalUserId ||
-                quote.Value.CouponCode != cart.CouponCode)
-            {
-                return Result<CartResponse>.Failure(CartErrors.Invalid, CartErrorCodes.Invalid);
-            }
-
-            var quoteProductIds = quote.Value.Items
-                .Where(x => x.Type != ProductItemType.Product)
-                .Select(x => x.ExternalItemId)
-                .ToArray();
-            var quoteParentIds = quote.Value.Items
-                .Where(x => x.Type == ProductItemType.CourseChapter && !string.IsNullOrEmpty(x.ParentExternalId))
-                .Select(x => x.ParentExternalId!)
-                .Distinct()
-                .ToArray();
-
-            if (await purchases.HasPurchasedAnyAsync(new UserId(buyerId), quoteProductIds, quoteParentIds, ct))
-            {
-                await store.FailAsync(id, buyerId, false, cart.ReservationId, ct);
-                await SynchronizeAsync(id, buyerId, ct);
-                return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
-            }
-
-            if (!OriginMatches(originCities, quote.Value.ShippingOriginId, quote.Value.ShippingOriginCityId))
-            {
-                var release = await pricing.TransitionAsync(new(cart.ReservationId, cart.BuyerExternalUserId), "release", ct);
-                if (release?.IsSuccess == true)
-                {
-                    await store.FailAsync(id, buyerId, false, cart.ReservationId, ct);
-                    await store.RecordSynchronizationAsync(id, buyerId, true, null, cart.ReservationId, ct);
-                }
-
-                return Result<CartResponse>.Conflict(CartErrors.OriginCityMismatch, CartErrorCodes.Conflict);
-            }
-
-            try
-            {
-                cart = quote.Value.PackagingAmountInNoor is null &&
-                       quote.Value.EstimatedCarrierCostIrr is null &&
-                       !quote.Value.RequestPostexPackaging
-                    ? await store.SetQuoteAsync(
-                        id,
-                        buyerId,
-                        quote.Value.Items,
-                        quote.Value.ShippingAmountInNoor,
-                        quote.Value.ShippingRuleLabel,
-                        quote.Value.ShippingAddress,
-                        quote.Value.ShippingOriginId,
-                        quote.Value.ShippingOriginLabel,
-                        quote.Value.ShippingOriginCityId,
-                        cart.ReservationId,
-                        ct)
-                    : quote.Value.RequestPostexPackaging
-                        ? await store.SetQuoteAsync(
-                            id,
-                            buyerId,
-                            quote.Value.Items,
-                            quote.Value.ShippingAmountInNoor,
-                            quote.Value.ShippingRuleLabel,
-                            quote.Value.ShippingAddress,
-                            quote.Value.ShippingOriginId,
-                            quote.Value.ShippingOriginLabel,
-                            quote.Value.ShippingOriginCityId,
-                            quote.Value.PackagingAmountInNoor,
-                            quote.Value.EstimatedCarrierCostIrr,
-                            quote.Value.RequestPostexPackaging,
-                            cart.ReservationId,
-                            ct)
-                        : await store.SetQuoteAsync(
-                            id,
-                            buyerId,
-                            quote.Value.Items,
-                            quote.Value.ShippingAmountInNoor,
-                            quote.Value.ShippingRuleLabel,
-                            quote.Value.ShippingAddress,
-                            quote.Value.ShippingOriginId,
-                            quote.Value.ShippingOriginLabel,
-                            quote.Value.ShippingOriginCityId,
-                            quote.Value.PackagingAmountInNoor,
-                            quote.Value.EstimatedCarrierCostIrr,
-                            cart.ReservationId,
-                            ct);
-            }
-            catch (ArgumentException)
-            {
-                await store.FailAsync(id, buyerId, false, cart.ReservationId, ct);
-                await SynchronizeAsync(id, buyerId, ct);
-                return Result<CartResponse>.Failure(CartErrors.Invalid, CartErrorCodes.Invalid);
-            }
+            cart = prepared.Value;
         }
 
         if (cart.Status == CartStatus.Ready)
@@ -476,6 +389,140 @@ public sealed class CartService(
 
         return await ResponseAsync(cart, ct);
     }
+
+    private async Task<Result<Cart>> PrepareQuoteAsync(Cart cart, IReadOnlyList<CartItemInput> items, CancellationToken ct)
+    {
+        var id = cart.Id;
+        var buyerId = cart.BuyerId.Value;
+        var quoteRequest = new CartQuoteRequest(cart.ReservationId, cart.BuyerExternalUserId, cart.CouponCode, items);
+        var quote = cart.FactsSelection is { } selected
+            ? await factsPricing!.PrepareSingleAsync(cart, selected, ct)
+            : await pricing.PrepareAsync(quoteRequest, ct);
+        if (quote.IsFailure)
+        {
+            if (quote.ErrorCode != CartErrorCodes.Unavailable)
+            {
+                await FailPreparationAsync(cart, ct);
+                await SynchronizeAsync(id, buyerId, ct);
+            }
+
+            return Copy<Cart, CartQuote>(quote);
+        }
+
+        if (quote.Value.CartId != cart.ReservationId ||
+            quote.Value.BuyerExternalUserId != cart.BuyerExternalUserId ||
+            quote.Value.CouponCode != cart.CouponCode)
+        {
+            return Result<Cart>.Failure(CartErrors.Invalid, CartErrorCodes.Invalid);
+        }
+
+        var quoteProductIds = quote.Value.Items
+            .Where(x => x.Type != ProductItemType.Product)
+            .Select(x => x.ExternalItemId)
+            .ToArray();
+        var quoteParentIds = quote.Value.Items
+            .Where(x => x.Type == ProductItemType.CourseChapter && !string.IsNullOrEmpty(x.ParentExternalId))
+            .Select(x => x.ParentExternalId!)
+            .Distinct()
+            .ToArray();
+
+        if (await purchases.HasPurchasedAnyAsync(new UserId(buyerId), quoteProductIds, quoteParentIds, ct))
+        {
+            await FailPreparationAsync(cart, ct);
+            await SynchronizeAsync(id, buyerId, ct);
+            return Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+        }
+
+        if (cart.FactsSelection is null && !OriginMatches(originCities, quote.Value.ShippingOriginId, quote.Value.ShippingOriginCityId))
+        {
+            var release = await pricing.TransitionAsync(new(cart.ReservationId, cart.BuyerExternalUserId), "release", ct);
+            if (release?.IsSuccess == true)
+            {
+                await FailPreparationAsync(cart, ct);
+                await store.RecordSynchronizationAsync(id, buyerId, true, null, cart.ReservationId, ct);
+            }
+
+            return Result<Cart>.Conflict(CartErrors.OriginCityMismatch, CartErrorCodes.Conflict);
+        }
+
+        try
+        {
+            cart = quote.Value.ShippingSnapshot is not null
+                ? await store.SetQuoteAsync(
+                    id,
+                    buyerId,
+                    quote.Value.Items,
+                    quote.Value.ShippingAmountInNoor,
+                    quote.Value.ShippingRuleLabel,
+                    quote.Value.ShippingAddress,
+                    quote.Value.ShippingOriginId,
+                    quote.Value.ShippingOriginLabel,
+                    quote.Value.ShippingOriginCityId,
+                    quote.Value.PackagingAmountInNoor,
+                    quote.Value.EstimatedCarrierCostIrr,
+                    quote.Value.RequestPostexPackaging,
+                    quote.Value.ShippingSnapshot,
+                    cart.ReservationId,
+                    ct)
+                : quote.Value.PackagingAmountInNoor is null &&
+                    quote.Value.EstimatedCarrierCostIrr is null &&
+                    !quote.Value.RequestPostexPackaging
+                ? await store.SetQuoteAsync(
+                    id,
+                    buyerId,
+                    quote.Value.Items,
+                    quote.Value.ShippingAmountInNoor,
+                    quote.Value.ShippingRuleLabel,
+                    quote.Value.ShippingAddress,
+                    quote.Value.ShippingOriginId,
+                    quote.Value.ShippingOriginLabel,
+                    quote.Value.ShippingOriginCityId,
+                    cart.ReservationId,
+                    ct)
+                : quote.Value.RequestPostexPackaging
+                    ? await store.SetQuoteAsync(
+                        id,
+                        buyerId,
+                        quote.Value.Items,
+                        quote.Value.ShippingAmountInNoor,
+                        quote.Value.ShippingRuleLabel,
+                        quote.Value.ShippingAddress,
+                        quote.Value.ShippingOriginId,
+                        quote.Value.ShippingOriginLabel,
+                        quote.Value.ShippingOriginCityId,
+                        quote.Value.PackagingAmountInNoor,
+                        quote.Value.EstimatedCarrierCostIrr,
+                        quote.Value.RequestPostexPackaging,
+                        cart.ReservationId,
+                        ct)
+                    : await store.SetQuoteAsync(
+                        id,
+                        buyerId,
+                        quote.Value.Items,
+                        quote.Value.ShippingAmountInNoor,
+                        quote.Value.ShippingRuleLabel,
+                        quote.Value.ShippingAddress,
+                        quote.Value.ShippingOriginId,
+                        quote.Value.ShippingOriginLabel,
+                        quote.Value.ShippingOriginCityId,
+                        quote.Value.PackagingAmountInNoor,
+                        quote.Value.EstimatedCarrierCostIrr,
+                        cart.ReservationId,
+                        ct);
+        }
+        catch (ArgumentException)
+        {
+            await FailPreparationAsync(cart, ct);
+            await SynchronizeAsync(id, buyerId, ct);
+            return Result<Cart>.Failure(CartErrors.Invalid, CartErrorCodes.Invalid);
+        }
+        return Result<Cart>.Success(cart);
+    }
+
+    private Task FailPreparationAsync(Cart cart, CancellationToken ct) =>
+        cart.FactsSelection is null
+            ? store.FailAsync(cart.Id, cart.BuyerId.Value, false, cart.ReservationId, ct)
+            : store.FailPreparingAsync(cart.Id, cart.BuyerId.Value, cart.ReservationId, ct);
 
     private async Task<Result> ReleaseAndCloseOtherActiveCartAsync(
         Guid buyerId,
@@ -613,7 +660,8 @@ public sealed class CartService(
         return await ResponseAsync(cart, ct);
     }
 
-    public async Task<Result<CartResponse>> PurchaseAsync(Guid buyerId, Guid id, CancellationToken ct, Guid? reservationId = null)
+    public async Task<Result<CartResponse>> PurchaseAsync(
+        Guid buyerId, Guid id, CancellationToken ct, Guid? reservationId = null, decimal? expectedTotalInNoor = null)
     {
         var cart = await FindVisibleAsync(id, buyerId, ct);
         if (cart is null)
@@ -621,9 +669,11 @@ public sealed class CartService(
             return Result<CartResponse>.NotFound(CartErrors.NotFound, CartErrorCodes.NotFound);
         }
 
-        if (reservationId.HasValue && cart.ReservationId != reservationId.Value)
+        if (!cart.MatchesPaymentQuote(reservationId, expectedTotalInNoor))
         {
-            return Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+            return cart.FactsSelection is null && !expectedTotalInNoor.HasValue
+                ? Result<CartResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict)
+                : Result<CartResponse>.Conflict(CartErrors.StaleQuote, CartErrorCodes.StaleQuote);
         }
 
         if (cart.Status == CartStatus.Paid)
@@ -677,9 +727,17 @@ public sealed class CartService(
             return Copy<CartResponse>(check);
         }
 
-        var result = await store.PayAsync(id, buyerId, cart.ReservationId, ct, referenceRate);
+        var result = cart.FactsSelection is not null || expectedTotalInNoor.HasValue
+            ? await store.PayAsync(id, buyerId, cart.ReservationId, ct, referenceRate, expectedTotalInNoor)
+            : await store.PayAsync(id, buyerId, cart.ReservationId, ct, referenceRate);
         if (result.IsFailure)
         {
+            // اختلاف مبلغ یا نسخهٔ تأییدشده نباید رزرو معتبر مشتری را ببندد.
+            if (result.ErrorCode == CartErrorCodes.StaleQuote && result.Status == ResultStatus.Conflict)
+            {
+                return Copy<CartResponse, Cart>(result);
+            }
+
             if (result.ErrorCode is CartErrorCodes.Conflict or CartErrorCodes.StaleQuote ||
                 cart.Status == CartStatus.AwaitingTopUp)
             {
@@ -694,7 +752,8 @@ public sealed class CartService(
         return await GetAsync(buyerId, id, ct);
     }
 
-    public async Task<Result<CreateTopUpRequestResponse>> TopUpAsync(Guid buyerId, Guid id, CancellationToken ct)
+    public async Task<Result<CreateTopUpRequestResponse>> TopUpAsync(
+        Guid buyerId, Guid id, CancellationToken ct, Guid? reservationId = null, decimal? expectedTotalInNoor = null)
     {
         var cart = await FindVisibleAsync(id, buyerId, ct);
         if (cart is null)
@@ -702,7 +761,14 @@ public sealed class CartService(
             return Result<CreateTopUpRequestResponse>.NotFound(CartErrors.NotFound, CartErrorCodes.NotFound);
         }
 
-        return await store.CreateTopUpAsync(id, buyerId, ct);
+        if (cart.FactsSelection is not null || expectedTotalInNoor.HasValue)
+        {
+            return await store.CreateTopUpAsync(id, buyerId, ct, reservationId, expectedTotalInNoor);
+        }
+
+        return reservationId.HasValue
+            ? await store.CreateTopUpAsync(id, buyerId, ct, reservationId)
+            : await store.CreateTopUpAsync(id, buyerId, ct);
     }
 
     public async Task SynchronizeAsync(Guid id, Guid buyerId, CancellationToken ct)
@@ -741,6 +807,12 @@ public sealed class CartService(
 
     public async Task ProcessAsync(Cart cart, CancellationToken ct)
     {
+        if (cart.Status == CartStatus.Preparing && cart.ExpiresAtUtc > DateTime.UtcNow && cart.FactsSelection is { } selection)
+        {
+            await PrepareQuoteAsync(cart, selection, ct);
+            return;
+        }
+
         if (cart.Status is CartStatus.Preparing or CartStatus.Ready && cart.ExpiresAtUtc <= DateTime.UtcNow)
         {
             await store.FailAsync(cart.Id, cart.BuyerId.Value, true, cart.ReservationId, ct);
@@ -751,7 +823,8 @@ public sealed class CartService(
             var topUp = await topUps.GetByIdAsync(new TopUpRequestId(topUpId), ct);
             if (topUp?.Status == TopUpStatus.Confirmed && !topUp.IsExceptionalConfirmation)
             {
-                await PurchaseAsync(cart.BuyerId.Value, cart.Id, ct, cart.ReservationId);
+                await PurchaseAsync(cart.BuyerId.Value, cart.Id, ct, cart.ReservationId,
+                    cart.FactsSelection is null ? null : cart.Total);
             }
             else if (topUp?.IsExceptionalConfirmation == true || topUp?.Status is TopUpStatus.Rejected or TopUpStatus.ManuallyRefunded or TopUpStatus.Unresolved or TopUpStatus.UnderReview)
             {

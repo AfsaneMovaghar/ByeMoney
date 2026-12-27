@@ -19,6 +19,15 @@ public sealed class PostexOptions
 
     public int TimeoutSeconds { get; set; } = 20;
 
+    /// <summary>مهلت مستقل استعلام هزینهٔ ارسال (ثانیه)؛ روی ساخت یا رهگیری مرسوله اثر ندارد.</summary>
+    public int QuoteTimeoutSeconds { get; set; } = 3;
+
+    /// <summary>تعداد شکست‌های متوالی سرویس استعلام برای باز کردن موقت مدار.</summary>
+    public int QuoteCircuitFailureThreshold { get; set; } = 3;
+
+    /// <summary>مدت توقف موقت درخواست‌های استعلام پس از باز شدن مدار (ثانیه).</summary>
+    public int QuoteCircuitBreakSeconds { get; set; } = 30;
+
     /// <summary>دیگر در ساخت مرسوله خوانده نمی‌شود؛ فقط <c>pick_up</c> همان درخواست <c>ready_to_accept</c> می‌فرستد.</summary>
     public bool ReadyToAccept { get; set; }
 

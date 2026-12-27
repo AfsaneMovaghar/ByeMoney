@@ -14,6 +14,7 @@ public sealed class CheckoutBatch
     public string BuyerExternalUserId { get; private set; } = null!;
     public string ScopeId { get; private set; } = null!;
     public string? CouponCode { get; private set; }
+    public bool UseShippingFacts { get; private set; }
     public IReadOnlyList<CartItemInput> Selection => Array.AsReadOnly(_selection);
     public IReadOnlyList<CheckoutBatchGroup> Groups => _groups.AsReadOnly();
     public Guid? QuoteVersion { get; private set; }
@@ -36,7 +37,7 @@ public sealed class CheckoutBatch
     }
 
     public static CheckoutBatch Create(Guid id, Guid buyerId, string externalUserId, string scopeId,
-        IEnumerable<CartItemInput> items, string? couponCode)
+        IEnumerable<CartItemInput> items, string? couponCode, bool useShippingFacts = false)
     {
         var selection = Normalize(items);
         var code = string.IsNullOrWhiteSpace(couponCode) ? null : couponCode.Trim().ToUpperInvariant();
@@ -58,6 +59,7 @@ public sealed class CheckoutBatch
             BuyerExternalUserId = externalUserId,
             ScopeId = FinancialScope.Require(scopeId),
             CouponCode = code,
+            UseShippingFacts = useShippingFacts,
             _selection = selection,
             Status = CheckoutBatchStatus.Preparing,
             CreatedAtUtc = now,

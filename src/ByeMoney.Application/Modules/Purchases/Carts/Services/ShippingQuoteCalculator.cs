@@ -1,4 +1,7 @@
 using ByeMoney.Application.Modules.Purchases.Carts.DTOs;
+using ByeMoney.Application.Modules.Purchases.Carts.Interfaces;
+using ByeMoney.Application.Resources;
+using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Common.Generic;
 using ByeMoney.Domain.Modules.Purchases;
 
@@ -14,13 +17,17 @@ public static class ShippingQuoteErrorCodes
     public const string InvalidOriginSetting = "SHIPPING_ORIGIN_SETTING_INVALID";
     public const string PostexQuoteRequired = "SHIPPING_POSTEX_QUOTE_REQUIRED";
     public const string PostexPackagingQuoteRequired = "SHIPPING_POSTEX_PACKAGING_QUOTE_REQUIRED";
+    public const string FallbackUnavailable = "SHIPPING_FALLBACK_UNAVAILABLE";
+    public const string DestinationRequired = "SHIPPING_DESTINATION_REQUIRED";
 }
 
 public static class ShippingQuoteLabels
 {
-    public const string Digital = "بدون هزینه ارسال (کالای دیجیتال)";
-    public const string FreeShipping = "ارسال رایگان";
-    public const string FixedShipping = "هزینه ارسال ثابت";
+    public static string Digital => ApplicationErrors.ShippingQuote_DigitalLabel;
+    public static string FreeShipping => ApplicationErrors.ShippingQuote_FreeShippingLabel;
+    public static string FixedShipping => ApplicationErrors.ShippingQuote_FixedShippingLabel;
+    public static string FallbackShipping => ApplicationErrors.ShippingQuote_FallbackShippingLabel;
+    public static string PostexShipping => ApplicationErrors.ShippingQuote_PostexLabel;
 }
 
 /// <summary>
@@ -37,7 +44,12 @@ public sealed record ShippingGroupQuote(
     decimal PackagingAmountInNoor,
     decimal ShippingAmountInNoor,
     decimal PayableTotalInNoor,
-    string RuleLabel);
+    string RuleLabel,
+    long? EstimatedCarrierCostIrr = null,
+    bool UsedFallback = false,
+    string? FallbackReason = null,
+    ShippingCostMode? AppliedCostMode = null,
+    ShippingPackagingMode? AppliedPackagingMode = null);
 
 /// <summary>
 /// نتیجهٔ تجمیعی محاسبهٔ هزینهٔ ارسال برای همهٔ گروه‌های یک خرید.
@@ -56,16 +68,31 @@ public sealed record ShippingQuoteSummary(
 public static class ShippingQuoteCalculator
 {
     /// <summary>
+    /// تعیین می‌کند آیا خطای استعلام پستکس ناشی از اختلال سرویس و مجاز برای استفاده از نرخ جایگزین است یا خیر.
+    /// خطاهای ورودی، رد تجاری و پیکربندی هرگز مجاز به fallback نیستند.
+    /// </summary>
+    public static bool IsFallbackEligibleError(string? errorCode) => errorCode is
+        PostexQuoteErrorCodes.Authentication
+        or PostexQuoteErrorCodes.RateLimited
+        or PostexQuoteErrorCodes.ServiceUnavailable
+        or PostexQuoteErrorCodes.Timeout
+        or PostexQuoteErrorCodes.Network
+        or PostexQuoteErrorCodes.InvalidResponse;
+
+    /// <summary>
     /// محاسبهٔ مستقل هزینهٔ ارسال برای یک گروه خام I19 (پیش‌نمایش یا گروهی).
     /// </summary>
     public static Result<ShippingGroupQuote> CalculateGroup(
         CartFactsGroup group,
-        ShippingOriginSetting? originSetting)
+        ShippingOriginSetting? originSetting,
+        PostexQuotePrice? postexPrice = null,
+        decimal rialToNoorRate = 0m,
+        string? fallbackReason = null)
     {
         if (group is null || string.IsNullOrWhiteSpace(group.GroupKey) || group.Items is null || group.Items.Count == 0)
         {
             return Result<ShippingGroupQuote>.Failure(
-                "اطلاعات گروه ارسال معتبر نیست.",
+                ApplicationErrors.ShippingQuote_InvalidGroup,
                 ShippingQuoteErrorCodes.InvalidInput);
         }
 
@@ -79,33 +106,64 @@ public static class ShippingQuoteCalculator
             return Result<ShippingGroupQuote>.Failure(validationError!, ShippingQuoteErrorCodes.InvalidInput);
         }
 
+        var normalizedGroupKey = group.GroupKey.Trim();
         var hasPhysicalItems = group.Items.Any(item => item.Type == ProductItemType.Product);
         if (!hasPhysicalItems)
         {
             if (group.ShippingOriginId is not null)
             {
                 return Result<ShippingGroupQuote>.Failure(
-                    "گروه دیجیتال نباید شناسهٔ مبدأ ارسال داشته باشد.",
+                    ApplicationErrors.ShippingQuote_DigitalMustNotHaveOrigin,
+                    ShippingQuoteErrorCodes.InvalidInput);
+            }
+
+            if (!string.Equals(normalizedGroupKey, CartFactsContracts.DigitalGroupKey, StringComparison.Ordinal))
+            {
+                return Result<ShippingGroupQuote>.Failure(
+                    ApplicationErrors.ShippingQuote_GroupKeyMismatch,
                     ShippingQuoteErrorCodes.InvalidInput);
             }
 
             return Result<ShippingGroupQuote>.Success(
-                CreateDigitalQuote(group.GroupKey, group.Totals.NetTotalInNoor));
+                CreateDigitalQuote(normalizedGroupKey, group.Totals.NetTotalInNoor));
         }
 
         if (group.Items.Any(item => item.Type != ProductItemType.Product))
         {
             return Result<ShippingGroupQuote>.Failure(
-                "گروه فیزیکی در ساختار گروهی نباید شامل قلم دیجیتال باشد.",
+                ApplicationErrors.ShippingQuote_PhysicalGroupContainsDigital,
+                ShippingQuoteErrorCodes.InvalidInput);
+        }
+
+        var normalizedOriginId = string.IsNullOrWhiteSpace(group.ShippingOriginId)
+            ? null
+            : group.ShippingOriginId.Trim();
+        if (normalizedOriginId is null)
+        {
+            return Result<ShippingGroupQuote>.Failure(
+                ApplicationErrors.ShippingQuote_OriginIdRequired,
+                ShippingQuoteErrorCodes.InvalidInput);
+        }
+
+        if (!string.Equals(
+                normalizedGroupKey,
+                CartFactsContracts.OriginGroupKey(normalizedOriginId),
+                StringComparison.Ordinal))
+        {
+            return Result<ShippingGroupQuote>.Failure(
+                ApplicationErrors.ShippingQuote_GroupKeyMismatch,
                 ShippingQuoteErrorCodes.InvalidInput);
         }
 
         return CalculatePhysicalQuote(
-            group.GroupKey,
-            group.ShippingOriginId,
+            normalizedGroupKey,
+            normalizedOriginId,
             group.Items,
             group.Totals.NetTotalInNoor,
-            originSetting);
+            originSetting,
+            postexPrice,
+            rialToNoorRate,
+            fallbackReason);
     }
 
     /// <summary>
@@ -114,12 +172,15 @@ public static class ShippingQuoteCalculator
     /// </summary>
     public static Result<ShippingGroupQuote> CalculateSinglePrepare(
         CartFactsPrepareResponse response,
-        ShippingOriginSetting? originSetting)
+        ShippingOriginSetting? originSetting,
+        PostexQuotePrice? postexPrice = null,
+        decimal rialToNoorRate = 0m,
+        string? fallbackReason = null)
     {
         if (response is null || response.Items is null || response.Items.Count == 0)
         {
             return Result<ShippingGroupQuote>.Failure(
-                "اطلاعات سبد برای محاسبهٔ ارسال معتبر نیست.",
+                ApplicationErrors.ShippingQuote_InvalidCartForShipping,
                 ShippingQuoteErrorCodes.InvalidInput);
         }
 
@@ -139,7 +200,7 @@ public static class ShippingQuoteCalculator
             if (response.ShippingOriginId is not null)
             {
                 return Result<ShippingGroupQuote>.Failure(
-                    "سبد دیجیتال نباید شناسهٔ مبدأ ارسال داشته باشد.",
+                    ApplicationErrors.ShippingQuote_DigitalMustNotHaveOrigin,
                     ShippingQuoteErrorCodes.InvalidInput);
             }
 
@@ -159,7 +220,10 @@ public static class ShippingQuoteCalculator
             originId,
             response.Items,
             response.Totals.NetTotalInNoor,
-            originSetting);
+            originSetting,
+            postexPrice,
+            rialToNoorRate,
+            fallbackReason);
     }
 
     /// <summary>
@@ -173,11 +237,12 @@ public static class ShippingQuoteCalculator
         if (groups is null || groups.Count == 0 || settingsByOriginId is null)
         {
             return Result<ShippingQuoteSummary>.Failure(
-                "فهرست گروه‌ها برای محاسبهٔ ارسال معتبر نیست.",
+                ApplicationErrors.ShippingQuote_InvalidGroupsList,
                 ShippingQuoteErrorCodes.InvalidInput);
         }
 
         var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+        var seenOriginIds = new HashSet<string>(StringComparer.Ordinal);
         var calculated = new List<ShippingGroupQuote>(groups.Count);
         decimal goodsNetTotal = 0m;
         decimal totalPackaging = 0m;
@@ -185,23 +250,31 @@ public static class ShippingQuoteCalculator
 
         foreach (var group in groups)
         {
-            if (group is null || string.IsNullOrWhiteSpace(group.GroupKey) || !seenKeys.Add(group.GroupKey))
+            if (group is null || string.IsNullOrWhiteSpace(group.GroupKey) || !seenKeys.Add(group.GroupKey.Trim()))
             {
                 return Result<ShippingQuoteSummary>.Failure(
-                    "شناسهٔ گروه‌های ارسال نامعتبر یا تکراری است.",
+                    ApplicationErrors.ShippingQuote_DuplicateOrInvalidGroupKey,
                     ShippingQuoteErrorCodes.InvalidInput);
             }
 
             ShippingOriginSetting? setting = null;
             if (!string.IsNullOrWhiteSpace(group.ShippingOriginId))
             {
-                settingsByOriginId.TryGetValue(group.ShippingOriginId.Trim(), out setting);
+                var originId = group.ShippingOriginId.Trim();
+                if (!seenOriginIds.Add(originId))
+                {
+                    return Result<ShippingQuoteSummary>.Failure(
+                        ApplicationErrors.ShippingQuote_DuplicateOriginInGroups,
+                        ShippingQuoteErrorCodes.InvalidInput);
+                }
+
+                settingsByOriginId.TryGetValue(originId, out setting);
             }
 
             var groupResult = CalculateGroup(group, setting);
             if (!groupResult.IsSuccess)
             {
-                return Result<ShippingQuoteSummary>.Failure(groupResult.ErrorMessage!, groupResult.ErrorCode);
+                return CopyFailure<ShippingQuoteSummary>(groupResult);
             }
 
             var quote = groupResult.Value;
@@ -218,6 +291,14 @@ public static class ShippingQuoteCalculator
             totalShipping,
             goodsNetTotal + totalShipping));
     }
+
+    private static Result<T> CopyFailure<T>(Result failed) => failed.Status switch
+    {
+        ResultStatus.Conflict => Result<T>.Conflict(failed.ErrorMessage!, failed.ErrorCode),
+        ResultStatus.NotFound => Result<T>.NotFound(failed.ErrorMessage!, failed.ErrorCode),
+        ResultStatus.Forbidden => Result<T>.Forbidden(failed.ErrorMessage!, failed.ErrorCode),
+        _ => Result<T>.Failure(failed.ErrorMessage!, failed.ErrorCode)
+    };
 
     private static ShippingGroupQuote CreateDigitalQuote(string groupKey, decimal goodsNetTotalInNoor) =>
         new(
@@ -238,12 +319,15 @@ public static class ShippingQuoteCalculator
         string? shippingOriginId,
         IReadOnlyList<CartFactsLine> items,
         decimal goodsNetTotalInNoor,
-        ShippingOriginSetting? originSetting)
+        ShippingOriginSetting? originSetting,
+        PostexQuotePrice? postexPrice,
+        decimal rialToNoorRate,
+        string? fallbackReason)
     {
         if (string.IsNullOrWhiteSpace(shippingOriginId))
         {
             return Result<ShippingGroupQuote>.Failure(
-                "شناسهٔ مبدأ ارسال برای اقلام فیزیکی الزامی است.",
+                ApplicationErrors.ShippingQuote_OriginIdRequired,
                 ShippingQuoteErrorCodes.InvalidInput);
         }
 
@@ -251,7 +335,7 @@ public static class ShippingQuoteCalculator
         if (originSetting is null)
         {
             return Result<ShippingGroupQuote>.Conflict(
-                "تنظیمات ارسال برای این مبدأ ثبت نشده است.",
+                ApplicationErrors.ShippingQuote_OriginSettingMissing,
                 ShippingQuoteErrorCodes.MissingOriginSetting);
         }
 
@@ -262,7 +346,7 @@ public static class ShippingQuoteCalculator
         if (physicalSubtotalAfterItemDiscount < 0m)
         {
             return Result<ShippingGroupQuote>.Failure(
-                "جمع اقلام فیزیکی پس از تخفیف کالا نمی‌تواند منفی باشد.",
+                ApplicationErrors.ShippingQuote_NegativePhysicalSubtotal,
                 ShippingQuoteErrorCodes.InvalidInput);
         }
 
@@ -273,7 +357,7 @@ public static class ShippingQuoteCalculator
             if (!IsWholeNonNegativeNoor(threshold))
             {
                 return Result<ShippingGroupQuote>.Failure(
-                    "آستانهٔ ارسال رایگان مبدأ معتبر نیست.",
+                    ApplicationErrors.ShippingQuote_InvalidFreeThreshold,
                     ShippingQuoteErrorCodes.InvalidOriginSetting);
             }
 
@@ -290,47 +374,200 @@ public static class ShippingQuoteCalculator
                     PackagingAmountInNoor: 0m,
                     ShippingAmountInNoor: 0m,
                     PayableTotalInNoor: goodsNetTotalInNoor,
-                    RuleLabel: ShippingQuoteLabels.FreeShipping));
+                    RuleLabel: ShippingQuoteLabels.FreeShipping,
+                    AppliedCostMode: originSetting.CostMode,
+                    AppliedPackagingMode: originSetting.PackagingMode));
             }
         }
 
+        if (fallbackReason is not null)
+        {
+            if (!IsFallbackEligibleError(fallbackReason))
+            {
+                return Result<ShippingGroupQuote>.Failure(
+                    ApplicationErrors.ShippingQuote_BusinessRejected,
+                    fallbackReason);
+            }
+
+            return CalculateFallbackQuote(
+                groupKey,
+                normalizedOriginId,
+                goodsNetTotalInNoor,
+                physicalSubtotalAfterItemDiscount,
+                originSetting,
+                fallbackReason);
+        }
+
+        decimal baseShipping;
+        decimal packaging;
+        decimal totalShipping;
+        string ruleLabel;
+        long? estimatedCarrierCostIrr = null;
+        var needsPostexPackaging = originSetting.PackagingMode == ShippingPackagingMode.Postex;
+
         if (originSetting.CostMode == ShippingCostMode.Postex)
         {
-            return Result<ShippingGroupQuote>.Conflict(
-                "محاسبهٔ آنلاین ارسال پستکس هنوز به این موتور متصل نشده است.",
-                ShippingQuoteErrorCodes.PostexQuoteRequired);
-        }
+            if (postexPrice is null)
+            {
+                return Result<ShippingGroupQuote>.Conflict(
+                    ApplicationErrors.ShippingQuote_PostexQuoteRequired,
+                    ShippingQuoteErrorCodes.PostexQuoteRequired);
+            }
 
-        if (originSetting.CostMode != ShippingCostMode.Fixed)
+            if (rialToNoorRate <= 0m
+                || postexPrice.TotalCostIrr < 0
+                || postexPrice.PackagingCostIrr < 0
+                || (needsPostexPackaging && postexPrice.TotalCostIrr < postexPrice.PackagingCostIrr))
+            {
+                return Result<ShippingGroupQuote>.Failure(
+                    ApplicationErrors.ShippingQuote_InvalidRate,
+                    ShippingQuoteErrorCodes.InvalidOriginSetting);
+            }
+
+            var totalOnlineInNoor = Math.Ceiling(postexPrice.TotalCostIrr / rialToNoorRate);
+            estimatedCarrierCostIrr = postexPrice.TotalCostIrr;
+            ruleLabel = ShippingQuoteLabels.PostexShipping;
+
+            if (needsPostexPackaging)
+            {
+                // طبق قرارداد I19، در حالت Postex+Postex قیمت کل یک‌بار گرد می‌شود و بسته‌بندی از همان کل تفکیک می‌شود.
+                packaging = Math.Ceiling(postexPrice.PackagingCostIrr / rialToNoorRate);
+                baseShipping = totalOnlineInNoor - packaging;
+                totalShipping = totalOnlineInNoor;
+            }
+            else if (originSetting.PackagingMode == ShippingPackagingMode.Manual
+                && IsWholeNonNegativeNoor(originSetting.PackagingAmountInNoor))
+            {
+                baseShipping = totalOnlineInNoor;
+                packaging = originSetting.PackagingAmountInNoor;
+                totalShipping = baseShipping + packaging;
+            }
+            else
+            {
+                return Result<ShippingGroupQuote>.Failure(
+                    ApplicationErrors.ShippingQuote_InvalidPackagingSetting,
+                    ShippingQuoteErrorCodes.InvalidOriginSetting);
+            }
+        }
+        else if (originSetting.CostMode == ShippingCostMode.Fixed)
+        {
+            if (!originSetting.FixedAmountInNoor.HasValue || !IsWholeNonNegativeNoor(originSetting.FixedAmountInNoor.Value))
+            {
+                return Result<ShippingGroupQuote>.Failure(
+                    ApplicationErrors.ShippingQuote_InvalidFixedAmount,
+                    ShippingQuoteErrorCodes.InvalidOriginSetting);
+            }
+
+            baseShipping = originSetting.FixedAmountInNoor.Value;
+            ruleLabel = ShippingQuoteLabels.FixedShipping;
+
+            if (needsPostexPackaging)
+            {
+                if (postexPrice is null)
+                {
+                    return Result<ShippingGroupQuote>.Conflict(
+                        ApplicationErrors.ShippingQuote_PostexPackagingQuoteRequired,
+                        ShippingQuoteErrorCodes.PostexPackagingQuoteRequired);
+                }
+
+                if (rialToNoorRate <= 0m || postexPrice.PackagingCostIrr < 0)
+                {
+                    return Result<ShippingGroupQuote>.Failure(
+                        ApplicationErrors.ShippingQuote_InvalidRate,
+                        ShippingQuoteErrorCodes.InvalidOriginSetting);
+                }
+
+                packaging = Math.Ceiling(postexPrice.PackagingCostIrr / rialToNoorRate);
+                estimatedCarrierCostIrr = postexPrice.TotalCostIrr;
+            }
+            else if (originSetting.PackagingMode == ShippingPackagingMode.Manual
+                && IsWholeNonNegativeNoor(originSetting.PackagingAmountInNoor))
+            {
+                packaging = originSetting.PackagingAmountInNoor;
+            }
+            else
+            {
+                return Result<ShippingGroupQuote>.Failure(
+                    ApplicationErrors.ShippingQuote_InvalidPackagingSetting,
+                    ShippingQuoteErrorCodes.InvalidOriginSetting);
+            }
+
+            totalShipping = baseShipping + packaging;
+        }
+        else
         {
             return Result<ShippingGroupQuote>.Failure(
-                "روش محاسبهٔ هزینهٔ ارسال مبدأ معتبر نیست.",
+                ApplicationErrors.ShippingQuote_InvalidCostMode,
                 ShippingQuoteErrorCodes.InvalidOriginSetting);
         }
 
-        if (!originSetting.FixedAmountInNoor.HasValue || !IsWholeNonNegativeNoor(originSetting.FixedAmountInNoor.Value))
+        return Result<ShippingGroupQuote>.Success(new ShippingGroupQuote(
+            groupKey,
+            normalizedOriginId,
+            IsPhysical: true,
+            goodsNetTotalInNoor,
+            physicalSubtotalAfterItemDiscount,
+            IsFreeShipping: false,
+            BaseShippingAmountInNoor: baseShipping,
+            PackagingAmountInNoor: packaging,
+            ShippingAmountInNoor: totalShipping,
+            PayableTotalInNoor: goodsNetTotalInNoor + totalShipping,
+            RuleLabel: ruleLabel,
+            EstimatedCarrierCostIrr: estimatedCarrierCostIrr,
+            UsedFallback: false,
+            FallbackReason: null,
+            AppliedCostMode: originSetting.CostMode,
+            AppliedPackagingMode: originSetting.PackagingMode));
+    }
+
+    private static Result<ShippingGroupQuote> CalculateFallbackQuote(
+        string groupKey,
+        string normalizedOriginId,
+        decimal goodsNetTotalInNoor,
+        decimal physicalSubtotalAfterItemDiscount,
+        ShippingOriginSetting originSetting,
+        string fallbackReason)
+    {
+        decimal baseShipping;
+        if (originSetting.CostMode == ShippingCostMode.Postex)
+        {
+            if (!originSetting.FixedAmountInNoor.HasValue
+                || !IsWholeNonNegativeNoor(originSetting.FixedAmountInNoor.Value)
+                || originSetting.FixedAmountInNoor.Value <= 0m)
+            {
+                return Result<ShippingGroupQuote>.Conflict(
+                    ApplicationErrors.ShippingQuote_FallbackUnavailable,
+                    ShippingQuoteErrorCodes.FallbackUnavailable);
+            }
+
+            baseShipping = originSetting.FixedAmountInNoor.Value;
+        }
+        else if (originSetting.CostMode == ShippingCostMode.Fixed)
+        {
+            if (!originSetting.FixedAmountInNoor.HasValue
+                || !IsWholeNonNegativeNoor(originSetting.FixedAmountInNoor.Value))
+            {
+                return Result<ShippingGroupQuote>.Failure(
+                    ApplicationErrors.ShippingQuote_InvalidFixedAmount,
+                    ShippingQuoteErrorCodes.InvalidOriginSetting);
+            }
+
+            baseShipping = originSetting.FixedAmountInNoor.Value;
+        }
+        else
         {
             return Result<ShippingGroupQuote>.Failure(
-                "مبلغ ثابت ارسال برای این مبدأ معتبر نیست.",
+                ApplicationErrors.ShippingQuote_InvalidCostMode,
                 ShippingQuoteErrorCodes.InvalidOriginSetting);
         }
 
-        if (originSetting.PackagingMode == ShippingPackagingMode.Postex)
-        {
-            return Result<ShippingGroupQuote>.Conflict(
-                "محاسبهٔ آنلاین هزینهٔ بسته‌بندی پستکس هنوز به این موتور متصل نشده است.",
-                ShippingQuoteErrorCodes.PostexPackagingQuoteRequired);
-        }
-
-        if (originSetting.PackagingMode != ShippingPackagingMode.Manual
-            || !IsWholeNonNegativeNoor(originSetting.PackagingAmountInNoor))
+        if (!IsWholeNonNegativeNoor(originSetting.PackagingAmountInNoor))
         {
             return Result<ShippingGroupQuote>.Failure(
-                "تنظیمات بسته‌بندی مبدأ معتبر نیست.",
+                ApplicationErrors.ShippingQuote_InvalidPackagingSetting,
                 ShippingQuoteErrorCodes.InvalidOriginSetting);
         }
 
-        var baseShipping = originSetting.FixedAmountInNoor.Value;
         var packaging = originSetting.PackagingAmountInNoor;
         var totalShipping = baseShipping + packaging;
 
@@ -345,7 +582,12 @@ public static class ShippingQuoteCalculator
             PackagingAmountInNoor: packaging,
             ShippingAmountInNoor: totalShipping,
             PayableTotalInNoor: goodsNetTotalInNoor + totalShipping,
-            RuleLabel: ShippingQuoteLabels.FixedShipping));
+            RuleLabel: ShippingQuoteLabels.FallbackShipping,
+            EstimatedCarrierCostIrr: null,
+            UsedFallback: true,
+            FallbackReason: fallbackReason,
+            AppliedCostMode: ShippingCostMode.Fixed,
+            AppliedPackagingMode: ShippingPackagingMode.Manual));
     }
 
     private static bool ValidateLines(IReadOnlyList<CartFactsLine> lines, out string? error)
@@ -354,7 +596,7 @@ public static class ShippingQuoteCalculator
         {
             if (line is null || string.IsNullOrWhiteSpace(line.ExternalId) || line.Quantity < 1)
             {
-                error = "ردیف سبد برای محاسبهٔ ارسال معتبر نیست.";
+                error = ApplicationErrors.ShippingQuote_InvalidLine;
                 return false;
             }
 
@@ -363,16 +605,31 @@ public static class ShippingQuoteCalculator
                 || !IsWholeNonNegativeNoor(line.CouponDiscountInNoor)
                 || !IsWholeNonNegativeNoor(line.NetAmountInNoor))
             {
-                error = "مبالغ ردیف باید نور صحیح و غیرمنفی باشند.";
+                error = ApplicationErrors.ShippingQuote_InvalidLineAmount;
                 return false;
             }
 
-            var expectedNet = (line.BasePriceInNoor * line.Quantity)
-                - line.ItemDiscountInNoor
-                - line.CouponDiscountInNoor;
+            decimal lineGross;
+            try
+            {
+                lineGross = checked(line.BasePriceInNoor * line.Quantity);
+            }
+            catch (OverflowException)
+            {
+                error = ApplicationErrors.ShippingQuote_InvalidLineAmount;
+                return false;
+            }
+
+            if (!IsWholeNonNegativeNoor(lineGross))
+            {
+                error = ApplicationErrors.ShippingQuote_InvalidLineAmount;
+                return false;
+            }
+
+            var expectedNet = lineGross - line.ItemDiscountInNoor - line.CouponDiscountInNoor;
             if (expectedNet != line.NetAmountInNoor)
             {
-                error = "جمع خالص ردیف با قیمت پایه و تخفیف‌ها سازگار نیست.";
+                error = ApplicationErrors.ShippingQuote_LineNetMismatch;
                 return false;
             }
         }
@@ -393,7 +650,7 @@ public static class ShippingQuoteCalculator
             || !IsWholeNonNegativeNoor(totals.GoodsSubtotalAfterItemDiscountInNoor)
             || !IsWholeNonNegativeNoor(totals.NetTotalInNoor))
         {
-            error = "جمع خام اقلام برای محاسبهٔ ارسال معتبر نیست.";
+            error = ApplicationErrors.ShippingQuote_InvalidGoodsTotals;
             return false;
         }
 
@@ -409,7 +666,7 @@ public static class ShippingQuoteCalculator
             || totals.GoodsSubtotalAfterItemDiscountInNoor != subtotalAfterItemDiscount
             || totals.NetTotalInNoor != netTotal)
         {
-            error = "جمع خام گروه با مجموع ردیف‌ها هم‌خوان نیست.";
+            error = ApplicationErrors.ShippingQuote_GoodsTotalsMismatch;
             return false;
         }
 
@@ -418,5 +675,7 @@ public static class ShippingQuoteCalculator
     }
 
     private static bool IsWholeNonNegativeNoor(decimal value) =>
-        value >= 0m && decimal.Truncate(value) == value;
+        value >= 0m
+        && value <= ShippingOriginSetting.MaxWholeNoorAmount
+        && decimal.Truncate(value) == value;
 }

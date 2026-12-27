@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using ByeMoney.Domain.Modules.Identity.Users;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet;
@@ -8,6 +10,11 @@ namespace ByeMoney.Infrastructure.Modules.Purchases.Persistence;
 
 public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
 {
+    internal static readonly JsonSerializerOptions ShippingSnapshotJsonOptions = new()
+    {
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+    };
+
     public void Configure(EntityTypeBuilder<Cart> b)
     {
         b.ToTable("Carts", table =>
@@ -24,6 +31,10 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
         b.Property(x => x.CouponCode).HasMaxLength(100);
         b.Property(x => x.LastSyncErrorCode).HasMaxLength(100);
         b.Property(x => x.RequestedItemSignatures).HasColumnType("text[]");
+        b.Property(x => x.FactsSelection)
+            .HasConversion(value => System.Text.Json.JsonSerializer.Serialize(value, (System.Text.Json.JsonSerializerOptions?)null),
+                value => System.Text.Json.JsonSerializer.Deserialize<CartItemInput[]>(value, (System.Text.Json.JsonSerializerOptions?)null))
+            .HasColumnType("jsonb");
         b.Property(x => x.ShippingAmountInNoor).HasPrecision(18, 4).HasDefaultValue(0m);
         b.Property(x => x.PackagingAmountInNoor).HasPrecision(18, 4);
         b.Property(x => x.RequestPostexPackaging).HasDefaultValue(false);
@@ -34,6 +45,11 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
         b.Property(x => x.ShippingRuleLabel).HasMaxLength(200);
         b.Property(x => x.ShippingOriginId).HasMaxLength(Cart.ShippingOriginIdMaxLength);
         b.Property(x => x.ShippingOriginLabel).HasMaxLength(Cart.ShippingOriginLabelMaxLength);
+        b.Property(x => x.ShippingSnapshot)
+            .HasConversion(
+                value => value == null ? null : JsonSerializer.Serialize(value, ShippingSnapshotJsonOptions),
+                value => string.IsNullOrEmpty(value) ? null : JsonSerializer.Deserialize<CartShippingSnapshot>(value, ShippingSnapshotJsonOptions))
+            .HasColumnType("jsonb");
         b.Property(x => x.AdminFreeReason).HasMaxLength(Cart.AdminFreeReasonMaxLength);
         b.Ignore(x => x.IsAdminFree);
         b.OwnsOne(x => x.ShippingAddress, address =>
@@ -60,7 +76,7 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
                 table.HasCheckConstraint("CK_CartItems_Allocation",
                     "\"AllocatedAmountInNoor\" >= 0 AND trunc(\"AllocatedAmountInNoor\") = \"AllocatedAmountInNoor\" AND \"AllocatedAmountInNoor\" <= \"Quantity\" * \"PriceInNoor\"");
                 table.HasCheckConstraint("CK_CartItems_ParcelFacts",
-                    "(\"ParcelWeightGrams\" IS NULL AND \"ParcelLengthCm\" IS NULL AND \"ParcelWidthCm\" IS NULL AND \"ParcelHeightCm\" IS NULL AND \"ParcelDeclaredValueIrr\" IS NULL AND \"ParcelIsFragile\" IS NULL AND \"ParcelBoxTypeId\" IS NULL) OR (\"ParcelWeightGrams\" > 0 AND \"ParcelLengthCm\" > 0 AND \"ParcelWidthCm\" > 0 AND \"ParcelHeightCm\" > 0 AND \"ParcelDeclaredValueIrr\" > 0 AND \"ParcelIsFragile\" IS NOT NULL AND \"ParcelBoxTypeId\" >= 1 AND \"ParcelBoxTypeId\" <= 12)");
+                    "(\"ParcelWeightGrams\" IS NULL AND \"ParcelLengthCm\" IS NULL AND \"ParcelWidthCm\" IS NULL AND \"ParcelHeightCm\" IS NULL AND \"ParcelDeclaredValueIrr\" IS NULL AND \"ParcelIsFragile\" IS NULL AND \"ParcelBoxTypeId\" IS NULL) OR (\"ParcelWeightGrams\" > 0 AND \"ParcelLengthCm\" > 0 AND \"ParcelWidthCm\" > 0 AND \"ParcelHeightCm\" > 0 AND \"ParcelDeclaredValueIrr\" >= 0 AND \"ParcelIsFragile\" IS NOT NULL AND \"ParcelBoxTypeId\" >= 1 AND \"ParcelBoxTypeId\" <= 12)");
             });
             items.WithOwner().HasForeignKey("CartId");
             items.HasKey("CartId", nameof(CartItem.ExternalItemId), nameof(CartItem.ItemType));

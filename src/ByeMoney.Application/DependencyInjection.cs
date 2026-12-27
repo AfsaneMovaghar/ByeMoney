@@ -19,6 +19,8 @@ public static class DependencyInjection
 
         services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
         services.AddScoped<ByeMoney.Application.Modules.Purchases.Carts.Services.CartService>();
+        services.AddScoped<ByeMoney.Application.Modules.Purchases.Carts.Services.ShippingQuoteService>();
+        services.AddScoped<ByeMoney.Application.Modules.Purchases.Carts.Services.FactsCheckoutPricing>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.Carts.Services.CheckoutReplacementCoordinator>();
         services.AddScoped<ByeMoney.Application.Modules.Identity.Users.Services.UserProfileSyncService>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Services.PhysicalCancellationService>();

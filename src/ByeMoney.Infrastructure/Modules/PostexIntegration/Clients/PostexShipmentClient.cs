@@ -47,17 +47,30 @@ public sealed class PostexShipmentClient(
                 ErrorMessage: OrderErrors.ShipmentCollectionTypeRequired);
         }
 
-        var sender = options.ResolveOrigin(request.OriginId);
-        if (sender is null)
+        PostexSenderOptions? sender;
+        if (request.Sender is not null)
         {
-            return new ShipmentCreateResult(ShipmentCreateOutcome.Failed,
-                ErrorMessage: OrderErrors.ShipmentOriginNotConfigured);
+            sender = ToSenderOptions(request.Sender);
+            if (ShippingSenderProfile.IsSample(sender.MobileNo, sender.TelephoneNo, sender.Address, sender.CityName))
+            {
+                return new ShipmentCreateResult(ShipmentCreateOutcome.Failed,
+                    ErrorMessage: OrderErrors.ShipmentOriginSampleProfile);
+            }
         }
-
-        if (IsSampleProfile(sender))
+        else
         {
-            return new ShipmentCreateResult(ShipmentCreateOutcome.Failed,
-                ErrorMessage: OrderErrors.ShipmentOriginSampleProfile);
+            sender = options.ResolveOrigin(request.OriginId);
+            if (sender is null)
+            {
+                return new ShipmentCreateResult(ShipmentCreateOutcome.Failed,
+                    ErrorMessage: OrderErrors.ShipmentOriginNotConfigured);
+            }
+
+            if (IsSampleProfile(sender))
+            {
+                return new ShipmentCreateResult(ShipmentCreateOutcome.Failed,
+                    ErrorMessage: OrderErrors.ShipmentOriginSampleProfile);
+            }
         }
 
         if (!IsSenderConfigured(sender))
@@ -84,17 +97,33 @@ public sealed class PostexShipmentClient(
             return AsExisting(existing.Parcel!);
         }
 
-        var cityCode = await cityCodes.ReadAsync(
-            request.Recipient.CityDocumentId,
-            request.Recipient.ProvinceName,
-            request.Recipient.CityName,
-            ct);
-        if (cityCode.Status != DeliveryCityCodeStatus.Found || cityCode.Code is not int cityId || cityId <= 0)
+        int cityId;
+        if (request.DestinationCityCode is int frozenDestinationCityCode)
         {
-            return new ShipmentCreateResult(ShipmentCreateOutcome.Failed,
-                ErrorMessage: cityCode.Status == DeliveryCityCodeStatus.Unavailable
-                    ? OrderErrors.ShipmentCityUnavailable
-                    : OrderErrors.ShipmentCityNotFound);
+            if (frozenDestinationCityCode <= 0)
+            {
+                return new ShipmentCreateResult(ShipmentCreateOutcome.Failed,
+                    ErrorMessage: OrderErrors.ShipmentCityNotFound);
+            }
+
+            cityId = frozenDestinationCityCode;
+        }
+        else
+        {
+            var cityCode = await cityCodes.ReadAsync(
+                request.Recipient.CityDocumentId,
+                request.Recipient.ProvinceName,
+                request.Recipient.CityName,
+                ct);
+            if (cityCode.Status != DeliveryCityCodeStatus.Found || cityCode.Code is not int resolvedCityId || resolvedCityId <= 0)
+            {
+                return new ShipmentCreateResult(ShipmentCreateOutcome.Failed,
+                    ErrorMessage: cityCode.Status == DeliveryCityCodeStatus.Unavailable
+                        ? OrderErrors.ShipmentCityUnavailable
+                        : OrderErrors.ShipmentCityNotFound);
+            }
+
+            cityId = resolvedCityId;
         }
 
         try
@@ -246,7 +275,7 @@ public sealed class PostexShipmentClient(
 
         foreach (var item in parcel.Items)
         {
-            if (item.Quantity < 1 || item.WeightGrams < 1 || item.ValueIrr < 1)
+            if (item.Quantity < 1 || item.WeightGrams < 1 || item.ValueIrr < 0)
             {
                 return false;
             }
@@ -281,6 +310,22 @@ public sealed class PostexShipmentClient(
 
         return message;
     }
+
+    private static PostexSenderOptions ToSenderOptions(ShipmentSenderSnapshot snapshot) => new()
+    {
+        FirstName = snapshot.FirstName,
+        LastName = snapshot.LastName,
+        MobileNo = snapshot.MobileNo,
+        TelephoneNo = snapshot.TelephoneNo,
+        CompanyName = snapshot.CompanyName,
+        NationalCode = snapshot.NationalCode,
+        Address = snapshot.Address,
+        CityId = snapshot.CityId,
+        CityName = snapshot.CityName,
+        PostCode = snapshot.PostCode,
+        Lat = snapshot.Lat,
+        Lon = snapshot.Lon
+    };
 
     private static bool HasCoordinates(PostexSenderOptions sender) =>
         sender.Lat is >= -90 and <= 90 &&

@@ -11,7 +11,7 @@ using ByeMoney.Domain.Modules.Wallet;
 namespace ByeMoney.Application.Modules.Purchases.Carts.Services;
 
 public sealed class BatchProcessor(ICheckoutBatchStore store, IBatchTransaction tx,
-    IBatchReservations remote, ILogger<BatchProcessor> logger, IShippingOriginCityReader? cities = null)
+    IBatchReservations remote, ILogger<BatchProcessor> logger, IShippingOriginCityReader? cities = null, FactsCheckoutPricing? factsPricing = null)
 {
     public async Task Recover(CheckoutBatchRead read, CancellationToken ct)
     {
@@ -55,11 +55,13 @@ public sealed class BatchProcessor(ICheckoutBatchStore store, IBatchTransaction 
                 }
                 else if (b.Status == Preparing)
                 {
-                    var reserved = await remote.Prepare(b, ct);
+                    var reserved = b.UseShippingFacts
+                        ? await factsPricing!.PrepareBatchAsync(b, ct)
+                        : await remote.Prepare(b, ct);
                     foreach (var group in reserved.Quote.Groups)
                     {
                         var facts = reserved.Details.Single(x => x.GroupKey == group.GroupKey);
-                        if (!CartService.OriginMatches(cities, group.ShippingOriginId, facts.ShippingOriginCityId))
+                        if (!b.UseShippingFacts && !CartService.OriginMatches(cities, group.ShippingOriginId, facts.ShippingOriginCityId))
                         {
                             throw new ReservationException(new("ORIGIN_INVALID", CartErrors.OriginCityMismatch, b.Id, []));
                         }

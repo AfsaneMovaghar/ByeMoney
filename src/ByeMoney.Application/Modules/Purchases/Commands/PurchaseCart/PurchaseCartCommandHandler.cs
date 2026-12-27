@@ -13,5 +13,5 @@ public sealed class PurchaseCartCommandHandler(CartService service, ICurrentUser
     private Guid Buyer => currentUser.UserId ?? throw new UnauthorizedAccessException(ApplicationErrors.Wallet_UserNotAuthenticated);
 
     public Task<Result<CartResponse>> Handle(PurchaseCartCommand request, CancellationToken ct) =>
-        service.PurchaseAsync(Buyer, request.CartId, ct);
+        service.PurchaseAsync(Buyer, request.CartId, ct, request.ExpectedReservationId, request.ExpectedTotalInNoor);
 }

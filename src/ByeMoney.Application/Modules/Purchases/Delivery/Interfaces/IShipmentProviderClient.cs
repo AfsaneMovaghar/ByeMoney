@@ -38,7 +38,26 @@ public sealed record ShipmentParcelDetails(
     bool IsFragile);
 
 /// <summary>
-/// درخواست ساخت مرسوله؛ فرستنده از پروفایل مبدأ فریزشدهٔ سبد در تنظیمات همان واسط خوانده می‌شود.
+/// مشخصات فرستندهٔ فریزشده در سفارش؛ برای سفارش‌های مسیر جدید facts استفاده می‌شود
+/// تا ساخت و تلاش مجدد مرسوله به تنظیمات زنده وابسته نماند.
+/// </summary>
+public sealed record ShipmentSenderSnapshot(
+    string FirstName,
+    string LastName,
+    string MobileNo,
+    string TelephoneNo,
+    string? CompanyName,
+    string? NationalCode,
+    string Address,
+    int CityId,
+    string CityName,
+    string? PostCode,
+    double? Lat,
+    double? Lon);
+
+/// <summary>
+/// درخواست ساخت مرسوله؛ برای سفارش‌های مسیر جدید، فرستنده و کد مقصد از snapshot ثابت سفارش می‌آیند.
+/// در سفارش‌های legacy مقدارشان null است و از پروفایل واسط و خوانندهٔ شهر خوانده می‌شوند.
 /// </summary>
 public sealed record ShipmentCreateRequest(
     ShipmentParty Recipient,
@@ -48,7 +67,9 @@ public sealed record ShipmentCreateRequest(
     string? CollectionType = null,
     string? CourierCode = null,
     string? ServiceType = null,
-    bool RequestPackaging = false);
+    bool RequestPackaging = false,
+    ShipmentSenderSnapshot? Sender = null,
+    int? DestinationCityCode = null);
 
 public enum ShipmentCreateOutcome
 {

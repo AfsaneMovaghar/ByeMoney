@@ -19,5 +19,6 @@ public sealed record CartQuote(
     int? ShippingOriginCityId = null,
     decimal? PackagingAmountInNoor = null,
     decimal? EstimatedCarrierCostIrr = null,
-    bool RequestPostexPackaging = false);
+    bool RequestPostexPackaging = false,
+    CartShippingSnapshot? ShippingSnapshot = null);
 

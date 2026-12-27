@@ -31,6 +31,13 @@ public interface IPhysicalDeliveryStore
         Task.FromResult(false);
 
     /// <summary>
+    /// snapshot ثابت ارسال (منطقه، کد مقصد، فرستنده، تنظیمات و اجزای محاسبه) برای مسیر جدید facts؛
+    /// برای سفارش‌های legacy مقدار null برمی‌گردد.
+    /// </summary>
+    Task<CartShippingSnapshot?> GetCartShippingSnapshotAsync(Guid cartId, CancellationToken ct) =>
+        Task.FromResult<CartShippingSnapshot?>(null);
+
+    /// <summary>
     /// قلم‌های Shipped با زمان ارسال تا <paramref name="shippedAtOrBeforeUtc"/>؛ قدیمی‌ترها اول برمی‌گردند.
     /// <paramref name="providers"/> کلیدهای منبع برای استعلام بیرونی است؛ فهرست خالی یعنی همهٔ منابع.
     /// وقتی <paramref name="excludeOpenCarrierAlerts"/> درست است، هشدار حل‌نشده و بسته‌شده بدون تسویه برنمی‌گردند.

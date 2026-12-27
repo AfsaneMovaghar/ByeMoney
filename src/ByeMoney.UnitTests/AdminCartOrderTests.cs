@@ -162,7 +162,7 @@ public sealed class AdminCartOrderTests
             .ReturnsAsync(Result<Cart>.Success(cart));
         store.Setup(x => x.FindAsync(cart.Id, buyer.Id.Value, It.IsAny<CancellationToken>()))
             .ReturnsAsync(cart);
-        store.Setup(x => x.PayAsync(cart.Id, buyer.Id.Value, cart.ReservationId, It.IsAny<CancellationToken>(), It.IsAny<decimal?>()))
+        store.Setup(x => x.PayAsync(cart.Id, buyer.Id.Value, cart.ReservationId, It.IsAny<CancellationToken>(), It.IsAny<decimal?>(), cart.Total))
             .ReturnsAsync(Result<Cart>.Failure(CartErrors.InsufficientBalance, CartErrorCodes.InsufficientBalance));
         store.Setup(x => x.CancelAsync(cart.Id, buyer.Id.Value, It.IsAny<CancellationToken>()))
             .Callback(() => cart.Fail())

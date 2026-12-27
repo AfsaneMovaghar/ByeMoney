@@ -29,7 +29,8 @@ public sealed record BatchPreview(string Route, BatchQuote Quote);
 public sealed record LineFacts(string Type, string ExternalId, decimal? UnitSupplyCostAmount,
     string? UnitSupplyCostCurrency, ParcelFacts? Parcel);
 public sealed record GroupFacts(string GroupKey, Guid ReservationId, int? ShippingOriginCityId,
-    decimal? PackagingAmountInNoor, decimal? EstimatedCarrierCostIrr, bool RequestPostexPackaging, LineFacts[] Lines);
+    decimal? PackagingAmountInNoor, decimal? EstimatedCarrierCostIrr, bool RequestPostexPackaging, LineFacts[] Lines,
+    CartShippingSnapshot? ShippingSnapshot = null);
 public sealed record ReservationAddress(string Province, string City, string? PostalCode, string FullAddress,
     string RecipientName, string RecipientPhone, string CityDocumentId, string? Version = null)
 {
@@ -64,7 +65,8 @@ public sealed record ReservedBatch(Guid ReservationSetId, string BuyerExternalUs
             }).ToArray();
             return new CheckoutBatchGroupQuote(group.GroupKey, Guid.NewGuid(), facts.ReservationId,
                 group.ShippingOriginId, group.ShippingOriginLabel, group.ShippingRuleLabel, facts.ShippingOriginCityId,
-                facts.PackagingAmountInNoor, facts.EstimatedCarrierCostIrr, facts.RequestPostexPackaging, lines, group.Totals);
+                facts.PackagingAmountInNoor, facts.EstimatedCarrierCostIrr, facts.RequestPostexPackaging, lines, group.Totals,
+                facts.ShippingSnapshot);
         }).ToArray();
         batch.SetQuote(QuoteVersion, ExpiresAtUtc, ShippingAddress.ToAddress(Quote.AddressVersion), Quote.AddressVersion, groups, Quote.Totals);
     }
@@ -98,9 +100,10 @@ public sealed record BatchView(Guid BatchId, string Status, string? ReasonCode, 
 
 public sealed record BatchIssue(string Type, string ExternalId, string? GroupKey, string Reason, int? AvailableQuantity);
 public sealed record BatchError(string Code, string Error, Guid? BatchId, BatchIssue[] Lines);
-public sealed class ReservationException(BatchError error) : Exception(error.Code)
+public sealed class ReservationException(BatchError error, int? httpStatus = null) : Exception(error.Code)
 {
     public BatchError Error => error;
+    public int? HttpStatus => httpStatus;
 }
 
 public interface IBatchReservations

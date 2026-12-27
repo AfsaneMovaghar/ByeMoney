@@ -13,5 +13,5 @@ public sealed class CreateCartTopUpCommandHandler(CartService service, ICurrentU
     private Guid Buyer => currentUser.UserId ?? throw new UnauthorizedAccessException(ApplicationErrors.Wallet_UserNotAuthenticated);
 
     public Task<Result<CreateTopUpRequestResponse>> Handle(CreateCartTopUpCommand request, CancellationToken ct) =>
-        service.TopUpAsync(Buyer, request.CartId, ct);
+        service.TopUpAsync(Buyer, request.CartId, ct, request.ExpectedReservationId, request.ExpectedTotalInNoor);
 }

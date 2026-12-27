@@ -32,14 +32,36 @@ public interface ICartStore
         bool requestPostexPackaging,
         Guid reservationId, CancellationToken ct) =>
         SetQuoteAsync(id, buyerId, items, shippingAmountInNoor, shippingRuleLabel, shippingAddress, shippingOriginId, shippingOriginLabel, shippingOriginCityId, packagingAmountInNoor, estimatedCarrierCostIrr, reservationId, ct);
+    Task<Cart> SetQuoteAsync(
+        Guid id, Guid buyerId, IReadOnlyList<CartQuoteItem> items,
+        decimal shippingAmountInNoor, string? shippingRuleLabel, ShippingAddress? shippingAddress,
+        string? shippingOriginId, string? shippingOriginLabel, int? shippingOriginCityId,
+        decimal? packagingAmountInNoor, decimal? estimatedCarrierCostIrr,
+        bool requestPostexPackaging,
+        CartShippingSnapshot? shippingSnapshot,
+        Guid reservationId, CancellationToken ct) =>
+        SetQuoteAsync(id, buyerId, items, shippingAmountInNoor, shippingRuleLabel, shippingAddress, shippingOriginId, shippingOriginLabel, shippingOriginCityId, packagingAmountInNoor, estimatedCarrierCostIrr, requestPostexPackaging, reservationId, ct);
     Task<Result<Cart>> PayAsync(
         Guid id,
         Guid buyerId,
         Guid reservationId,
         CancellationToken ct,
         decimal? referenceRate = null);
+    Task<Result<Cart>> PayAsync(
+        Guid id,
+        Guid buyerId,
+        Guid reservationId,
+        CancellationToken ct,
+        decimal? referenceRate,
+        decimal? expectedTotalInNoor);
     Task<Result<CreateTopUpRequestResponse>> CreateTopUpAsync(Guid id, Guid buyerId, CancellationToken ct);
+    Task<Result<CreateTopUpRequestResponse>> CreateTopUpAsync(Guid id, Guid buyerId, CancellationToken ct, Guid? reservationId) =>
+        CreateTopUpAsync(id, buyerId, ct);
+    Task<Result<CreateTopUpRequestResponse>> CreateTopUpAsync(
+        Guid id, Guid buyerId, CancellationToken ct, Guid? reservationId, decimal? expectedTotalInNoor);
     Task FailAsync(Guid id, Guid buyerId, bool expired, Guid reservationId, CancellationToken ct);
+    Task FailPreparingAsync(Guid id, Guid buyerId, Guid reservationId, CancellationToken ct) =>
+        FailAsync(id, buyerId, false, reservationId, ct);
     Task RecordSynchronizationAsync(Guid id, Guid buyerId, bool succeeded, string? errorCode, Guid reservationId, CancellationToken ct);
     Task<IReadOnlyList<Cart>> GetPendingAsync(CancellationToken ct);
 }

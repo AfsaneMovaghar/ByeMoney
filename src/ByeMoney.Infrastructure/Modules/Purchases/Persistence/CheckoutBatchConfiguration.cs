@@ -27,6 +27,7 @@ internal sealed class CheckoutBatchConfiguration : IEntityTypeConfiguration<Chec
         builder.Property(x => x.BuyerExternalUserId).HasMaxLength(100);
         builder.Property(x => x.ScopeId).HasMaxLength(FinancialScope.MaxLength);
         builder.Property(x => x.CouponCode).HasMaxLength(100);
+        builder.Property(x => x.UseShippingFacts).HasDefaultValue(false);
         builder.Property(x => x.ReasonCode).HasMaxLength(100);
         builder.Property(x => x.LastRecoveryErrorCode).HasMaxLength(100);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
@@ -83,6 +84,11 @@ internal sealed class CheckoutBatchGroupConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.ShippingRuleLabel).HasMaxLength(200);
         builder.Property(x => x.PackagingAmountInNoor).HasPrecision(18, 0);
         builder.Property(x => x.EstimatedCarrierCostIrr).HasPrecision(18, 0);
+        builder.Property(x => x.ShippingSnapshot)
+            .HasConversion(
+                value => value == null ? null : JsonSerializer.Serialize(value, CartConfiguration.ShippingSnapshotJsonOptions),
+                value => string.IsNullOrEmpty(value) ? null : JsonSerializer.Deserialize<CartShippingSnapshot>(value, CartConfiguration.ShippingSnapshotJsonOptions))
+            .HasColumnType("jsonb");
         builder.OwnsOne(x => x.Totals, CheckoutBatchConfiguration.ConfigureTotals);
         builder.Navigation(x => x.Totals).IsRequired();
         builder.Ignore(x => x.Items);

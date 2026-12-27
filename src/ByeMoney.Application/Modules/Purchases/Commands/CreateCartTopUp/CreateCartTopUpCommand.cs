@@ -4,4 +4,4 @@ using MediatR;
 
 namespace ByeMoney.Application.Modules.Purchases.Commands.CreateCartTopUp;
 
-public sealed record CreateCartTopUpCommand(Guid CartId) : IRequest<Result<CreateTopUpRequestResponse>>;
+public sealed record CreateCartTopUpCommand(Guid CartId, Guid? ExpectedReservationId = null, decimal? ExpectedTotalInNoor = null) : IRequest<Result<CreateTopUpRequestResponse>>;

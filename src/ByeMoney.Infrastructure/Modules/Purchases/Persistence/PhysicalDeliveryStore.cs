@@ -63,6 +63,13 @@ public sealed class PhysicalDeliveryStore(
             .Select(x => x.RequestPostexPackaging)
             .SingleOrDefaultAsync(ct);
 
+    public Task<CartShippingSnapshot?> GetCartShippingSnapshotAsync(Guid cartId, CancellationToken ct) =>
+        db.Set<Cart>()
+            .AsNoTracking()
+            .Where(x => x.Id == cartId && (x.CheckoutBatchId == null || x.Synchronized))
+            .Select(x => x.ShippingSnapshot)
+            .SingleOrDefaultAsync(ct);
+
     public async Task<IReadOnlyList<PhysicalDeliveryCandidate>> GetShippedAsync(
         DateTime shippedAtOrBeforeUtc,
         IReadOnlyCollection<string> providers,

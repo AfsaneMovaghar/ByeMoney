@@ -266,6 +266,19 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
         string? shippingOriginId, string? shippingOriginLabel, int? shippingOriginCityId,
         decimal? packagingAmountInNoor, decimal? estimatedCarrierCostIrr,
         bool requestPostexPackaging,
+        Guid reservationId, CancellationToken ct) =>
+        SetQuoteAsync(
+            id, buyerId, items, shippingAmountInNoor, shippingRuleLabel, shippingAddress,
+            shippingOriginId, shippingOriginLabel, shippingOriginCityId,
+            packagingAmountInNoor, estimatedCarrierCostIrr, requestPostexPackaging, null, reservationId, ct);
+
+    public Task<Cart> SetQuoteAsync(
+        Guid id, Guid buyerId, IReadOnlyList<CartQuoteItem> items,
+        decimal shippingAmountInNoor, string? shippingRuleLabel, ShippingAddress? shippingAddress,
+        string? shippingOriginId, string? shippingOriginLabel, int? shippingOriginCityId,
+        decimal? packagingAmountInNoor, decimal? estimatedCarrierCostIrr,
+        bool requestPostexPackaging,
+        CartShippingSnapshot? shippingSnapshot,
         Guid reservationId, CancellationToken ct) => Run(async (_, db) =>
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -277,7 +290,7 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
             cart.SetQuote(
                 items, shippingAmountInNoor, shippingRuleLabel, shippingAddress,
                 shippingOriginId, shippingOriginLabel, shippingOriginCityId,
-                packagingAmountInNoor, estimatedCarrierCostIrr, requestPostexPackaging);
+                packagingAmountInNoor, estimatedCarrierCostIrr, requestPostexPackaging, shippingSnapshot);
         }
 
         await db.SaveChangesAsync(ct);
@@ -286,12 +299,21 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
         return cart;
     });
 
+    public Task<Result<Cart>> PayAsync(
+        Guid id,
+        Guid buyerId,
+        Guid reservationId,
+        CancellationToken ct,
+        decimal? referenceRate = null) =>
+        PayAsync(id, buyerId, reservationId, ct, referenceRate, null);
+
     public async Task<Result<Cart>> PayAsync(
         Guid id,
         Guid buyerId,
         Guid reservationId,
         CancellationToken ct,
-        decimal? referenceRate = null)
+        decimal? referenceRate,
+        decimal? expectedTotalInNoor)
     {
         try
         {
@@ -302,6 +324,12 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                 await Lock(db, id, ct);
 
                 var cart = await db.Set<Cart>().SingleAsync(x => x.Id == id && x.BuyerId == new UserId(buyerId), ct);
+                if ((cart.FactsSelection is not null || expectedTotalInNoor.HasValue) &&
+                    !cart.MatchesPaymentQuote(reservationId, expectedTotalInNoor))
+                {
+                    return Result<Cart>.Conflict(CartErrors.StaleQuote, CartErrorCodes.StaleQuote);
+                }
+
                 if (cart.Status == CartStatus.Paid)
                 {
                     return Result<Cart>.Success(cart);
@@ -402,7 +430,14 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
     private static Result<Cart> Conflict() =>
         Result<Cart>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
 
-    public Task<Result<CreateTopUpRequestResponse>> CreateTopUpAsync(Guid id, Guid buyerId, CancellationToken ct) => Run(async (sp, db) =>
+    public Task<Result<CreateTopUpRequestResponse>> CreateTopUpAsync(Guid id, Guid buyerId, CancellationToken ct) =>
+        CreateTopUpAsync(id, buyerId, ct, null);
+
+    public Task<Result<CreateTopUpRequestResponse>> CreateTopUpAsync(Guid id, Guid buyerId, CancellationToken ct, Guid? reservationId) =>
+        CreateTopUpAsync(id, buyerId, ct, reservationId, null);
+
+    public Task<Result<CreateTopUpRequestResponse>> CreateTopUpAsync(
+        Guid id, Guid buyerId, CancellationToken ct, Guid? reservationId, decimal? expectedTotalInNoor) => Run(async (sp, db) =>
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockBuyer(db, buyerId, ct);
@@ -412,6 +447,11 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
         if (cart.Status is not (CartStatus.Ready or CartStatus.AwaitingTopUp))
         {
             return Result<CreateTopUpRequestResponse>.Conflict(CartErrors.Conflict, CartErrorCodes.Conflict);
+        }
+
+        if (!cart.MatchesPaymentQuote(reservationId, expectedTotalInNoor))
+        {
+            return Result<CreateTopUpRequestResponse>.Conflict(CartErrors.StaleQuote, CartErrorCodes.StaleQuote);
         }
 
         TopUpRequest? topUp;
@@ -496,6 +536,15 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
             }
         }, ct);
 
+    public Task FailPreparingAsync(Guid id, Guid buyerId, Guid reservationId, CancellationToken ct) =>
+        Mutate(id, buyerId, (cart, _) =>
+        {
+            if (cart.ReservationId == reservationId && cart.Status == CartStatus.Preparing)
+            {
+                cart.Fail();
+            }
+        }, ct);
+
     public Task RecordSynchronizationAsync(Guid id, Guid buyerId, bool succeeded, string? errorCode, Guid reservationId, CancellationToken ct) =>
         Mutate(id, buyerId, (cart, db) =>
         {
@@ -547,6 +596,7 @@ public sealed class CartStore(IServiceScopeFactory scopes) : ICartStore
                 c.Status == CartStatus.Failed ||
                 c.Status == CartStatus.Expired ||
                 ((c.Status == CartStatus.Preparing || c.Status == CartStatus.Ready) && c.ExpiresAtUtc <= now) ||
+                  (c.Status == CartStatus.Preparing && c.FactsSelection != null) ||
                 (c.Status == CartStatus.AwaitingTopUp && t != null && t.Status != TopUpStatus.Pending))
             orderby c.UpdatedAtUtc
             select c;

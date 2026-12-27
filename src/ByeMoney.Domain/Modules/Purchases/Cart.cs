@@ -15,6 +15,7 @@ public sealed class Cart
     /// خریدار است؛ پس از قیمت‌گذاری، ردیف‌ها مرجع شناسه و مبلغ‌اند.
     /// </summary>
     public string[] RequestedItemSignatures { get; private set; } = [];
+    public CartItemInput[]? FactsSelection { get; private set; }
 
     public string? CouponCode { get; private set; }
     private readonly List<CartItem> _items = [];
@@ -58,10 +59,16 @@ public sealed class Cart
     public string? ShippingOriginLabel { get; private set; }
 
     /// <summary>
-    /// شناسهٔ شهر مبدأ در لحظهٔ قیمت‌گذاری. در پاسخ خریدار و ادمین نمی‌آید.
-    /// سفارش قدیمی این مقدار را ندارد و ساخت مرسوله را به‌خاطر نبودنش متوقف نمی‌کند.
+    /// شناسهٔ شهر مبدأ در لحظهٔ قیمت‌گذاری (فقط مسیر legacy). در پاسخ خریدار و ادمین نمی‌آید.
+    /// در مسیر جدید facts مقدار null است و کد شهر فرستنده داخل <see cref="ShippingSnapshot"/> ذخیره می‌شود.
     /// </summary>
     public int? ShippingOriginCityId { get; private set; }
+
+    /// <summary>
+    /// تصویر ثابت منطقه، کد مقصد، فرستنده، تنظیمات ارسال و اجزای محاسبه در مسیر جدید facts.
+    /// برای سفارش‌های legacy و دیجیتال مقدار null دارد و در پاسخ‌های خریدار/عمومی منتشر نمی‌شود.
+    /// </summary>
+    public CartShippingSnapshot? ShippingSnapshot { get; private set; }
 
     public const int ShippingOriginIdMaxLength = 50;
     public const int ShippingOriginLabelMaxLength = 200;
@@ -151,6 +158,11 @@ public sealed class Cart
         : Items.Sum(x => x.LineTotalInNoor) - ItemDiscountInNoor - CouponDiscountInNoor + ShippingAmountInNoor;
     public decimal OriginalTotal => Items.Sum(x => x.LineTotalInNoor);
 
+    public bool MatchesPaymentQuote(Guid? reservationId, decimal? expectedTotalInNoor) =>
+        (FactsSelection is null || (reservationId.HasValue && expectedTotalInNoor.HasValue)) &&
+        (!reservationId.HasValue || ReservationId == reservationId.Value) &&
+        (!expectedTotalInNoor.HasValue || Total == expectedTotalInNoor.Value);
+
     private const decimal MaximumOriginalTotalInNoor = 99999999999999m;
 
     /// <summary>
@@ -162,7 +174,7 @@ public sealed class Cart
     {
     }
 
-    public static Cart Create(Guid id, Guid buyerId, string externalUserId, CartItemInput[] items, string? couponCode, string scopeId) => new()
+    public static Cart Create(Guid id, Guid buyerId, string externalUserId, CartItemInput[] items, string? couponCode, string scopeId, bool useShippingFacts = false) => new()
     {
         Id = id,
         ScopeId = FinancialScope.Require(scopeId),
@@ -173,11 +185,12 @@ public sealed class Cart
             .Select(x => CartItemSignature.Format(x.ExternalId, x.Type, x.Quantity))
             .Order(StringComparer.Ordinal)
             .ToArray(),
+        FactsSelection = useShippingFacts ? items.ToArray() : null,
         CouponCode = couponCode?.Trim().ToUpperInvariant(),
         Status = CartStatus.Preparing,
         CreatedAtUtc = DateTime.UtcNow,
         UpdatedAtUtc = DateTime.UtcNow,
-        ExpiresAtUtc = DateTime.UtcNow.AddMinutes(30)
+        ExpiresAtUtc = useShippingFacts ? FactsExpiration() : DateTime.UtcNow.AddMinutes(30)
     };
 
     /// <summary>
@@ -191,7 +204,7 @@ public sealed class Cart
         CartItemInput[] items,
         Guid adminUserId,
         string? freeReason,
-        string scopeId)
+        string scopeId, bool useShippingFacts = false)
     {
         if (adminUserId == Guid.Empty)
         {
@@ -204,7 +217,7 @@ public sealed class Cart
             throw new ArgumentException("Free reason must be non-blank and within the allowed length.", nameof(freeReason));
         }
 
-        var cart = Create(id, buyerId, externalUserId, items, couponCode: null, scopeId);
+        var cart = Create(id, buyerId, externalUserId, items, couponCode: null, scopeId, useShippingFacts);
         cart.CreatedByAdminUserId = adminUserId;
         cart.AdminFreeReason = freeReason?.Trim();
         return cart;
@@ -237,7 +250,8 @@ public sealed class Cart
         int? shippingOriginCityId = null,
         decimal? packagingAmountInNoor = null,
         decimal? estimatedCarrierCostIrr = null,
-        bool requestPostexPackaging = false)
+        bool requestPostexPackaging = false,
+        CartShippingSnapshot? shippingSnapshot = null)
     {
         if (Status != CartStatus.Preparing)
         {
@@ -276,6 +290,25 @@ public sealed class Cart
             throw new ArgumentException(nameof(shippingOriginLabel));
         }
 
+        if (shippingSnapshot is not null)
+        {
+            if (!hasProduct || normalizedOriginId is null || !shippingSnapshot.IsValidForFreeze())
+            {
+                throw new ArgumentException(nameof(shippingSnapshot));
+            }
+
+            if (packagingAmountInNoor is { } pkg && !IsWholeNonNegativeNoor(pkg))
+            {
+                throw new ArgumentException(nameof(packagingAmountInNoor));
+            }
+
+            if (!IsAdminFree &&
+                shippingSnapshot.BaseShippingAmountInNoor + packagingAmountInNoor.GetValueOrDefault() != shippingAmountInNoor)
+            {
+                throw new ArgumentException("Shipping snapshot components must match shipping amount.", nameof(shippingSnapshot));
+            }
+        }
+
         _items.Clear();
         _items.AddRange(items.Select(x => new CartItem(
             x.ExternalItemId.Trim(),
@@ -303,7 +336,12 @@ public sealed class Cart
         // الزام مبدأ در prepare زنده (CartPricingClient) و ساخت مرسوله است؛ اینجا فقط فریز می‌شود.
         ShippingOriginId = hasProduct ? normalizedOriginId : null;
         ShippingOriginLabel = hasProduct && normalizedOriginId is not null ? normalizedOriginLabel : null;
-        ShippingOriginCityId = hasProduct ? shippingOriginCityId : null;
+        ShippingOriginCityId = hasProduct && shippingSnapshot is null ? shippingOriginCityId : null;
+        ShippingSnapshot = hasProduct && shippingSnapshot is not null
+            ? (IsAdminFree
+                ? shippingSnapshot with { BaseShippingAmountInNoor = 0m, Sender = shippingSnapshot.Sender with { } }
+                : shippingSnapshot with { Sender = shippingSnapshot.Sender with { } })
+            : null;
 
         if (_items.Sum(x => x.AllocatedAmountInNoor) + ShippingAmountInNoor != Total)
         {
@@ -352,17 +390,26 @@ public sealed class Cart
         CouponDiscountInNoor = 0;
         SalesSnapshotVersion = 0;
         ShippingAmountInNoor = 0;
+        PackagingAmountInNoor = null;
+        EstimatedCarrierCostIrr = null;
         RequestPostexPackaging = false;
         ShippingRuleLabel = null;
         ShippingOriginId = null;
         ShippingOriginLabel = null;
         ShippingOriginCityId = null;
+        ShippingSnapshot = null;
         ShippingAddress = null;
         Status = CartStatus.Preparing;
         Synchronized = false;
         LastSyncErrorCode = null;
         UpdatedAtUtc = DateTime.UtcNow;
-        ExpiresAtUtc = DateTime.UtcNow.AddMinutes(30);
+        ExpiresAtUtc = FactsSelection is null ? DateTime.UtcNow.AddMinutes(30) : FactsExpiration();
+    }
+
+    private static DateTime FactsExpiration()
+    {
+        var expires = DateTime.UtcNow.AddMinutes(30);
+        return new DateTime(expires.Ticks - expires.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
     }
 
     internal void MarkPaidForBatch(Guid batchId, Guid reservationId)

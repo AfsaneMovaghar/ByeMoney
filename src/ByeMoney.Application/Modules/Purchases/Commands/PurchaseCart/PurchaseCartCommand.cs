@@ -4,4 +4,4 @@ using MediatR;
 
 namespace ByeMoney.Application.Modules.Purchases.Commands.PurchaseCart;
 
-public sealed record PurchaseCartCommand(Guid CartId) : IRequest<Result<CartResponse>>;
+public sealed record PurchaseCartCommand(Guid CartId, Guid? ExpectedReservationId = null, decimal? ExpectedTotalInNoor = null) : IRequest<Result<CartResponse>>;

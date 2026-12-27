@@ -12,7 +12,8 @@ public sealed record CheckoutBatchGroupQuote(
     decimal? EstimatedCarrierCostIrr,
     bool RequestPostexPackaging,
     IReadOnlyList<CartQuoteItem> Items,
-    CheckoutBatchTotals Totals);
+    CheckoutBatchTotals Totals,
+    CartShippingSnapshot? ShippingSnapshot = null);
 
 public sealed class CheckoutBatchGroup
 {
@@ -29,6 +30,7 @@ public sealed class CheckoutBatchGroup
     public decimal? PackagingAmountInNoor { get; private set; }
     public decimal? EstimatedCarrierCostIrr { get; private set; }
     public bool RequestPostexPackaging { get; private set; }
+    public CartShippingSnapshot? ShippingSnapshot { get; private set; }
     public CheckoutBatchTotals Totals { get; private set; } = null!;
     public IReadOnlyList<CartQuoteItem> Items => Array.AsReadOnly(_items);
 
@@ -63,6 +65,9 @@ public sealed class CheckoutBatchGroup
             PackagingAmountInNoor = quote.PackagingAmountInNoor,
             EstimatedCarrierCostIrr = quote.EstimatedCarrierCostIrr,
             RequestPostexPackaging = quote.RequestPostexPackaging,
+            ShippingSnapshot = quote.ShippingSnapshot is null
+                ? null
+                : quote.ShippingSnapshot with { Sender = quote.ShippingSnapshot.Sender with { } },
             Totals = quote.Totals,
             _items = quote.Items
                 .Select(x => x with
@@ -92,7 +97,8 @@ public sealed class CheckoutBatchGroup
             batch.CouponCode, batch.ScopeId);
         cart.SetQuote(_items, Totals.ShippingAmountInNoor, ShippingRuleLabel, address is null ? null : address with { },
             ShippingOriginId, ShippingOriginLabel, ShippingOriginCityId, PackagingAmountInNoor,
-            EstimatedCarrierCostIrr, RequestPostexPackaging);
+            EstimatedCarrierCostIrr, RequestPostexPackaging,
+            ShippingSnapshot is null ? null : ShippingSnapshot with { Sender = ShippingSnapshot.Sender with { } });
         return cart;
     }
 
@@ -117,9 +123,14 @@ public sealed class CheckoutBatchGroup
         if (physical)
         {
             var origin = quote.ShippingOriginId!;
+            var snapshotValid = quote.ShippingSnapshot is null ||
+                (quote.ShippingOriginCityId is null &&
+                 quote.ShippingSnapshot.IsValidForFreeze() &&
+                 quote.ShippingSnapshot.BaseShippingAmountInNoor + quote.PackagingAmountInNoor.GetValueOrDefault() == quote.Totals.ShippingAmountInNoor);
             return !string.IsNullOrWhiteSpace(origin) && origin == origin.Trim() &&
                 origin.Length <= Cart.ShippingOriginIdMaxLength && quote.GroupKey == $"origin:{origin}" &&
                 (quote.ShippingOriginCityId is null or > 0) &&
+                snapshotValid &&
                 IsWholeNonNegative(quote.PackagingAmountInNoor) &&
                 quote.PackagingAmountInNoor.GetValueOrDefault() <= quote.Totals.ShippingAmountInNoor &&
                 IsWholeNonNegative(quote.EstimatedCarrierCostIrr) &&
@@ -130,6 +141,7 @@ public sealed class CheckoutBatchGroup
         return quote.GroupKey == "digital" && quote.ShippingOriginLabel is null &&
             quote.ShippingRuleLabel is null && quote.ShippingOriginCityId is null &&
             quote.PackagingAmountInNoor is null && quote.EstimatedCarrierCostIrr is null &&
+            quote.ShippingSnapshot is null &&
             !quote.RequestPostexPackaging && quote.Totals.ShippingAmountInNoor == 0 &&
             quote.Items.All(x => x.Type != ProductItemType.Product && x.Parcel is null);
     }

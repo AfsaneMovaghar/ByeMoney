@@ -61,19 +61,64 @@ public sealed class CreatePhysicalShipmentCommandHandler(
             throw new DomainException(OrderErrors.ShipmentOriginRequired);
         }
 
-        var frozenCityId = await deliveryStore.GetCartShippingOriginCityIdAsync(request.CartId, ct);
-        if (frozenCityId is int quotedCityId &&
-            originCities?.GetCityId(originId) != quotedCityId)
+        var snapshot = await deliveryStore.GetCartShippingSnapshotAsync(request.CartId, ct);
+        ShipmentDispatch dispatch;
+        ShipmentSenderSnapshot? frozenSender = null;
+        int? frozenDestinationCityCode = null;
+
+        if (snapshot is not null)
         {
-            throw new DomainException(OrderErrors.ShipmentOriginCityMismatch);
+            if (!snapshot.IsValidForShipment())
+            {
+                throw new DomainException(OrderErrors.ShipmentOriginProfileIncomplete);
+            }
+
+            // در مسیر facts، فرستنده، کد مقصد، روش جمع‌آوری، شرکت حمل و سرویس فقط از snapshot ثابت سفارش می‌آیند.
+            dispatch = new ShipmentDispatch(
+                ShippingCollectionTypeCodes.ToCode(snapshot.CollectionType),
+                ShippingDispatchCodes.NormalizeCourier(snapshot.CourierCode),
+                ShippingDispatchCodes.NormalizeService(snapshot.ServiceType));
+            frozenSender = new ShipmentSenderSnapshot(
+                snapshot.Sender.FirstName,
+                snapshot.Sender.LastName,
+                snapshot.Sender.MobileNo,
+                snapshot.Sender.TelephoneNo,
+                snapshot.Sender.CompanyName,
+                snapshot.Sender.NationalCode,
+                snapshot.Sender.Address,
+                snapshot.Sender.CityId,
+                snapshot.Sender.CityName,
+                snapshot.Sender.PostCode,
+                snapshot.Sender.Lat,
+                snapshot.Sender.Lon);
+            frozenDestinationCityCode = snapshot.DestinationCityCode;
+        }
+        else
+        {
+            var frozenCityId = await deliveryStore.GetCartShippingOriginCityIdAsync(request.CartId, ct);
+            if (frozenCityId is int quotedCityId &&
+                originCities?.GetCityId(originId) != quotedCityId)
+            {
+                throw new DomainException(OrderErrors.ShipmentOriginCityMismatch);
+            }
+
+            dispatch = await ResolveDispatchAsync(ct);
         }
 
         var requestPackaging = await deliveryStore.GetCartRequestPostexPackagingAsync(request.CartId, ct);
-        var dispatch = await ResolveDispatchAsync(ct);
         var claimed = await ClaimAsync(request.CartId, request.BoxTypeId, owner, ct);
 
         var createResult = await client.CreateOrGetParcelAsync(
-            BuildRequest(request.CartId, claimed.Parcel, address, originId, dispatch, requestPackaging), ct);
+            BuildRequest(
+                request.CartId,
+                claimed.Parcel,
+                address,
+                originId,
+                dispatch,
+                requestPackaging,
+                frozenSender,
+                frozenDestinationCityCode),
+            ct);
 
         if (createResult.Outcome == ShipmentCreateOutcome.Uncertain)
         {
@@ -342,7 +387,9 @@ public sealed class CreatePhysicalShipmentCommandHandler(
         ShippingAddress address,
         string originId,
         ShipmentDispatch dispatch,
-        bool requestPackaging) =>
+        bool requestPackaging,
+        ShipmentSenderSnapshot? sender,
+        int? destinationCityCode) =>
         new(
             new ShipmentParty(
                 address.RecipientName,
@@ -361,7 +408,9 @@ public sealed class CreatePhysicalShipmentCommandHandler(
             CollectionType: dispatch.CollectionType,
             CourierCode: dispatch.CourierCode,
             ServiceType: dispatch.ServiceType,
-            RequestPackaging: requestPackaging);
+            RequestPackaging: requestPackaging,
+            Sender: sender,
+            DestinationCityCode: destinationCityCode);
 
     private sealed record ShipmentDispatch(string CollectionType, string CourierCode, string ServiceType)
     {

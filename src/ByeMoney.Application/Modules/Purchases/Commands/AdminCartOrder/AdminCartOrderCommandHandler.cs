@@ -29,7 +29,8 @@ public sealed class AdminCartOrderCommandHandler(
             return prepared;
         }
 
-        var paid = await carts.PurchaseAsync(buyerId, request.CartId, ct);
+        var paid = await carts.PurchaseAsync(buyerId, request.CartId, ct,
+            prepared.Value.ReservationId, prepared.Value.PriceInNoor);
         if (paid.ErrorCode != CartErrorCodes.InsufficientBalance)
         {
             return paid;
