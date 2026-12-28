@@ -67,6 +67,13 @@
 
 ### P2 — اتصال فرانت و ادمین (مسئول: محمد)
 
+- [ ] **ADMIN-BYEMONEY-PERMISSIONS-PAGE — افزودن صفحهٔ مدیریت دسترسی‌های بای‌مانی.** (مرتبط با `Roles.Manage` در بخش «مؤجل تا پس از فاز اول».)
+
+### P4 — پاک‌سازی و بازبینی
+
+- [ ] **TASK-MIGRATION-LEGACY-CARD-TO-CARD-TOPUPS:** گزارش فقط‌خواندنی تعداد، مبلغ و وضعیت فیش سفارش‌های باز، سپس تعیین ابطال/انقضا و مهاجرت با تصمیم تجاری (بدون حذف فیزیکی رکورد مالی). [پلن تحلیل](docs/planning/TASK-PLANS.md#task-migration-legacy-card-to-card-topups)
+- [ ] **حذف کد مردهٔ checkout قدیمی استرپی و هم‌نام‌سازی مسیر ادمین:** (۱) پس از بستن checkout استرپی، حذف `createCheckout` و `pending-checkout` و آزمون‌هایشان با حفظ `discountedPrice` که در سبد بای‌مانی زنده است؛ (۲) پس از حذف route سفارش قدیمی ادمین (`api/admin/orders`)، هم‌نام‌سازی `src/app/api/admin/byemoney-orders`. [پلن تحلیل](docs/planning/TASK-PLANS.md#legacy-checkout)
+- [ ] **صفحه‌بندی و رسید ادمین:** فهرست و رسید سفارش ادمین هنوز همهٔ سوابق محلی را می‌خوانند؛ اگر حجم زیاد شد فیلتر خریدار در دیتابیس بررسی شود. [پلن تحلیل](docs/planning/TASK-PLANS.md#admin-order-paging)
 - [ ] **ADMIN-LAST-EDITOR — نمایش آخرین ویرایش‌کننده در جزئیات سفارش و محصولات.** ثبت و نمایش آخرین ویرایش‌کننده در جزئیات سفارش و هم‌چنین برای محصولات.
 - [ ] **SHIP-BOX-SIZE - بازنگری محاسبه سایز جعبه‌ها.**
 - [ ] **STORE-DEPOSITS-BALANCE-REPORT — گزارش واریزی‌ها و موجودی فروشگاه.**
