@@ -64,6 +64,109 @@ public sealed class PostexShipmentCityCodeTests
     }
 
     [Fact]
+    public async Task ReadsActualCarrierCostFromNonDuplicatedIrrShippingRates()
+    {
+        var http = new RecordingHandler
+        {
+            ExistingParcel = true,
+            ExistingBody = """
+            {
+              "parcel_no": 3621946461894,
+              "current_status": { "code": 11112, "name": "REGISTREDED" },
+              "shipment": [
+                {
+                  "is_duplicated": true,
+                  "shipping_rate": { "currency": "IRR", "total_amount": 999999 }
+                },
+                {
+                  "is_duplicated": false,
+                  "tracking": { "tracking_number": "210160528202604564694147" },
+                  "shipping_rate": {
+                    "currency": "IRR",
+                    "discount": 0,
+                    "vat": 255550,
+                    "amount": 2555500,
+                    "vas_amount": 0,
+                    "total_amount": 2811050
+                  }
+                }
+              ]
+            }
+            """
+        };
+        var client = Client(http, new FakeCityCodeReader());
+
+        var result = await client.CreateOrGetParcelAsync(Request("city-mashhad"), CancellationToken.None);
+
+        result.Outcome.Should().Be(ShipmentCreateOutcome.AlreadyExists);
+        result.ActualCarrierCostIrr.Should().Be(2_811_050m);
+        result.ActualCarrierCostCurrency.Should().Be("IRR");
+    }
+
+    [Fact]
+    public async Task SumsMultipleNonDuplicatedIrrShipmentRates()
+    {
+        var http = new RecordingHandler
+        {
+            ExistingParcel = true,
+            ExistingBody = """
+            {
+              "parcel_no": 42,
+              "shipment": [
+                { "is_duplicated": false, "shipping_rate": { "currency": "IRR", "total_amount": 1000000 } },
+                { "is_duplicated": false, "shipping_rate": { "currency": "IRR", "total_amount": 250000 } }
+              ]
+            }
+            """
+        };
+        var client = Client(http, new FakeCityCodeReader());
+
+        var result = await client.GetParcelAsync("BM-1", CancellationToken.None);
+
+        result.ActualCarrierCostIrr.Should().Be(1_250_000m);
+        result.ActualCarrierCostCurrency.Should().Be("IRR");
+    }
+
+    [Fact]
+    public async Task PreservesZeroActualCarrierCostWhenCurrencyIsIrr()
+    {
+        var http = new RecordingHandler
+        {
+            ExistingParcel = true,
+            ExistingBody = """
+            {
+              "parcel_no": 43,
+              "shipment": [
+                { "is_duplicated": false, "shipping_rate": { "currency": "IRR", "total_amount": 0 } }
+              ]
+            }
+            """
+        };
+        var client = Client(http, new FakeCityCodeReader());
+
+        var result = await client.GetParcelAsync("BM-1", CancellationToken.None);
+
+        result.ActualCarrierCostIrr.Should().Be(0m);
+        result.ActualCarrierCostCurrency.Should().Be("IRR");
+    }
+
+    [Theory]
+    [InlineData("""{"parcel_no":99,"parent":{"code":1},"status_code":10000,"shipment":[{"is_duplicated":false,"shipping_rate":{"currency":"IRR","total_amount":2811050}}]}""")]
+    [InlineData("""{"parcel_no":99,"shipment":[{"is_duplicated":false,"shipping_rate":{"currency":"USD","total_amount":10}}]}""")]
+    [InlineData("""{"parcel_no":99,"shipment":[{"is_duplicated":false,"shipping_rate":{"currency":"IRR","total_amount":-5}}]}""")]
+    [InlineData("""{"parcel_no":99,"shipment":[{"is_duplicated":true,"shipping_rate":{"currency":"IRR","total_amount":2811050}}]}""")]
+    public async Task LeavesActualCarrierCostNullForPendingOrInvalidRates(string body)
+    {
+        var http = new RecordingHandler { ExistingParcel = true, ExistingBody = body };
+        var client = Client(http, new FakeCityCodeReader());
+
+        var result = await client.GetParcelAsync("BM-1", CancellationToken.None);
+
+        result.ActualCarrierCostIrr.Should().BeNull();
+        result.ActualCarrierCostCurrency.Should().BeNull();
+    }
+
+    [Fact]
     public async Task ReadFailureDoesNotCreateAnotherParcel()
     {
         var http = new RecordingHandler { ReadStatus = HttpStatusCode.InternalServerError };

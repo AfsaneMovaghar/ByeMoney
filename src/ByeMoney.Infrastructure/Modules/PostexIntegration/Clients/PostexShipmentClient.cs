@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -489,16 +490,87 @@ public sealed class PostexShipmentClient(
             ?? ReadNestedString(root, "current_status", "name")
             ?? ReadNestedString(root, "current_status", "status_name");
 
-        // نمونهٔ پاسخ قطعی پستکس برای هزینهٔ واقعی مرسوله در مستندات/لاگ‌های مخزن موجود نیست؛
-        // تا دریافت نمونهٔ واقعی، mapping حدسی انجام نمی‌شود و ActualCarrierCostIrr برابر null می‌ماند.
         var unpaid = IsPaymentPending(root);
+        // مبلغ واقعی از shipment[].shipping_rate.total_amount (فقط ردیف غیرتکراری با ارز IRR) خوانده می‌شود؛
+        // برای مرسولهٔ در انتظار پرداخت هزینهٔ نهایی هنوز قطعی نیست و null می‌ماند.
+        var (actualCarrierCostIrr, actualCarrierCostCurrency) = unpaid
+            ? ((decimal?)null, (string?)null)
+            : ReadActualCarrierCost(root);
         return new ShipmentCreateResult(
             unpaid ? ShipmentCreateOutcome.PendingPayment : ShipmentCreateOutcome.Created,
             ProviderParcelId: parcelNo,
             TrackingCode: PhysicalProductPurchase.IsUsablePostalTrackingCode(tracking) ? tracking!.Trim() : null,
             StatusName: statusName,
             ErrorMessage: unpaid ? OrderErrors.ShipmentPaymentPending : null,
-            TrackingUrl: PostexStatusParser.ReadHttpsTrackingUrl(root));
+            TrackingUrl: PostexStatusParser.ReadHttpsTrackingUrl(root),
+            ActualCarrierCostIrr: actualCarrierCostIrr,
+            ActualCarrierCostCurrency: actualCarrierCostCurrency);
+    }
+
+    private static (decimal? AmountIrr, string? Currency) ReadActualCarrierCost(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("shipment", out var shipments) ||
+            shipments.ValueKind != JsonValueKind.Array)
+        {
+            return (null, null);
+        }
+
+        decimal totalIrr = 0m;
+        var found = false;
+        foreach (var item in shipments.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            if (item.TryGetProperty("is_duplicated", out var duplicated) &&
+                duplicated.ValueKind == JsonValueKind.True)
+            {
+                continue;
+            }
+
+            if (!item.TryGetProperty("shipping_rate", out var shippingRate) ||
+                shippingRate.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var currency = ReadString(shippingRate, "currency")?.Trim();
+            if (!string.Equals(currency, PostexShipmentContract.ValueCurrency, StringComparison.OrdinalIgnoreCase))
+            {
+                return (null, null);
+            }
+
+            if (!TryReadDecimal(shippingRate, "total_amount", out var stepTotal) || stepTotal < 0m)
+            {
+                return (null, null);
+            }
+
+            totalIrr += stepTotal;
+            found = true;
+        }
+
+        return found ? (totalIrr, PostexShipmentContract.ValueCurrency) : (null, null);
+    }
+
+    private static bool TryReadDecimal(JsonElement element, string name, out decimal value)
+    {
+        value = 0m;
+        if (element.ValueKind != JsonValueKind.Object ||
+            !element.TryGetProperty(name, out var property))
+        {
+            return false;
+        }
+
+        if (property.ValueKind == JsonValueKind.Number)
+        {
+            return property.TryGetDecimal(out value);
+        }
+
+        return property.ValueKind == JsonValueKind.String &&
+            decimal.TryParse(property.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out value);
     }
 
     private static bool TryReadParcelNo(JsonElement root, out string parcelNo)
