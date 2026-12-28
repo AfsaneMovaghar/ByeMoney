@@ -7,6 +7,7 @@ namespace ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 public enum ShippingOriginSaveResult
 {
     Saved,
+    DuplicateRegionCode,
     DuplicateOriginId,
     DuplicateOriginSetting
 }
@@ -21,6 +22,13 @@ public interface IShippingOriginStore
         ShippingRegionId regionId,
         string sellerId,
         CancellationToken ct);
+
+    Task<ShippingRegion?> GetRegionByCodeAsync(
+        string code,
+        string sellerId,
+        CancellationToken ct);
+
+    void AddRegion(ShippingRegion region);
 
     Task<IReadOnlyDictionary<ShippingRegionId, RegionOriginCounts>> GetOriginCountsByRegionAsync(
         string sellerId,

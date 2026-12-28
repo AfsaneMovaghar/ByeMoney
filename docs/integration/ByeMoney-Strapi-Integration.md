@@ -925,12 +925,13 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 
 ### مدیریت مناطق و مبدأها (ادمین)
 
-احراز هویت JWT مطابق I02 و مجوز موجود `Courses.Manage` (`PolicyNames.RequireCoursesManage`). دسترسی مسئولان منطقه در دامنهٔ این تسک نیست (`REGION-04`). فقط چهار منطقهٔ آغازین فروشگاه فعلی (`north`، `south`، `east`، `west`) قابل مشاهده و مدیریت‌اند؛ API ساخت یا حذف منطقه ارائه نمی‌شود.
+احراز هویت JWT مطابق I02 و مجوز موجود `Courses.Manage` (`PolicyNames.RequireCoursesManage`). دسترسی مسئولان منطقه در دامنهٔ این تسک نیست (`REGION-04`). چهار منطقهٔ `north`، `south`، `east` و `west` صرفاً دادهٔ آغازین فروشگاه فعلی هستند؛ با `POST /api/admin/shipping-regions` می‌توان منطقهٔ جدید ساخت (`code` اسلاگ یکتا و تغییرناپذیر). API حذف منطقه ارائه نمی‌شود.
 
 | مسیر | بدنه / پارامتر | پاسخ موفق |
 |---|---|---|
 | `GET /api/admin/shipping-regions` | ندارد | `200` فهرست `AdminShippingRegionResponse[]` |
 | `GET /api/admin/shipping-regions/{regionId}` | UUID منطقه | `200` `AdminShippingRegionResponse` |
+| `POST /api/admin/shipping-regions` | `{ code, displayName, isActive=false }` | `201` `AdminShippingRegionResponse` |
 | `PUT /api/admin/shipping-regions/{regionId}` | `{ displayName?, isActive? }` | `200` `AdminShippingRegionResponse` |
 | `GET /api/admin/shipping-origins?regionId=&isActive=` | فیلتر اختیاری | `200` فهرست `AdminShippingOriginResponse[]` |
 | `GET /api/admin/shipping-origins/{originId}` | slug پایدار مبدأ | `200` `AdminShippingOriginResponse` |
@@ -1050,7 +1051,7 @@ Legacy فقط گزارش: `GET /api/integrations/byemoney/v1/legacy-sales` در 
 
 ### خطاهای ساختاریافتهٔ مدیریت مبدأ و منطقه
 
-`{ errorCode, message }` با پیام فارسی. کدهای خطا: `404` `REGION_NOT_FOUND`/`ORIGIN_NOT_FOUND`/`ORIGIN_SETTING_NOT_FOUND`، `409` `ORIGIN_ALREADY_EXISTS`/`REGION_INACTIVE`/`REGION_HAS_ACTIVE_ORIGINS`/`ORIGIN_SENDER_PROFILE_REQUIRED`/`ORIGIN_SENDER_SAMPLE_PROFILE`/`ORIGIN_ACTIVE_REQUIRES_SENDER_PROFILE`/`SHIPPING_ORIGIN_CONCURRENT_CHANGE` و `400` خطاهای اعتبارسنجی FluentValidation.
+`{ errorCode, message }` با پیام فارسی. کدهای خطا: `404` `REGION_NOT_FOUND`/`ORIGIN_NOT_FOUND`/`ORIGIN_SETTING_NOT_FOUND`، `409` `REGION_ALREADY_EXISTS`/`ORIGIN_ALREADY_EXISTS`/`REGION_INACTIVE`/`REGION_HAS_ACTIVE_ORIGINS`/`ORIGIN_SENDER_PROFILE_REQUIRED`/`ORIGIN_SENDER_SAMPLE_PROFILE`/`ORIGIN_ACTIVE_REQUIRES_SENDER_PROFILE`/`SHIPPING_ORIGIN_CONCURRENT_CHANGE` و `400` خطاهای اعتبارسنجی FluentValidation.
 
 ### اتصال کاتالوگ و دورهٔ انتقال در Strapi (`REGION-02-B`)
 

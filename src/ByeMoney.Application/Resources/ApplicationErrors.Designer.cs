@@ -551,6 +551,7 @@ namespace ByeMoney.Application.Resources {
         public static string Wallet_InvalidTransactionDirection => ResourceManager.GetString("Wallet_InvalidTransactionDirection", resourceCulture)!;
         public static string Wallet_InvalidTransactionDateRange => ResourceManager.GetString("Wallet_InvalidTransactionDateRange", resourceCulture)!;
         public static string ShippingOrigin_RegionNotFound => ResourceManager.GetString("ShippingOrigin_RegionNotFound", resourceCulture)!;
+        public static string ShippingOrigin_RegionAlreadyExists => ResourceManager.GetString("ShippingOrigin_RegionAlreadyExists", resourceCulture)!;
         public static string ShippingOrigin_RegionInactive => ResourceManager.GetString("ShippingOrigin_RegionInactive", resourceCulture)!;
         public static string ShippingOrigin_RegionHasActiveOrigins => ResourceManager.GetString("ShippingOrigin_RegionHasActiveOrigins", resourceCulture)!;
         public static string ShippingOrigin_NotFound => ResourceManager.GetString("ShippingOrigin_NotFound", resourceCulture)!;

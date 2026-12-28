@@ -260,6 +260,7 @@
   <data name="Wallet_InvalidTransactionDirection" xml:space="preserve"><value>جهت تراکنش باید Credit یا Debit باشد.</value></data>
   <data name="Wallet_InvalidTransactionDateRange" xml:space="preserve"><value>بازه زمانی نامعتبر است؛ تاریخ شروع باید کوچک‌تر از تاریخ پایان باشد.</value></data>
   <data name="ShippingOrigin_RegionNotFound" xml:space="preserve"><value>منطقهٔ ارسال یافت نشد.</value></data>
+  <data name="ShippingOrigin_RegionAlreadyExists" xml:space="preserve"><value>منطقهٔ ارسال با این کد قبلاً ثبت شده است.</value></data>
   <data name="ShippingOrigin_RegionInactive" xml:space="preserve"><value>منطقهٔ ارسال غیرفعال است.</value></data>
   <data name="ShippingOrigin_RegionHasActiveOrigins" xml:space="preserve"><value>تا زمانی که مبدأ فعال در این منطقه وجود دارد، امکان غیرفعال‌کردن منطقه نیست.</value></data>
   <data name="ShippingOrigin_NotFound" xml:space="preserve"><value>مبدأ ارسال یافت نشد.</value></data>

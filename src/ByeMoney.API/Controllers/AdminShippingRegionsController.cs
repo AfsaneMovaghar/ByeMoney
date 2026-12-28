@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace ByeMoney.API.Controllers;
 
 /// <summary>
-/// مشاهده و مدیریت چهار منطقهٔ ارسال فروشگاه فعلی (بدون قابلیت ساخت یا حذف منطقهٔ آینده).
+/// مشاهده، ایجاد و مدیریت مناطق ارسال فروشگاه فعلی (بدون قابلیت حذف منطقه).
 /// </summary>
 [ApiController]
 [Route("api/admin/shipping-regions")]
@@ -35,6 +35,22 @@ public sealed class AdminShippingRegionsController(ISender sender) : ControllerB
     {
         var result = await sender.Send(new GetAdminShippingRegionQuery(regionId), ct);
         return ShippingOriginHttpResults.From(result);
+    }
+
+    [HttpPost]
+    [ProducesResponseType(typeof(AdminShippingRegionResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ShippingOriginErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Create(
+        [FromBody] CreateShippingRegionApiRequest request,
+        CancellationToken ct)
+    {
+        var result = await sender.Send(
+            new CreateShippingRegionCommand(request.Code, request.DisplayName, request.IsActive),
+            ct);
+        return ShippingOriginHttpResults.From(result, StatusCodes.Status201Created);
     }
 
     [HttpPut("{regionId:guid}")]

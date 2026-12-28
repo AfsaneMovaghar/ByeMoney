@@ -5,6 +5,7 @@ public static class ShippingOriginErrorCodes
     public const string OriginNotFound = "ORIGIN_NOT_FOUND";
     public const string OriginAlreadyExists = "ORIGIN_ALREADY_EXISTS";
     public const string RegionNotFound = "REGION_NOT_FOUND";
+    public const string RegionAlreadyExists = "REGION_ALREADY_EXISTS";
     public const string RegionInactive = "REGION_INACTIVE";
     public const string RegionHasActiveOrigins = "REGION_HAS_ACTIVE_ORIGINS";
     public const string SenderProfileRequired = "ORIGIN_SENDER_PROFILE_REQUIRED";

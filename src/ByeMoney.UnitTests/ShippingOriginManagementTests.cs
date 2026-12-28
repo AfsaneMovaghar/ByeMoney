@@ -144,11 +144,11 @@ public sealed class ShippingOriginManagementTests
             .GetCustomAttribute<AuthorizeAttribute>()!
             .Policy.Should().Be(PolicyNames.RequireCoursesManage);
 
-        // No create or delete endpoints for regions in this task (only 4 current regions).
+        // Regions support create (POST) and update (PUT), without delete.
         var regionMethods = typeof(AdminShippingRegionsController)
             .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
 
-        regionMethods.Should().NotContain(m => m.GetCustomAttribute<HttpPostAttribute>() != null);
+        regionMethods.Should().Contain(m => m.GetCustomAttribute<HttpPostAttribute>() != null);
         regionMethods.Should().NotContain(m => m.GetCustomAttribute<HttpDeleteAttribute>() != null);
     }
 
@@ -516,5 +516,74 @@ public sealed class ShippingOriginManagementTests
         exactIssues.Should().NotContain(i =>
             i.Code == ShippingOriginImportIssueCodes.SenderCityNameMismatch
             || i.Code == ShippingOriginImportIssueCodes.SenderCityNotInGeography);
+    }
+
+    [Fact]
+    public void CreateShippingRegionValidatorRejectsInvalidCodeAndDisplayName()
+    {
+        var validator = new CreateShippingRegionCommandValidator();
+
+        validator.Validate(new CreateShippingRegionCommand("", "مرکز")).IsValid.Should().BeFalse();
+        validator.Validate(new CreateShippingRegionCommand("Central_Hub", "مرکز")).IsValid.Should().BeFalse();
+        validator.Validate(new CreateShippingRegionCommand("central-hub", "   ")).IsValid.Should().BeFalse();
+        validator.Validate(new CreateShippingRegionCommand(
+                "central-hub",
+                new string('a', ShippingRegion.DisplayNameMaxLength + 1)))
+            .IsValid.Should().BeFalse();
+
+        validator.Validate(new CreateShippingRegionCommand("central-hub", "مرکز", IsActive: false))
+            .IsValid.Should().BeTrue();
+        validator.Validate(new CreateShippingRegionCommand(" central-hub ", " مرکز ", IsActive: true))
+            .IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CreateShippingRegionHandlerCreatesRegionAndRejectsDuplicateCode()
+    {
+        var store = new Mock<IShippingOriginStore>();
+        SetupMutation<AdminShippingRegionResponse>(store);
+
+        var existingRegion = ShippingRegion.Create(
+            ShippingRegionId.New(), FinancialScope.TarheElahi, "north", "شمال");
+
+        store.Setup(s => s.GetRegionByCodeAsync("north", FinancialScope.TarheElahi, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingRegion);
+        store.Setup(s => s.GetRegionByCodeAsync("central-hub", FinancialScope.TarheElahi, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ShippingRegion?)null);
+        store.Setup(s => s.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ShippingOriginSaveResult.Saved);
+
+        var handler = new CreateShippingRegionCommandHandler(store.Object);
+
+        var duplicate = await handler.Handle(
+            new CreateShippingRegionCommand("north", "شمال تکراری"),
+            CancellationToken.None);
+        duplicate.Status.Should().Be(ResultStatus.Conflict);
+        duplicate.ErrorCode.Should().Be(ShippingOriginErrorCodes.RegionAlreadyExists);
+        store.Verify(s => s.AddRegion(It.IsAny<ShippingRegion>()), Times.Never);
+
+        var created = await handler.Handle(
+            new CreateShippingRegionCommand(" central-hub ", " هاب مرکزی ", IsActive: false),
+            CancellationToken.None);
+        created.IsSuccess.Should().BeTrue();
+        created.Value!.Code.Should().Be("central-hub");
+        created.Value.DisplayName.Should().Be("هاب مرکزی");
+        created.Value.IsActive.Should().BeFalse();
+        created.Value.OriginCount.Should().Be(0);
+        created.Value.ActiveOriginCount.Should().Be(0);
+        store.Verify(s => s.AddRegion(It.Is<ShippingRegion>(
+            r => r.Code == "central-hub"
+                 && r.DisplayName == "هاب مرکزی"
+                 && r.SellerId == FinancialScope.TarheElahi
+                 && !r.IsActive)), Times.Once);
+
+        // Concurrent unique index violation -> 409 REGION_ALREADY_EXISTS
+        store.Setup(s => s.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ShippingOriginSaveResult.DuplicateRegionCode);
+        var concurrentDuplicate = await handler.Handle(
+            new CreateShippingRegionCommand("central-hub", "هاب مرکزی"),
+            CancellationToken.None);
+        concurrentDuplicate.Status.Should().Be(ResultStatus.Conflict);
+        concurrentDuplicate.ErrorCode.Should().Be(ShippingOriginErrorCodes.RegionAlreadyExists);
     }
 }

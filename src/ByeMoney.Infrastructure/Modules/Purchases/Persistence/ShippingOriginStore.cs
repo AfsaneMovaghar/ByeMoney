@@ -28,6 +28,16 @@ public sealed class ShippingOriginStore(ApplicationDbContext db) : IShippingOrig
         await db.Set<ShippingRegion>()
             .FirstOrDefaultAsync(r => r.Id == regionId && r.SellerId == sellerId, ct);
 
+    public async Task<ShippingRegion?> GetRegionByCodeAsync(
+        string code,
+        string sellerId,
+        CancellationToken ct) =>
+        await db.Set<ShippingRegion>()
+            .FirstOrDefaultAsync(r => r.Code == code && r.SellerId == sellerId, ct);
+
+    public void AddRegion(ShippingRegion region) =>
+        db.Set<ShippingRegion>().Add(region);
+
     public async Task<IReadOnlyDictionary<ShippingRegionId, RegionOriginCounts>> GetOriginCountsByRegionAsync(
         string sellerId,
         CancellationToken ct)
@@ -240,6 +250,14 @@ public sealed class ShippingOriginStore(ApplicationDbContext db) : IShippingOrig
         {
             await db.SaveChangesAsync(ct);
             return ShippingOriginSaveResult.Saved;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+               {
+                   SqlState: PostgresErrorCodes.UniqueViolation,
+                   ConstraintName: "IX_ShippingRegions_SellerId_Code"
+               })
+        {
+            return ShippingOriginSaveResult.DuplicateRegionCode;
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException
                {

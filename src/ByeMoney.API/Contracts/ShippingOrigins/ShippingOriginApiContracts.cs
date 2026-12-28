@@ -6,6 +6,11 @@ public sealed record ShippingOriginErrorResponse(
     string ErrorCode,
     string Message);
 
+public sealed record CreateShippingRegionApiRequest(
+    string Code,
+    string DisplayName,
+    bool IsActive = false);
+
 public sealed record UpdateShippingRegionApiRequest(
     string? DisplayName,
     bool? IsActive);
