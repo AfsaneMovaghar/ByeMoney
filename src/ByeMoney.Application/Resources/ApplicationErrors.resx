@@ -414,4 +414,11 @@
   <data name="ShippingQuote_InvalidGoodsTotals" xml:space="preserve"><value>جمع خام اقلام برای محاسبهٔ ارسال معتبر نیست.</value></data>
   <data name="ShippingQuote_GoodsTotalsMismatch" xml:space="preserve"><value>جمع خام گروه با مجموع ردیف‌ها هم‌خوان نیست.</value></data>
   <data name="Cart_ServiceUnauthorized" xml:space="preserve"><value>احراز هویت سرویس فروشنده ناموفق بود.</value></data>
+  <data name="ShippingRegionOperator_RegionIdRequired" xml:space="preserve"><value>شناسهٔ منطقهٔ ارسال الزامی است.</value></data>
+  <data name="ShippingRegionOperator_UserIdRequired" xml:space="preserve"><value>شناسهٔ کاربر الزامی است.</value></data>
+  <data name="ShippingRegionOperator_UserNotFound" xml:space="preserve"><value>کاربر انتخاب‌شده یافت نشد.</value></data>
+  <data name="ShippingRegionOperator_AlreadyAssigned" xml:space="preserve"><value>این کاربر قبلاً به‌عنوان مسئول این منطقه ثبت شده است.</value></data>
+  <data name="ShippingRegionOperator_NotFound" xml:space="preserve"><value>انتساب مسئول منطقه یافت نشد.</value></data>
+  <data name="ShippingRegionAccess_Denied" xml:space="preserve"><value>شما دسترسی به سفارش‌ها یا عملیات ارسال این منطقه را ندارید.</value></data>
+  <data name="ShippingRegionAccess_ManagementForbidden" xml:space="preserve"><value>مسئول منطقه مجاز به تغییر تنظیمات مناطق، مبدأها یا انتساب مسئولان نیست.</value></data>
 </root>

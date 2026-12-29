@@ -1525,6 +1525,35 @@ namespace ByeMoney.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.ShippingRegionOperator", b =>
+                {
+                    b.Property<Guid>("RegionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AssignedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SellerId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("RegionId", "UserId");
+
+                    b.HasIndex("RegionId", "SellerId");
+
+                    b.HasIndex("UserId", "SellerId")
+                        .HasDatabaseName("IX_ShippingRegionOperators_UserId_SellerId");
+
+                    b.ToTable("ShippingRegionOperators", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ShippingRegionOperators_SellerId", "\"SellerId\" IN ('TARHE_ELAHI', 'BUYMONEY')");
+                        });
+                });
+
             modelBuilder.Entity("ByeMoney.Domain.Modules.Settings.SystemSetting", b =>
                 {
                     b.Property<string>("Key")
@@ -2928,6 +2957,22 @@ namespace ByeMoney.Infrastructure.Migrations
                     b.HasOne("ByeMoney.Domain.Modules.Purchases.ShippingOrigin", null)
                         .WithOne()
                         .HasForeignKey("ByeMoney.Domain.Modules.Purchases.ShippingOriginSetting", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ByeMoney.Domain.Modules.Purchases.ShippingRegionOperator", b =>
+                {
+                    b.HasOne("ByeMoney.Domain.Modules.Identity.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ByeMoney.Domain.Modules.Purchases.ShippingRegion", null)
+                        .WithMany()
+                        .HasForeignKey("RegionId", "SellerId")
+                        .HasPrincipalKey("Id", "SellerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

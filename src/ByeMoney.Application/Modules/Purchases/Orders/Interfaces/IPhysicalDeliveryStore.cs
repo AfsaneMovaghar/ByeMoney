@@ -38,6 +38,12 @@ public interface IPhysicalDeliveryStore
         Task.FromResult<CartShippingSnapshot?>(null);
 
     /// <summary>
+    /// شناسهٔ منطقهٔ ارسال ثبت‌شده در snapshot سبد؛ برای سفارش‌های legacy یا دیجیتال مقدار null برمی‌گردد.
+    /// </summary>
+    Task<Guid?> GetCartShippingRegionIdAsync(Guid cartId, CancellationToken ct) =>
+        Task.FromResult<Guid?>(null);
+
+    /// <summary>
     /// قلم‌های Shipped با زمان ارسال تا <paramref name="shippedAtOrBeforeUtc"/>؛ قدیمی‌ترها اول برمی‌گردند.
     /// <paramref name="providers"/> کلیدهای منبع برای استعلام بیرونی است؛ فهرست خالی یعنی همهٔ منابع.
     /// وقتی <paramref name="excludeOpenCarrierAlerts"/> درست است، هشدار حل‌نشده و بسته‌شده بدون تسویه برنمی‌گردند.

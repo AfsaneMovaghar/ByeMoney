@@ -16,6 +16,11 @@ public static class ShippingOriginErrorCodes
     public const string OriginSettingNotFound = "ORIGIN_SETTING_NOT_FOUND";
     public const string CityNotFound = "SENDER_CITY_NOT_FOUND";
     public const string CityProvinceMismatch = "SENDER_CITY_PROVINCE_MISMATCH";
+    public const string OperatorNotFound = "REGION_OPERATOR_NOT_FOUND";
+    public const string OperatorAlreadyAssigned = "REGION_OPERATOR_ALREADY_ASSIGNED";
+    public const string OperatorUserNotFound = "REGION_OPERATOR_USER_NOT_FOUND";
+    public const string RegionAccessDenied = "REGION_ACCESS_DENIED";
+    public const string RegionManagementForbidden = "REGION_MANAGEMENT_FORBIDDEN";
 }
 
 public static class ShippingSenderCityMatchStatuses

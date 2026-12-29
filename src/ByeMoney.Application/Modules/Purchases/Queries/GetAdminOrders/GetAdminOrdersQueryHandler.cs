@@ -6,10 +6,14 @@ using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Modules.Wallet;
 using MediatR;
 using ByeMoney.Application.Modules.Purchases.Orders.Services;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 
 namespace ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrders;
 
-public sealed class GetAdminOrdersQueryHandler(IOrderReader reader, ICurrentUserService currentUser) :
+public sealed class GetAdminOrdersQueryHandler(
+    IOrderReader reader,
+    ICurrentUserService currentUser,
+    IShippingRegionAccessService? regionAccess = null) :
     IRequestHandler<GetAdminOrdersQuery, PurchasePage<AdminOrderListItem>>
 {
     private Guid BuyerId => currentUser.UserId
@@ -23,8 +27,15 @@ public sealed class GetAdminOrdersQueryHandler(IOrderReader reader, ICurrentUser
             ? await reader.ReadAsync(null, request.Filter.BuyerExternalUserId, FinancialScope.TarheElahi, ct)
             : await reader.ReadAsync(null, request.Filter.BuyerExternalUserId, FinancialScope.TarheElahi, classified, ct);
         var buyers = snapshot.Buyers.ToDictionary(buyer => buyer.Id);
-        var page = OrderPaging.Page(
+        var scope = regionAccess is null
+            ? ShippingRegionAccessScope.Unrestricted
+            : await regionAccess.GetScopeAsync(ct);
+        var visibleRows = ShippingRegionAccessHelper.FilterRows(
             OrderMapping.Build(snapshot, includeAdminResolutionDetails: true),
+            snapshot,
+            scope);
+        var page = OrderPaging.Page(
+            visibleRows,
             request.Filter.ToFilter(),
             request.Filter.AwaitingShipment,
             request.Filter.NeedsCarrierAction,

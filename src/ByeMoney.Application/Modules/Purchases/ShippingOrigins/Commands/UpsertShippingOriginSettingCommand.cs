@@ -95,13 +95,22 @@ public sealed class UpsertShippingOriginSettingCommandValidator
     }
 }
 
-public sealed class UpsertShippingOriginSettingCommandHandler(IShippingOriginStore store)
+public sealed class UpsertShippingOriginSettingCommandHandler(
+    IShippingOriginStore store,
+    IShippingRegionAccessService? regionAccess = null)
     : IRequestHandler<UpsertShippingOriginSettingCommand, Result<AdminShippingOriginSettingResponse>>
 {
-    public Task<Result<AdminShippingOriginSettingResponse>> Handle(
+    public async Task<Result<AdminShippingOriginSettingResponse>> Handle(
         UpsertShippingOriginSettingCommand request,
-        CancellationToken ct) =>
-        store.ExecuteMutationAsync(() => HandleMutationAsync(request, ct), ct);
+        CancellationToken ct)
+    {
+        if (regionAccess is not null)
+        {
+            await regionAccess.EnsureUnrestrictedAsync(ct);
+        }
+
+        return await store.ExecuteMutationAsync(() => HandleMutationAsync(request, ct), ct);
+    }
 
     private async Task<Result<AdminShippingOriginSettingResponse>> HandleMutationAsync(
         UpsertShippingOriginSettingCommand request,

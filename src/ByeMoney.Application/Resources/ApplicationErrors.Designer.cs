@@ -647,5 +647,12 @@ namespace ByeMoney.Application.Resources {
         public static string ShippingQuote_InvalidGoodsTotals => ResourceManager.GetString("ShippingQuote_InvalidGoodsTotals", resourceCulture)!;
         public static string ShippingQuote_GoodsTotalsMismatch => ResourceManager.GetString("ShippingQuote_GoodsTotalsMismatch", resourceCulture)!;
         public static string Cart_ServiceUnauthorized => ResourceManager.GetString("Cart_ServiceUnauthorized", resourceCulture)!;
+        public static string ShippingRegionOperator_RegionIdRequired => ResourceManager.GetString("ShippingRegionOperator_RegionIdRequired", resourceCulture)!;
+        public static string ShippingRegionOperator_UserIdRequired => ResourceManager.GetString("ShippingRegionOperator_UserIdRequired", resourceCulture)!;
+        public static string ShippingRegionOperator_UserNotFound => ResourceManager.GetString("ShippingRegionOperator_UserNotFound", resourceCulture)!;
+        public static string ShippingRegionOperator_AlreadyAssigned => ResourceManager.GetString("ShippingRegionOperator_AlreadyAssigned", resourceCulture)!;
+        public static string ShippingRegionOperator_NotFound => ResourceManager.GetString("ShippingRegionOperator_NotFound", resourceCulture)!;
+        public static string ShippingRegionAccess_Denied => ResourceManager.GetString("ShippingRegionAccess_Denied", resourceCulture)!;
+        public static string ShippingRegionAccess_ManagementForbidden => ResourceManager.GetString("ShippingRegionAccess_ManagementForbidden", resourceCulture)!;
     }
 }

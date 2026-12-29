@@ -3,6 +3,7 @@ using ByeMoney.Application.Modules.Purchases.Orders.Constants;
 using ByeMoney.Application.Modules.Purchases.Orders.DTOs;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.Services;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Purchases;
@@ -11,7 +12,10 @@ using MediatR;
 
 namespace ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrder;
 
-public sealed class GetAdminOrderQueryHandler(IOrderReader reader, ICurrentUserService currentUser) :
+public sealed class GetAdminOrderQueryHandler(
+    IOrderReader reader,
+    ICurrentUserService currentUser,
+    IShippingRegionAccessService? regionAccess = null) :
     IRequestHandler<GetAdminOrderQuery, AdminOrderDetails>
 {
     public async Task<AdminOrderDetails> Handle(GetAdminOrderQuery request, CancellationToken ct)
@@ -23,6 +27,12 @@ public sealed class GetAdminOrderQueryHandler(IOrderReader reader, ICurrentUserS
         var row = OrderMapping.Build(snapshot, includeAdminResolutionDetails: true)
             .SingleOrDefault(item => item.Details.OrderId == request.OrderId)
             ?? throw new NotFoundException(OrderErrors.NotFound);
+        if (regionAccess is not null)
+        {
+            await regionAccess.EnsureCanAccessRegionAsync(
+                ShippingRegionAccessHelper.GetOrderRegionId(snapshot, row.Details),
+                ct);
+        }
         var buyer = snapshot.Buyers.Single(item => item.Id == row.BuyerId);
         var cart = OrderShippingAddressFinder.FindCart(snapshot, row.Details);
 

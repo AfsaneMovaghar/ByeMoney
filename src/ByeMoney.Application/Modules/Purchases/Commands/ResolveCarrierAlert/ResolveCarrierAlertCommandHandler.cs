@@ -1,5 +1,6 @@
 using ByeMoney.Application.Common.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Purchases;
@@ -11,7 +12,8 @@ public sealed class ResolveCarrierAlertCommandHandler(
     IRepository<PhysicalProductPurchase, PhysicalProductPurchaseId> repository,
     IPhysicalDeliveryStore deliveryStore,
     IUnitOfWork unitOfWork,
-    ICurrentUserService currentUser) :
+    ICurrentUserService currentUser,
+    IShippingRegionAccessService? regionAccess = null) :
     IRequestHandler<ResolveCarrierAlertCommand, CarrierAlertResolutionResponse>
 {
     public async Task<CarrierAlertResolutionResponse> Handle(
@@ -25,6 +27,12 @@ public sealed class ResolveCarrierAlertCommandHandler(
 
         var owner = await deliveryStore.FindOwnerAsync(request.PurchaseId, ct)
             ?? throw new NotFoundException(OrderErrors.PhysicalPurchaseNotFound);
+
+        if (regionAccess is not null)
+        {
+            var regionId = await deliveryStore.GetCartShippingRegionIdAsync(owner.CartId, ct);
+            await regionAccess.EnsureCanAccessRegionAsync(regionId, ct);
+        }
 
         return await deliveryStore.ExecuteLockedAsync(owner.BuyerId, owner.CartId, async () =>
         {

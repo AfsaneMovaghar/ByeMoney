@@ -5,6 +5,7 @@ using ByeMoney.Application.Modules.Purchases.Delivery.Services;
 using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
 using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Purchases;
@@ -25,7 +26,8 @@ public sealed class CreatePhysicalShipmentCommandHandler(
     IUnitOfWork unitOfWork,
     IShippingOriginCityReader? originCities = null,
     IShippingCollectionReader? collectionTypes = null,
-    IOrderNotificationPublisher? notificationPublisher = null) :
+    IOrderNotificationPublisher? notificationPublisher = null,
+    IShippingRegionAccessService? regionAccess = null) :
     IRequestHandler<CreatePhysicalShipmentCommand, CreatePhysicalShipmentResponse>
 {
     /// <summary>
@@ -39,6 +41,12 @@ public sealed class CreatePhysicalShipmentCommandHandler(
     {
         var owner = await deliveryStore.FindCartOwnerAsync(request.CartId, ct)
             ?? throw new NotFoundException(OrderErrors.CartNotFound);
+
+        if (regionAccess is not null)
+        {
+            var regionId = await deliveryStore.GetCartShippingRegionIdAsync(request.CartId, ct);
+            await regionAccess.EnsureCanAccessRegionAsync(regionId, ct);
+        }
 
         var active = ActiveItems(await deliveryStore.GetPurchasesAsync(request.CartId, ct));
         EnsureShippable(active);

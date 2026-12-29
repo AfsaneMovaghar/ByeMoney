@@ -3,6 +3,7 @@ using ByeMoney.Application.Modules.Purchases.Delivery.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Delivery.Services;
 using ByeMoney.Application.Modules.Purchases.Notifications.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Purchases;
@@ -19,7 +20,8 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
     IPhysicalDeliveryStore deliveryStore,
     IEnumerable<IShipmentProviderClient> shipmentClients,
     IUnitOfWork unitOfWork,
-    IOrderNotificationPublisher? notificationPublisher = null) :
+    IOrderNotificationPublisher? notificationPublisher = null,
+    IShippingRegionAccessService? regionAccess = null) :
     IRequestHandler<RefreshPhysicalShipmentCommand, PhysicalShipmentStateResponse>
 {
     public async Task<PhysicalShipmentStateResponse> Handle(
@@ -27,6 +29,12 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
     {
         var owner = await deliveryStore.FindOwnerAsync(request.PurchaseId, ct)
             ?? throw new NotFoundException(OrderErrors.PhysicalPurchaseNotFound);
+
+        if (regionAccess is not null)
+        {
+            var regionId = await deliveryStore.GetCartShippingRegionIdAsync(owner.CartId, ct);
+            await regionAccess.EnsureCanAccessRegionAsync(regionId, ct);
+        }
 
         var purchase = await LoadAsync(request.PurchaseId, ct);
         if (purchase.DeliveryStatus != PhysicalDeliveryStatus.Preparing || !purchase.HasCarrierParcel)

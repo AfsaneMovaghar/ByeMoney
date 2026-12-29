@@ -70,6 +70,12 @@ public sealed class PhysicalDeliveryStore(
             .Select(x => x.ShippingSnapshot)
             .SingleOrDefaultAsync(ct);
 
+    public async Task<Guid?> GetCartShippingRegionIdAsync(Guid cartId, CancellationToken ct)
+    {
+        var snapshot = await GetCartShippingSnapshotAsync(cartId, ct);
+        return snapshot?.RegionId;
+    }
+
     public async Task<IReadOnlyList<PhysicalDeliveryCandidate>> GetShippedAsync(
         DateTime shippedAtOrBeforeUtc,
         IReadOnlyCollection<string> providers,

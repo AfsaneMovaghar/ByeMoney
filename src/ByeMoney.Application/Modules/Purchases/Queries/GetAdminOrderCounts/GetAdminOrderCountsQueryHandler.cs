@@ -3,13 +3,17 @@ using ByeMoney.Application.Modules.Purchases.Orders.Constants;
 using ByeMoney.Application.Modules.Purchases.Orders.DTOs;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.Services;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Modules.Wallet;
 using MediatR;
 
 namespace ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrderCounts;
 
-public sealed class GetAdminOrderCountsQueryHandler(IOrderReader reader, ICurrentUserService currentUser)
+public sealed class GetAdminOrderCountsQueryHandler(
+    IOrderReader reader,
+    ICurrentUserService currentUser,
+    IShippingRegionAccessService? regionAccess = null)
     : IRequestHandler<GetAdminOrderCountsQuery, AdminOrderCounts>
 {
     private static readonly string PaidStatus = OrderFinancialStatus.Paid.ToString();
@@ -43,7 +47,13 @@ public sealed class GetAdminOrderCountsQueryHandler(IOrderReader reader, ICurren
 
         var buyers = snapshot.Buyers.ToDictionary(buyer => buyer.Id);
         var baseFilter = request.Filter.ToFilter() with { FinancialStatus = null, DeliveryStatus = null };
-        var rows = OrderMapping.Build(snapshot, includeAdminResolutionDetails: true);
+        var scope = regionAccess is null
+            ? ShippingRegionAccessScope.Unrestricted
+            : await regionAccess.GetScopeAsync(ct);
+        var rows = ShippingRegionAccessHelper.FilterRows(
+            OrderMapping.Build(snapshot, includeAdminResolutionDetails: true),
+            snapshot,
+            scope);
 
         int action = 0, awaitingShipment = 0, needsCarrierAction = 0, inTransit = 0;
         int all = 0, paid = 0, pending = 0, canceled = 0;

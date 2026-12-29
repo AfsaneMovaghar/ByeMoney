@@ -15,6 +15,9 @@ public sealed record UpdateShippingRegionApiRequest(
     string? DisplayName,
     bool? IsActive);
 
+public sealed record AssignShippingRegionOperatorApiRequest(
+    Guid UserId);
+
 public sealed record CreateShippingOriginApiRequest(
     string OriginId,
     string DisplayName,

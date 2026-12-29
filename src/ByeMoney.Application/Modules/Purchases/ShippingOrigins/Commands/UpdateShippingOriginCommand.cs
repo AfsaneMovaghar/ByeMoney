@@ -52,13 +52,21 @@ public sealed class UpdateShippingOriginCommandValidator : AbstractValidator<Upd
 
 public sealed class UpdateShippingOriginCommandHandler(
     IShippingOriginStore store,
-    IGeographyStore geographyStore)
+    IGeographyStore geographyStore,
+    IShippingRegionAccessService? regionAccess = null)
     : IRequestHandler<UpdateShippingOriginCommand, Result<AdminShippingOriginResponse>>
 {
-    public Task<Result<AdminShippingOriginResponse>> Handle(
+    public async Task<Result<AdminShippingOriginResponse>> Handle(
         UpdateShippingOriginCommand request,
-        CancellationToken ct) =>
-        store.ExecuteMutationAsync(() => HandleMutationAsync(request, ct), ct);
+        CancellationToken ct)
+    {
+        if (regionAccess is not null)
+        {
+            await regionAccess.EnsureUnrestrictedAsync(ct);
+        }
+
+        return await store.ExecuteMutationAsync(() => HandleMutationAsync(request, ct), ct);
+    }
 
     private async Task<Result<AdminShippingOriginResponse>> HandleMutationAsync(
         UpdateShippingOriginCommand request,

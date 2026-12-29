@@ -58,6 +58,8 @@ public static class DependencyInjection
         services.AddScoped<ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces.IClosedParcelRefundStore, ClosedParcelRefundStore>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.Orders.Interfaces.IPhysicalDeliveryStore, PhysicalDeliveryStore>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces.IShippingOriginStore, ShippingOriginStore>();
+        services.AddScoped<ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces.IShippingRegionOperatorStore, ShippingRegionOperatorStore>();
+        services.AddScoped<ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces.IShippingRegionAccessService, ByeMoney.Infrastructure.Modules.Purchases.Services.ShippingRegionAccessService>();
         services.AddScoped<ByeMoney.Application.Modules.Geography.Interfaces.IGeographyStore, ByeMoney.Infrastructure.Modules.Geography.Persistence.GeographyStore>();
         services.AddScoped<ByeMoney.Application.Modules.Purchases.Settlements.Interfaces.IOrderSettlementStore, OrderSettlementStore>();
         services.AddScoped<

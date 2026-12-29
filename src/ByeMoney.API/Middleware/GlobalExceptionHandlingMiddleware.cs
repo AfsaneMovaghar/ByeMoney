@@ -104,6 +104,16 @@ public class GlobalExceptionHandlingMiddleware
                 ApiErrors.Middleware_UnauthorizedTitle,
                 new List<object> { unauthorizedEx.Message }
             ),
+            ForbiddenAccessException forbiddenEx => (
+                HttpStatusCode.Forbidden,
+                ApiErrors.Middleware_UnauthorizedTitle,
+                new List<object>
+                {
+                    forbiddenEx.ErrorCode is null
+                        ? (object)forbiddenEx.Message
+                        : new MiddlewareErrorDetail(forbiddenEx.ErrorCode, forbiddenEx.Message)
+                }
+            ),
             TarhElahiUnavailableException _ => (
                 HttpStatusCode.ServiceUnavailable,
                 ApiErrors.Middleware_TarhElahiUnavailableTitle,

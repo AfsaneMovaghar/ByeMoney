@@ -1,4 +1,5 @@
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Exceptions;
 using ByeMoney.Domain.Modules.Purchases;
@@ -6,7 +7,9 @@ using MediatR;
 
 namespace ByeMoney.Application.Modules.Purchases.Commands.RecordManualCarrierCost;
 
-public sealed class RecordManualCarrierCostCommandHandler(IPhysicalDeliveryStore deliveryStore)
+public sealed class RecordManualCarrierCostCommandHandler(
+    IPhysicalDeliveryStore deliveryStore,
+    IShippingRegionAccessService? regionAccess = null)
     : IRequestHandler<RecordManualCarrierCostCommand>
 {
     private const decimal RialsPerToman = 10m;
@@ -16,6 +19,12 @@ public sealed class RecordManualCarrierCostCommandHandler(IPhysicalDeliveryStore
     {
         var owner = await deliveryStore.FindCartOwnerAsync(request.CartId, ct)
             ?? throw new NotFoundException(OrderErrors.CartNotFound);
+
+        if (regionAccess is not null)
+        {
+            var regionId = await deliveryStore.GetCartShippingRegionIdAsync(request.CartId, ct);
+            await regionAccess.EnsureCanAccessRegionAsync(regionId, ct);
+        }
 
         await deliveryStore.ExecuteLockedAsync(owner.BuyerId, owner.CartId, async () =>
         {
