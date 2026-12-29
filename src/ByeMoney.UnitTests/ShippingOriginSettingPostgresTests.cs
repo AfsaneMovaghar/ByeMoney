@@ -368,19 +368,19 @@ public sealed class ShippingOriginSettingPostgresTests : IAsyncLifetime
         // Roll back to pre-settings migration first.
         await migrator.MigrateAsync("20261220110757_EnforceActiveShippingOriginSender");
 
-        var north = await db.Set<ShippingRegion>()
-            .SingleAsync(r => r.Id == ShippingRegionConfiguration.NorthRegionId);
-        var origin = ShippingOrigin.Create(
-            originId,
-            "pre-migration-origin",
-            FinancialScope.TarheElahi,
-            "مبدأ پیش از مهاجرت",
-            north,
-            sender,
-            isActive: true);
-        db.Add(origin);
-        await db.SaveChangesAsync();
-        db.ChangeTracker.Clear();
+        // مدل فعلی ستون‌های مهاجرت‌های بعدی را دارد؛ دادهٔ تاریخی با شِمای همان نسخه درج می‌شود.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "ShippingOrigins"
+                ("Id", "OriginId", "SellerId", "DisplayName", "RegionId", "IsActive", "CreatedAtUtc",
+                 "SenderFirstName", "SenderLastName", "SenderMobileNo", "SenderTelephoneNo",
+                 "SenderAddress", "SenderCityId", "SenderCityName", "SenderCompanyName",
+                 "SenderNationalCode", "SenderPostCode", "SenderLat", "SenderLon")
+            VALUES ({originId.Value}, 'pre-migration-origin', {FinancialScope.TarheElahi}, 'مبدأ پیش از مهاجرت',
+                    {ShippingRegionConfiguration.NorthRegionId.Value}, true, {DateTime.UtcNow},
+                    {sender.FirstName}, {sender.LastName}, {sender.MobileNo}, {sender.TelephoneNo},
+                    {sender.Address}, {sender.CityId}, {sender.CityName}, {sender.CompanyName},
+                    {sender.NationalCode}, {sender.PostCode}, {sender.Lat}, {sender.Lon})
+            """);
 
         // Apply AddShippingOriginSettings over populated ShippingOrigins table.
         await migrator.MigrateAsync();
@@ -417,15 +417,14 @@ public sealed class ShippingOriginSettingPostgresTests : IAsyncLifetime
         var tableExistsAfterDown = await TableExistsAsync(db, "ShippingOriginSettings");
         tableExistsAfterDown.Should().BeFalse();
 
+        // مدل فعلی فقط پس از بازگرداندن شِمای کامل قابل استفاده است.
+        await migrator.MigrateAsync();
+        (await TableExistsAsync(db, "ShippingOriginSettings")).Should().BeTrue();
         var preservedAfterDown = await db.Set<ShippingOrigin>()
             .AsNoTracking()
             .SingleAsync(o => o.Id == originId);
         preservedAfterDown.OriginId.Should().Be("pre-migration-origin");
         preservedAfterDown.SenderProfile.Should().Be(sender);
-
-        // Apply Up again to verify clean re-application.
-        await migrator.MigrateAsync();
-        (await TableExistsAsync(db, "ShippingOriginSettings")).Should().BeTrue();
     }
 
     private async Task<bool> TableExistsAsync(ApplicationDbContext db, string tableName)
