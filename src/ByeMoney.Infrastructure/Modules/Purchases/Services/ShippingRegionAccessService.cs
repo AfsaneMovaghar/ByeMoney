@@ -14,8 +14,8 @@ namespace ByeMoney.Infrastructure.Modules.Purchases.Services;
 
 /// <summary>
 /// تشخیص محدودهٔ دسترسی منطقه‌ای کاربر جاری بر پایهٔ نقش و جدول <see cref="ShippingRegionOperator"/>.
-/// مدیر کل (<see cref="RoleNames.Admin"/>) یا کاربری که هیچ انتساب منطقه‌ای ندارد، غیرمحدود است.
-/// کاربری که حداقل یک انتساب منطقه‌ای دارد و مدیر کل نیست، فقط به سفارش‌های مناطق منتسب‌شده دسترسی دارد.
+/// مدیر کل (<see cref="RoleNames.Admin"/>) یا کاربری که هرگز انتساب منطقه‌ای نداشته، غیرمحدود است.
+/// سابقهٔ انتساب، حتی پس از لغو همهٔ انتساب‌ها، کاربر را محدود نگه می‌دارد.
 /// </summary>
 public sealed class ShippingRegionAccessService(
     ApplicationDbContext db,
@@ -40,20 +40,20 @@ public sealed class ShippingRegionAccessService(
             return ShippingRegionAccessScope.Unrestricted;
         }
 
-        var assignedRegionIds = await db.Set<ShippingRegionOperator>()
+        var assignments = await db.Set<ShippingRegionOperator>()
             .AsNoTracking()
             .Where(a => a.UserId == userId && a.SellerId == FinancialScope.TarheElahi)
-            .Select(a => a.RegionId)
+            .Select(a => new { a.RegionId, a.IsActive })
             .ToListAsync(ct);
 
-        if (assignedRegionIds.Count == 0)
+        if (assignments.Count == 0)
         {
             return ShippingRegionAccessScope.Unrestricted;
         }
 
         return new ShippingRegionAccessScope(
             IsRestricted: true,
-            AllowedRegionIds: assignedRegionIds.Select(id => id.Value).ToHashSet());
+            AllowedRegionIds: assignments.Where(a => a.IsActive).Select(a => a.RegionId.Value).ToHashSet());
     }
 
     public async Task EnsureCanAccessRegionAsync(Guid? regionId, CancellationToken ct)

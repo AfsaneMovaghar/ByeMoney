@@ -32,6 +32,10 @@ public sealed class ShippingRegionOperatorConfiguration : IEntityTypeConfigurati
         builder.Property(x => x.AssignedAtUtc)
             .IsRequired();
 
+        builder.Property(x => x.IsActive)
+            .HasDefaultValue(true)
+            .IsRequired();
+
         builder.HasIndex(x => new { x.UserId, x.SellerId })
             .HasDatabaseName("IX_ShippingRegionOperators_UserId_SellerId");
 

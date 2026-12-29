@@ -14,6 +14,12 @@ using ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrder;
 using ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrderCounts;
 using ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrderReceipt;
 using ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrders;
+using ByeMoney.Application.Modules.Purchases.Queries.GetAdminCoursePurchases;
+using ByeMoney.Application.Modules.Purchases.Queries.GetAdminCoursePurchaseReceipt;
+using ByeMoney.Application.Modules.Purchases.Queries.GetOrderSettlementPeriods;
+using ByeMoney.Application.Modules.Purchases.Queries.GetOrderSettlementPeriodOrders;
+using ByeMoney.Application.Modules.Purchases.Queries.GetOrderSettlementPreview;
+using ByeMoney.Application.Modules.Purchases.History.DTOs;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Commands;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Constants;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
@@ -34,6 +40,42 @@ public sealed class ShippingRegionOperatorTests
     private static readonly Guid RegionBId = Guid.Parse("a1000000-0000-0000-0000-000000000002");
     private static readonly Guid OperatorUserId = Guid.Parse("b1000000-0000-0000-0000-000000000001");
     private static readonly Guid AdminUserId = Guid.Parse("b1000000-0000-0000-0000-000000000002");
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RestrictedOperatorCannotImportOriginsOrSettings(bool dryRun)
+    {
+        var access = new FakeRegionAccess(new ShippingRegionAccessScope(true, new HashSet<Guid>()));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            new ImportShippingOriginsCommandHandler(null!, access)
+                .Handle(new ImportShippingOriginsCommand(dryRun, []), CancellationToken.None));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            new ImportShippingOriginSettingsCommandHandler(null!, access)
+                .Handle(new ImportShippingOriginSettingsCommand(dryRun, null!), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RestrictedOperatorCannotBypassOrderScopeThroughGlobalReadEndpoints()
+    {
+        var user = new FakeCurrentUser(OperatorUserId);
+        var access = new FakeRegionAccess(new ShippingRegionAccessScope(true, new HashSet<Guid> { RegionAId }));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            new GetAdminCoursePurchasesQueryHandler(null!, user, access)
+                .Handle(new GetAdminCoursePurchasesQuery(new PurchaseHistoryFilter()), CancellationToken.None));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            new GetAdminCoursePurchaseReceiptQueryHandler(null!, user, access)
+                .Handle(new GetAdminCoursePurchaseReceiptQuery(Guid.NewGuid()), CancellationToken.None));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            new GetOrderSettlementPeriodsQueryHandler(null!, user, access)
+                .Handle(new GetOrderSettlementPeriodsQuery(), CancellationToken.None));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            new GetOrderSettlementPeriodOrdersQueryHandler(null!, user, access)
+                .Handle(new GetOrderSettlementPeriodOrdersQuery(Guid.NewGuid()), CancellationToken.None));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            new GetOrderSettlementPreviewQueryHandler(null!, user, access)
+                .Handle(new GetOrderSettlementPreviewQuery(), CancellationToken.None));
+    }
 
     private static CartShippingSnapshot BuildSnapshot(Guid? regionId, string? regionCode, string? regionName) =>
         new(
@@ -236,11 +278,32 @@ public sealed class ShippingRegionOperatorTests
         typeof(User).GetProperty(nameof(User.ExternalUserId))!.SetValue(user, "ext-op");
         typeof(User).GetProperty(nameof(User.IsActive))!.SetValue(user, true);
         store.ExistingUser = user;
-        store.AlreadyAssigned = true;
+        store.Assignment = ShippingRegionOperator.Create(new ShippingRegionId(RegionAId), new UserId(OperatorUserId), FinancialScope.TarheElahi, DateTime.UtcNow);
 
         var duplicate = await handler.Handle(new AssignShippingRegionOperatorCommand(RegionAId, OperatorUserId), CancellationToken.None);
         duplicate.IsSuccess.Should().BeFalse();
         duplicate.ErrorCode.Should().Be(ShippingOriginErrorCodes.OperatorAlreadyAssigned);
+    }
+
+    [Fact]
+    public async Task RevokedAssignmentCanBeReactivatedWithoutCreatingAnotherRow()
+    {
+        var user = (User)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(User));
+        typeof(User).GetProperty(nameof(User.Id))!.SetValue(user, new UserId(OperatorUserId));
+        typeof(User).GetProperty(nameof(User.ExternalUserId))!.SetValue(user, "ext-op");
+        var store = new FakeOperatorStore { ExistingUser = user };
+        var access = new FakeRegionAccess(ShippingRegionAccessScope.Unrestricted);
+        var assign = new AssignShippingRegionOperatorCommandHandler(store, access);
+        var remove = new RemoveShippingRegionOperatorCommandHandler(store, access);
+
+        (await assign.Handle(new(RegionAId, OperatorUserId), CancellationToken.None)).IsSuccess.Should().BeTrue();
+        var assignment = store.Assignment!;
+        (await remove.Handle(new(RegionAId, OperatorUserId), CancellationToken.None)).IsSuccess.Should().BeTrue();
+        assignment.IsActive.Should().BeFalse();
+        (await remove.Handle(new(RegionAId, OperatorUserId), CancellationToken.None)).IsSuccess.Should().BeFalse();
+        (await assign.Handle(new(RegionAId, OperatorUserId), CancellationToken.None)).IsSuccess.Should().BeTrue();
+        store.Assignment.Should().BeSameAs(assignment);
+        assignment.IsActive.Should().BeTrue();
     }
 
     private sealed class FakeCurrentUser(Guid userId) : ICurrentUserService
@@ -321,7 +384,7 @@ public sealed class ShippingRegionOperatorTests
     {
         public bool RegionExists { get; set; } = true;
         public User? ExistingUser { get; set; }
-        public bool AlreadyAssigned { get; set; }
+        public ShippingRegionOperator? Assignment { get; set; }
 
         public Task<bool> RegionExistsAsync(ShippingRegionId regionId, string sellerId, CancellationToken ct) =>
             Task.FromResult(RegionExists);
@@ -329,11 +392,8 @@ public sealed class ShippingRegionOperatorTests
         public Task<User?> GetUserAsync(UserId userId, CancellationToken ct) =>
             Task.FromResult(ExistingUser);
 
-        public Task<bool> AssignmentExistsAsync(ShippingRegionId regionId, UserId userId, CancellationToken ct) =>
-            Task.FromResult(AlreadyAssigned);
-
         public Task<ShippingRegionOperator?> GetAssignmentAsync(ShippingRegionId regionId, UserId userId, CancellationToken ct) =>
-            Task.FromResult<ShippingRegionOperator?>(null);
+            Task.FromResult(Assignment);
 
         public Task<IReadOnlyList<ShippingRegionOperatorResponse>> ListOperatorsAsync(ShippingRegionId regionId, string sellerId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<ShippingRegionOperatorResponse>>([]);
@@ -341,8 +401,7 @@ public sealed class ShippingRegionOperatorTests
         public Task<IReadOnlyList<ShippingRegionOperatorCandidateResponse>> ListCandidatesAsync(string? search, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<ShippingRegionOperatorCandidateResponse>>([]);
 
-        public void Add(ShippingRegionOperator assignment) { }
-        public void Remove(ShippingRegionOperator assignment) { }
+        public void Add(ShippingRegionOperator assignment) => Assignment = assignment;
 
         public Task<ShippingRegionOperatorSaveResult> SaveChangesAsync(CancellationToken ct) =>
             Task.FromResult(ShippingRegionOperatorSaveResult.Saved);

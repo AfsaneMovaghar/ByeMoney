@@ -22,11 +22,6 @@ public sealed class ShippingRegionOperatorStore(ApplicationDbContext db) : IShip
             .AsNoTracking()
             .SingleOrDefaultAsync(u => u.Id == userId, ct);
 
-    public Task<bool> AssignmentExistsAsync(ShippingRegionId regionId, UserId userId, CancellationToken ct) =>
-        db.Set<ShippingRegionOperator>()
-            .AsNoTracking()
-            .AnyAsync(a => a.RegionId == regionId && a.UserId == userId, ct);
-
     public Task<ShippingRegionOperator?> GetAssignmentAsync(
         ShippingRegionId regionId,
         UserId userId,
@@ -41,7 +36,7 @@ public sealed class ShippingRegionOperatorStore(ApplicationDbContext db) : IShip
     {
         var rows = await db.Set<ShippingRegionOperator>()
             .AsNoTracking()
-            .Where(a => a.RegionId == regionId && a.SellerId == sellerId)
+            .Where(a => a.RegionId == regionId && a.SellerId == sellerId && a.IsActive)
             .Join(
                 db.Set<User>().AsNoTracking(),
                 a => a.UserId,
@@ -140,8 +135,6 @@ public sealed class ShippingRegionOperatorStore(ApplicationDbContext db) : IShip
     }
 
     public void Add(ShippingRegionOperator assignment) => db.Set<ShippingRegionOperator>().Add(assignment);
-
-    public void Remove(ShippingRegionOperator assignment) => db.Set<ShippingRegionOperator>().Remove(assignment);
 
     public async Task<ShippingRegionOperatorSaveResult> SaveChangesAsync(CancellationToken ct)
     {

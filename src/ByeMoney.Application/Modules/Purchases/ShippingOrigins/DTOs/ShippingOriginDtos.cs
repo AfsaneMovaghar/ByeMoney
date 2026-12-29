@@ -76,7 +76,8 @@ public sealed record AdminShippingOriginResponse(
     bool IsOperational,
     ShippingSenderProfileDto? SenderProfile,
     DateTime CreatedAtUtc,
-    DateTime? UpdatedAtUtc);
+    DateTime? UpdatedAtUtc,
+    bool? CatalogSyncSucceeded = null);
 
 public sealed record RegionOriginCounts(
     int TotalCount,

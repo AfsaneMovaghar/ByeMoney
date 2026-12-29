@@ -1536,6 +1536,11 @@ namespace ByeMoney.Infrastructure.Migrations
                     b.Property<DateTime>("AssignedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("SellerId")
                         .IsRequired()
                         .HasMaxLength(20)

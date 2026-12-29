@@ -8,6 +8,7 @@ using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Queries;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Services;
+using ByeMoney.Application.Modules.TarhElahiIntegration.Interfaces;
 using ByeMoney.Domain.Common;
 using ByeMoney.Domain.Common.Generic;
 using ByeMoney.Domain.Modules.Geography;
@@ -297,6 +298,34 @@ public sealed class ShippingOriginManagementTests
         clearSender.Status.Should().Be(ResultStatus.Conflict);
         clearSender.ErrorCode.Should().Be(ShippingOriginErrorCodes.ActiveRequiresSenderProfile);
         geo.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CreatingConfiguredOriginReportsCatalogSyncWithoutMisreportingLocalSave(bool synced)
+    {
+        var region = ShippingRegion.Create(ShippingRegionId.New(), FinancialScope.TarheElahi, "north", "شمال");
+        var store = new Mock<IShippingOriginStore>();
+        SetupMutation<AdminShippingOriginResponse>(store);
+        store.Setup(s => s.GetRegionByIdAsync(region.Id, FinancialScope.TarheElahi, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(region);
+        store.Setup(s => s.GetOriginBySlugAsync("ramsar", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ShippingOrigin?)null);
+        store.Setup(s => s.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ShippingOriginSaveResult.Saved);
+        var client = new Mock<ITarhElahiIntegrationClient>();
+        client.Setup(c => c.UpsertShippingOriginAsync("ramsar", "رامسر", 573, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(synced);
+
+        var handler = new CreateShippingOriginCommandHandler(store.Object, CreateGeographyMock().Object, tarhElahiClient: client.Object);
+        var result = await handler.Handle(
+            new CreateShippingOriginCommand("ramsar", "رامسر", region.Id.Value, ValidUpsertSenderDto()),
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.CatalogSyncSucceeded.Should().Be(synced);
+        client.Verify(c => c.UpsertShippingOriginAsync("ramsar", "رامسر", 573, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

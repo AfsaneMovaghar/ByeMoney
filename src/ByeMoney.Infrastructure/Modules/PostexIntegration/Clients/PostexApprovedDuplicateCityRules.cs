@@ -13,7 +13,11 @@ public sealed record ApprovedDuplicateCityRule(
     int ProvincePostexCode,
     string CanonicalName,
     IReadOnlySet<string> AllowedNames,
-    string ResolutionBasis);
+    string ResolutionBasis,
+    string? DisplayName = null)
+{
+    public string ResolvedName => string.IsNullOrWhiteSpace(DisplayName) ? CanonicalName : DisplayName;
+}
 
 /// <summary>
 /// بارگذاری و اعتبارسنجی فایل پیکربندی <c>approved-duplicate-cities.json</c> (منبع جاسازی‌شده).
@@ -86,12 +90,17 @@ public static class PostexApprovedDuplicateCityRules
                 ? "approved"
                 : item.ResolutionBasis.Trim();
 
+            var displayName = string.IsNullOrWhiteSpace(item.DisplayName)
+                ? null
+                : item.DisplayName.Trim();
+
             var rule = new ApprovedDuplicateCityRule(
                 item.CityPostexCode,
                 item.ProvincePostexCode,
                 canonicalName,
                 new ReadOnlySet<string>(allowedNames),
-                basis);
+                basis,
+                displayName);
 
             if (!map.TryAdd(rule.CityPostexCode, rule))
             {
@@ -133,6 +142,9 @@ public static class PostexApprovedDuplicateCityRules
 
         [JsonPropertyName("canonicalName")]
         public string? CanonicalName { get; set; }
+
+        [JsonPropertyName("displayName")]
+        public string? DisplayName { get; set; }
 
         [JsonPropertyName("allowedNames")]
         public List<string>? AllowedNames { get; set; }

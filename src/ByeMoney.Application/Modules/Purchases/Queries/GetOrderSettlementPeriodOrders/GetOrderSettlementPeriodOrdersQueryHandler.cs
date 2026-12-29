@@ -3,6 +3,7 @@ using ByeMoney.Application.Modules.Purchases.History.DTOs;
 using ByeMoney.Application.Modules.Purchases.Settlements.DTOs;
 using ByeMoney.Application.Modules.Purchases.Settlements.Interfaces;
 using ByeMoney.Application.Resources;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Domain.Modules.Wallet;
 using ByeMoney.Domain.Common.Exceptions;
 using MediatR;
@@ -11,7 +12,8 @@ namespace ByeMoney.Application.Modules.Purchases.Queries.GetOrderSettlementPerio
 
 public sealed class GetOrderSettlementPeriodOrdersQueryHandler(
     IOrderSettlementStore store,
-    ICurrentUserService currentUser) :
+    ICurrentUserService currentUser,
+    IShippingRegionAccessService? regionAccess = null) :
     IRequestHandler<GetOrderSettlementPeriodOrdersQuery, PurchasePage<SettlementOrderResponse>>
 {
     public async Task<PurchasePage<SettlementOrderResponse>> Handle(
@@ -19,6 +21,10 @@ public sealed class GetOrderSettlementPeriodOrdersQueryHandler(
     {
         _ = currentUser.UserId
             ?? throw new UnauthorizedAccessException(ApplicationErrors.Wallet_UserNotAuthenticated);
+        if (regionAccess is not null)
+        {
+            await regionAccess.EnsureUnrestrictedAsync(ct);
+        }
 
         if (!await store.PeriodExistsAsync(request.PeriodId, FinancialScope.TarheElahi, ct))
         {

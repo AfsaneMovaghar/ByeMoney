@@ -108,6 +108,8 @@
 - بازنشستگی مسیر قدیمی Strapi پس از پذیرش و با شاهد نبود مصرف‌کنندهٔ فعال یا دادهٔ قبلی انجام شود. کلید پستکس Strapi پس از آخرین مصرف حذف شود؛ مرجع جدید بای‌مانی باقی بماند. آزمون صفر تماس مستقیم Strapi، رگرسیون سوابق قبلی و خرید جدید پس از پاک‌سازی تکرار شود. جزئیات معیارها در ردیف SHIP-CUTOVER است.
 - **رویهٔ امن بازگشت نسخه (Rollback):** (۱) **بازگشت پرچم روی همان باینری (`TarhElahi:UseShippingFacts=false`):** برای سبدها/بچ‌های در جریان امن است، چون `Cart.FactsSelection`، `CheckoutBatch.UseShippingFacts` و `CartShippingSnapshot` روی رکورد ذخیره می‌شوند و `CreatePhysicalShipmentCommandHandler` همیشه Snapshot موجود را ملاک قرار می‌دهد. (۲) **بازگشت باینری به `master` پس از ورود ترافیک جدید:** پیش از بازگشت باید همهٔ سبدها و بچ‌های `Preparing`/`Ready` دارای `FactsSelection`/`UseShippingFacts` تخلیه یا تعیین‌تکلیف شوند، چون کد `master` این ستون‌ها و `ShippingSnapshot` را نمی‌شناسد (`ShippingOriginCityId = null`). (۳) **ممنوعیت `Down()` کور:** مهاجرت‌های جدید (مثل `ShippingOriginSettings` و `SenderInternalCityId`) نباید به‌صورت کور در محیط دارای داده یا پیش از بازگشت باینری به عقب برگردانده شوند.
 
+- **بازگشت دسترسی منطقه‌ای:** پس از لغو اولین انتساب، rollback کد به نسخه‌ای که `IsActive` انتساب را نمی‌شناسد، بدون قطع دسترسی کاربران متأثر ممنوع است. migration جدید پیش از حذف ستون، وجود انتساب لغوشده را بررسی و downgrade را مسدود می‌کند.
+
 ## پاک‌سازی و هزینهٔ ارسال
 
 ### TASK-MIGRATION-LEGACY-CARD-TO-CARD-TOPUPS

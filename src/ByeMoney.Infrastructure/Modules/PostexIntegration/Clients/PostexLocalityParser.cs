@@ -193,15 +193,16 @@ public static class PostexLocalityParser
                     observedNames.All(rule.AllowedNames.Contains) &&
                     observedNames.Contains(rule.CanonicalName, StringComparer.Ordinal))
                 {
+                    var resolvedName = rule.ResolvedName;
                     if (resolvedCitiesByProvince.TryGetValue(provinceCode, out var provinceCities))
                     {
-                        provinceCities.Add(new PostexCityDto(cityCode, rule.CanonicalName));
+                        provinceCities.Add(new PostexCityDto(cityCode, resolvedName));
                     }
 
                     resolvedDuplicates.Add(new ResolvedDuplicateCityDto(
                         cityCode,
                         provinceCode,
-                        rule.CanonicalName,
+                        resolvedName,
                         observedNames,
                         entries.Count));
                     continue;

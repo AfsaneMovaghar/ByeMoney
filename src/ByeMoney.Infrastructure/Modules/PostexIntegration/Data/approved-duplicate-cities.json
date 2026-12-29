@@ -93,12 +93,13 @@
     {
       "cityPostexCode": 334,
       "provincePostexCode": 19,
-      "canonicalName": "راز",
+      "canonicalName": "بجنورد",
+      "displayName": "بجنورد / راز",
       "allowedNames": [
         "بجنورد",
         "راز"
       ],
-      "resolutionBasis": "strapi-exact-match"
+      "resolutionBasis": "owner-confirmed"
     },
     {
       "cityPostexCode": 341,

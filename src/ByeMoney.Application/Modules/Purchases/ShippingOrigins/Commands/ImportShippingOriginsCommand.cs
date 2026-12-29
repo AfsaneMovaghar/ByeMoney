@@ -1,4 +1,5 @@
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Services;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Generic;
@@ -40,16 +41,25 @@ public sealed class ImportShippingOriginsCommandValidator : AbstractValidator<Im
     }
 }
 
-public sealed class ImportShippingOriginsCommandHandler(ShippingOriginImportService importService)
+public sealed class ImportShippingOriginsCommandHandler(
+    ShippingOriginImportService importService,
+    IShippingRegionAccessService? regionAccess = null)
     : IRequestHandler<ImportShippingOriginsCommand, Result<ImportShippingOriginsReport>>
 {
-    public Task<Result<ImportShippingOriginsReport>> Handle(
+    public async Task<Result<ImportShippingOriginsReport>> Handle(
         ImportShippingOriginsCommand request,
-        CancellationToken ct) =>
-        importService.ImportAsync(
+        CancellationToken ct)
+    {
+        if (regionAccess is not null)
+        {
+            await regionAccess.EnsureUnrestrictedAsync(ct);
+        }
+
+        return await importService.ImportAsync(
             dryRun: request.DryRun,
             sourceItems: request.Origins,
             regionMappings: request.RegionMappings,
             useConfiguredPostexSenders: request.UseConfiguredPostexSenders,
             ct: ct);
+    }
 }

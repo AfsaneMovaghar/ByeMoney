@@ -77,6 +77,56 @@ public class TarhElahiIntegrationClient : ITarhElahiIntegrationClient
         }
     }
 
+    public async Task<bool> UpsertShippingOriginAsync(
+        string originId,
+        string displayName,
+        int cityExternalId,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(originId) || string.IsNullOrWhiteSpace(displayName) || cityExternalId < 1)
+        {
+            return false;
+        }
+
+        const string requestUri = "api/integrations/byemoney/v1/shipping-origins/upsert";
+        try
+        {
+            var payload = new
+            {
+                originId = originId.Trim(),
+                displayName = displayName.Trim(),
+                cityExternalId
+            };
+            using var response = await _httpClient.PostAsJsonAsync(requestUri, payload, ct);
+            if (response.IsSuccessStatusCode)
+            {
+                _logger.LogInformation(
+                    "Mirrored shipping origin {OriginId} (city {CityExternalId}) to TarhElahi.",
+                    payload.originId,
+                    payload.cityExternalId);
+                return true;
+            }
+
+            _logger.LogWarning(
+                "TarhElahi shipping origin upsert returned status {StatusCode} for {OriginId}.",
+                (int)response.StatusCode,
+                payload.originId);
+            return false;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Failed to mirror shipping origin {OriginId} to TarhElahi.",
+                originId);
+            return false;
+        }
+    }
+
     private async Task<T?> SendAndDeserializeAsync<T>(
         string requestUri,
         string identifier,

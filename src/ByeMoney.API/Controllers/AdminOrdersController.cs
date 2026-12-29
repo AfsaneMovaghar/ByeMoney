@@ -1,6 +1,7 @@
 using ByeMoney.Application.Modules.Purchases.History.DTOs;
 using ByeMoney.Application.Modules.Purchases.Orders.DTOs;
 using ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrder;
+using ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrderAccessScope;
 using ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrderCounts;
 using ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrderReceipt;
 using ByeMoney.Application.Modules.Purchases.Queries.GetAdminOrders;
@@ -22,6 +23,13 @@ public sealed class AdminOrdersController(ISender sender) : ControllerBase
         [FromQuery] AdminOrderFilter filter, CancellationToken ct)
     {
         return Ok(await sender.Send(new GetAdminOrdersQuery(filter), ct));
+    }
+
+    [HttpGet("access-scope")]
+    [ProducesResponseType(typeof(AdminOrderAccessScopeResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<AdminOrderAccessScopeResponse>> AccessScope(CancellationToken ct)
+    {
+        return Ok(await sender.Send(new GetAdminOrderAccessScopeQuery(), ct));
     }
 
     [HttpGet("counts")]

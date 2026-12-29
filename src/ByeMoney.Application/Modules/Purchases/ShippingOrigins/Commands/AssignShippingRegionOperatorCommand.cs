@@ -65,7 +65,8 @@ public sealed class AssignShippingRegionOperatorCommandHandler(
                 ShippingOriginErrorCodes.OperatorUserNotFound);
         }
 
-        if (await store.AssignmentExistsAsync(regionId, userId, ct))
+        var assignment = await store.GetAssignmentAsync(regionId, userId, ct);
+        if (assignment is { IsActive: true })
         {
             return Result<ShippingRegionOperatorResponse>.Conflict(
                 ApplicationErrors.ShippingRegionOperator_AlreadyAssigned,
@@ -73,8 +74,15 @@ public sealed class AssignShippingRegionOperatorCommandHandler(
         }
 
         var now = DateTime.UtcNow;
-        var assignment = ShippingRegionOperator.Create(regionId, userId, sellerId, now);
-        store.Add(assignment);
+        if (assignment is null)
+        {
+            assignment = ShippingRegionOperator.Create(regionId, userId, sellerId, now);
+            store.Add(assignment);
+        }
+        else
+        {
+            assignment.Reactivate(now);
+        }
 
         var saveResult = await store.SaveChangesAsync(ct);
         if (saveResult == ShippingRegionOperatorSaveResult.DuplicateAssignment)

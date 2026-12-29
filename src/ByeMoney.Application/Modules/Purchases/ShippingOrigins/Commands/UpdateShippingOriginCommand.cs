@@ -3,6 +3,7 @@ using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Constants;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.DTOs;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Services;
+using ByeMoney.Application.Modules.TarhElahiIntegration.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Common.Generic;
 using ByeMoney.Domain.Modules.Purchases;
@@ -53,7 +54,8 @@ public sealed class UpdateShippingOriginCommandValidator : AbstractValidator<Upd
 public sealed class UpdateShippingOriginCommandHandler(
     IShippingOriginStore store,
     IGeographyStore geographyStore,
-    IShippingRegionAccessService? regionAccess = null)
+    IShippingRegionAccessService? regionAccess = null,
+    ITarhElahiIntegrationClient? tarhElahiClient = null)
     : IRequestHandler<UpdateShippingOriginCommand, Result<AdminShippingOriginResponse>>
 {
     public async Task<Result<AdminShippingOriginResponse>> Handle(
@@ -65,7 +67,8 @@ public sealed class UpdateShippingOriginCommandHandler(
             await regionAccess.EnsureUnrestrictedAsync(ct);
         }
 
-        return await store.ExecuteMutationAsync(() => HandleMutationAsync(request, ct), ct);
+        var result = await store.ExecuteMutationAsync(() => HandleMutationAsync(request, ct), ct);
+        return await ShippingOriginCatalogSync.AfterSaveAsync(result, tarhElahiClient, ct);
     }
 
     private async Task<Result<AdminShippingOriginResponse>> HandleMutationAsync(

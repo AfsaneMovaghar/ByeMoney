@@ -43,6 +43,7 @@
 | AdminNoorWithdrawals | `GET` | `/api/admin/noor-withdrawals/{withdrawalId:guid}/receipt` | نیازمند پالیسی `RequireNoorWithdraw` | `Noor.Withdraw` |
 | AdminNoorWithdrawals | `GET` | `/api/admin/noor-withdrawals/refundable-topups` | نیازمند پالیسی `RequireNoorWithdraw` | `Noor.Withdraw` |
 | AdminNoorWithdrawals | `POST` | `/api/admin/noor-withdrawals/{withdrawalId:guid}/reverse` | نیازمند پالیسی `RequireNoorWithdraw` | `Noor.Withdraw` |
+| AdminOrders | `GET` | `/api/admin/orders/access-scope` | نیازمند پالیسی `RequirePurchasesView` | `Purchases.View` |
 | AdminOrders | `GET` | `/api/admin/orders/counts` | نیازمند پالیسی `RequirePurchasesView` | `Purchases.View` |
 | AdminOrders | `GET` | `/api/admin/orders/{orderId}` | نیازمند پالیسی `RequirePurchasesView` | `Purchases.View` |
 | AdminOrders | `GET` | `/api/admin/orders` | نیازمند پالیسی `RequirePurchasesView` | `Purchases.View` |
@@ -73,6 +74,11 @@
 | AdminShippingOrigins | `PUT` | `/api/admin/shipping-origins/{originId}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingOrigins | `PUT` | `/api/admin/shipping-origins/{originId}/sender-profile` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingOrigins | `PUT` | `/api/admin/shipping-origins/{originId}/settings` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingRegionOperators | `POST` | `/api/admin/shipping-regions/{regionId:guid}/operators` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingRegionOperators | `GET` | `/api/admin/shipping-regions/operator-candidates` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingRegionOperators | `GET` | `/api/admin/shipping-regions/{regionId:guid}/operators` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingRegionOperators | `DELETE` | `/api/admin/shipping-regions/{regionId:guid}/operators/{userId:guid}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminShippingRegions | `POST` | `/api/admin/shipping-regions` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingRegions | `GET` | `/api/admin/shipping-regions/{regionId:guid}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingRegions | `GET` | `/api/admin/shipping-regions` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminShippingRegions | `PUT` | `/api/admin/shipping-regions/{regionId:guid}` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |

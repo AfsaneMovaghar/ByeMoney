@@ -15,6 +15,7 @@ public sealed class ShippingRegionOperator
     public UserId UserId { get; private set; }
     public string SellerId { get; private set; } = null!;
     public DateTime AssignedAtUtc { get; private set; }
+    public bool IsActive { get; private set; } = true;
 
     private ShippingRegionOperator() { }
 
@@ -45,5 +46,15 @@ public sealed class ShippingRegionOperator
                 ? assignedAtUtc
                 : assignedAtUtc.ToUniversalTime()
         };
+    }
+
+    public void Revoke() => IsActive = false;
+
+    public void Reactivate(DateTime assignedAtUtc)
+    {
+        IsActive = true;
+        AssignedAtUtc = assignedAtUtc.Kind == DateTimeKind.Utc
+            ? assignedAtUtc
+            : assignedAtUtc.ToUniversalTime();
     }
 }

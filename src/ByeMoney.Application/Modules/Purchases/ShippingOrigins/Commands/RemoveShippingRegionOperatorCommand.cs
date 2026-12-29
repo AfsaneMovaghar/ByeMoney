@@ -57,14 +57,14 @@ public sealed class RemoveShippingRegionOperatorCommandHandler(
         }
 
         var assignment = await store.GetAssignmentAsync(regionId, userId, ct);
-        if (assignment is null)
+        if (assignment is null || !assignment.IsActive)
         {
             return Result<bool>.NotFound(
                 ApplicationErrors.ShippingRegionOperator_NotFound,
                 ShippingOriginErrorCodes.OperatorNotFound);
         }
 
-        store.Remove(assignment);
+        assignment.Revoke();
         await store.SaveChangesAsync(ct);
         return Result<bool>.Success(true);
     }

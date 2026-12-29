@@ -1,6 +1,12 @@
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Domain.Modules.Wallet;
+using ByeMoney.Domain.Modules.Identity.Users;
+using ByeMoney.Domain.Modules.Identity.Roles;
+using ByeMoney.Domain.Modules.Identity.Constants;
+using ByeMoney.Application.Common.Interfaces;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Commands;
 using ByeMoney.Infrastructure.Modules.Purchases.Persistence;
+using ByeMoney.Infrastructure.Modules.Purchases.Services;
 using ByeMoney.Infrastructure.Persistence;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -63,6 +69,80 @@ public sealed class ShippingRegionAndOriginPostgresTests : IAsyncLifetime
     }
 
     private ApplicationDbContext CreateDbContext() => new(_options);
+
+    [CartPostgresFact]
+    public async Task RevokingLastRegionNeverExpandsOperatorAccessAndReassignmentRestoresOnlyThatRegion()
+    {
+        await using var db = CreateDbContext();
+        var user = User.CreateInitial("operator-" + Guid.NewGuid().ToString("N"));
+        var unassigned = User.CreateInitial("unassigned-" + Guid.NewGuid().ToString("N"));
+        var admin = User.CreateInitial("admin-" + Guid.NewGuid().ToString("N"));
+        db.AddRange(user, unassigned, admin);
+        await db.SaveChangesAsync();
+        var adminRole = await db.Set<Role>().SingleAsync(r => r.Name == RoleNames.Admin);
+        db.Add(UserRole.Create(admin.Id, adminRole.Id));
+        await db.SaveChangesAsync();
+
+        var store = new ShippingRegionOperatorStore(db);
+        var adminAccess = new ShippingRegionAccessService(db, new RegionTestCurrentUser(admin.Id.Value));
+        var assign = new AssignShippingRegionOperatorCommandHandler(store, adminAccess);
+        var remove = new RemoveShippingRegionOperatorCommandHandler(store, adminAccess);
+        var userAccess = new ShippingRegionAccessService(db, new RegionTestCurrentUser(user.Id.Value));
+        var north = ShippingRegionConfiguration.NorthRegionId.Value;
+        var east = ShippingRegionConfiguration.EastRegionId.Value;
+        var ct = CancellationToken.None;
+
+        (await assign.Handle(new(north, user.Id.Value), ct)).IsSuccess.Should().BeTrue();
+        (await assign.Handle(new(east, user.Id.Value), ct)).IsSuccess.Should().BeTrue();
+        (await userAccess.GetScopeAsync(ct)).AllowedRegionIds.Should().BeEquivalentTo(new[] { north, east });
+
+        (await remove.Handle(new(north, user.Id.Value), ct)).IsSuccess.Should().BeTrue();
+        (await userAccess.GetScopeAsync(ct)).AllowedRegionIds.Should().BeEquivalentTo(new[] { east });
+        (await remove.Handle(new(east, user.Id.Value), ct)).IsSuccess.Should().BeTrue();
+        var revoked = await userAccess.GetScopeAsync(ct);
+        revoked.IsRestricted.Should().BeTrue();
+        revoked.AllowedRegionIds.Should().BeEmpty();
+        revoked.CanAccessRegion(north).Should().BeFalse();
+        revoked.CanAccessRegion(null).Should().BeFalse();
+        (await store.ListOperatorsAsync(new ShippingRegionId(east), FinancialScope.TarheElahi, ct)).Should().BeEmpty();
+
+        (await assign.Handle(new(east, user.Id.Value), ct)).IsSuccess.Should().BeTrue();
+        var restored = await userAccess.GetScopeAsync(ct);
+        restored.IsRestricted.Should().BeTrue();
+        restored.AllowedRegionIds.Should().BeEquivalentTo(new[] { east });
+        (await db.Set<ShippingRegionOperator>().CountAsync(x => x.UserId == user.Id)).Should().Be(2);
+        (await adminAccess.GetScopeAsync(ct)).IsRestricted.Should().BeFalse();
+        (await new ShippingRegionAccessService(db, new RegionTestCurrentUser(unassigned.Id.Value)).GetScopeAsync(ct))
+            .IsRestricted.Should().BeFalse();
+    }
+
+    private sealed class RegionTestCurrentUser(Guid userId) : ICurrentUserService
+    {
+        public Guid? UserId { get; } = userId;
+    }
+
+    [CartPostgresFact]
+    public async Task RevocationMigrationPreservesExistingAssignmentAndRejectsUnsafeDowngrade()
+    {
+        const string previous = "20261229045434_AddShippingRegionOperators";
+        await using var db = CreateDbContext();
+        await db.GetService<IMigrator>().MigrateAsync(previous);
+        var user = User.CreateInitial("existing-" + Guid.NewGuid().ToString("N"));
+        db.Add(user);
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "ShippingRegionOperators" ("RegionId", "UserId", "SellerId", "AssignedAtUtc")
+            VALUES ({ShippingRegionConfiguration.NorthRegionId.Value}, {user.Id.Value}, {FinancialScope.TarheElahi}, {DateTime.UtcNow})
+            """);
+        await db.Database.MigrateAsync();
+
+        var assignment = await db.Set<ShippingRegionOperator>().SingleAsync(a => a.UserId == user.Id);
+        assignment.IsActive.Should().BeTrue();
+        assignment.Revoke();
+        await db.SaveChangesAsync();
+        await FluentActions.Awaiting(() => db.GetService<IMigrator>().MigrateAsync(previous))
+            .Should().ThrowAsync<PostgresException>();
+    }
 
     [CartPostgresFact]
     public async Task MigrationSeedsFourRegionsForCurrentStoreIdempotently()

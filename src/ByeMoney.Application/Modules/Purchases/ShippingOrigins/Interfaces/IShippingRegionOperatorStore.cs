@@ -16,8 +16,6 @@ public interface IShippingRegionOperatorStore
 
     Task<User?> GetUserAsync(UserId userId, CancellationToken ct);
 
-    Task<bool> AssignmentExistsAsync(ShippingRegionId regionId, UserId userId, CancellationToken ct);
-
     Task<ShippingRegionOperator?> GetAssignmentAsync(ShippingRegionId regionId, UserId userId, CancellationToken ct);
 
     Task<IReadOnlyList<ShippingRegionOperatorResponse>> ListOperatorsAsync(
@@ -30,8 +28,6 @@ public interface IShippingRegionOperatorStore
         CancellationToken ct);
 
     void Add(ShippingRegionOperator assignment);
-
-    void Remove(ShippingRegionOperator assignment);
 
     Task<ShippingRegionOperatorSaveResult> SaveChangesAsync(CancellationToken ct);
 }
