@@ -589,7 +589,7 @@ public sealed class PostexShipmentCityCodeTests
         var http = new RecordingHandler
         {
             BulkStatus = HttpStatusCode.OK,
-            BulkBody = """{"order_no":55001,"pick_up_price":0,"shipping_price":120000,"total_price":120000,"result":[{"isSuccess":true,"data":{"parcel_no":9988776655,"status_code":10000,"tracking_number":"**********"}}]}"""
+            BulkBody = """{"order_no":55001,"pick_up_price":0,"shipping_price":120000,"total_price":120000,"result":[{"isSuccess":true,"data":{"parcel_no":9988776655,"custom_order_no":"BM-1","status_code":10000,"tracking_number":"**********"}}]}"""
         };
         var logger = new CapturingLogger<PostexShipmentClient>();
         var client = ClientWithLogger(http, logger);
@@ -611,7 +611,7 @@ public sealed class PostexShipmentCityCodeTests
         var http = new RecordingHandler
         {
             BulkStatus = HttpStatusCode.OK,
-            BulkBody = """{"order_no":55002,"result":[{"isSuccess":true,"data":{"parcel":{"parcelNo":"1122334455","tracking_number":"12345678901234567890"}}}]}"""
+            BulkBody = """{"order_no":55002,"result":[{"isSuccess":true,"data":{"custom_order_no":"BM-1","parcel":{"parcelNo":"1122334455","tracking_number":"12345678901234567890"}}}]}"""
         };
         var logger = new CapturingLogger<PostexShipmentClient>();
         var client = ClientWithLogger(http, logger);
@@ -643,6 +643,32 @@ public sealed class PostexShipmentCityCodeTests
         logger.Warnings[0].Should().Contain("dataType=Object");
         logger.Warnings[0].Should().Contain("dataKeys=[status,mobile_no]");
         logger.Warnings[0].Should().NotContain("09123456789");
+    }
+
+    [Theory]
+    [InlineData("""{"order_no":55004,"result":[{"isSuccess":true,"data":{"parcel_no":1022041433569,"custom_order_no":"BM-OTHER"}}]}""", "customOrderNo=BM-OTHER")]
+    [InlineData("""{"order_no":55005,"result":[{"isSuccess":true,"data":{"parcel_no":1022041433569}}]}""", "parcelNo=1022041433569")]
+    public async Task BulkHttp200ResultDataWithMismatchedOrMissingCustomOrderNoIsRejected(
+        string bulkBody,
+        string expectedLogToken)
+    {
+        var http = new RecordingHandler
+        {
+            BulkStatus = HttpStatusCode.OK,
+            BulkBody = bulkBody
+        };
+        var logger = new CapturingLogger<PostexShipmentClient>();
+        var client = ClientWithLogger(http, logger);
+
+        var result = await client.CreateOrGetParcelAsync(Request("city-mashhad"), CancellationToken.None);
+
+        result.Outcome.Should().Be(ShipmentCreateOutcome.Uncertain);
+        result.ProviderParcelId.Should().BeNull();
+        result.ErrorMessage.Should().Be(OrderErrors.ShipmentReferenceMissing);
+        logger.Infos.Should().BeEmpty();
+        logger.Warnings.Should().ContainSingle();
+        logger.Warnings[0].Should().Contain("BM-1");
+        logger.Warnings[0].Should().Contain(expectedLogToken);
     }
 
     private static PostexShipmentClient ClientWithLogger(

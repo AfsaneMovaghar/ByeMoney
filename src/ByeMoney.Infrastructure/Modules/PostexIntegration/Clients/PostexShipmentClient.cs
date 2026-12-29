@@ -198,23 +198,25 @@ public sealed class PostexShipmentClient(
             }
 
             // در برخی پاسخ‌های bulk، خواندن فوری با custom-order-no کد 404 می‌دهد درحالی‌که parcel_no در result[].data آمده است.
-            var fromBulk = TryParseBulkCreatedParcel(body);
+            // فقط وقتی custom_order_no داخل data دقیقاً برابر کلید یکتای همین سبد باشد می‌پذیریم تا دو سفارش اشتباهی لینک نشوند.
+            var expectedCustomOrderNo = request.Parcel.IdempotencyKey.Trim();
+            var fromBulk = TryParseBulkCreatedParcel(body, expectedCustomOrderNo);
             if (fromBulk is not null)
             {
                 logger?.LogInformation(
                     "PostEx bulk create fallback parsed parcel {ParcelNo} from HTTP {StatusCode} body for {CustomOrderNo} after custom-order-no returned NotFound. Summary: {ResponseSummary}",
                     fromBulk.ProviderParcelId,
                     (int)response.StatusCode,
-                    request.Parcel.IdempotencyKey.Trim(),
+                    expectedCustomOrderNo,
                     BuildSafeBulkSummary(body));
                 return AsWritten(fromBulk);
             }
 
-            // درخواست موفق بوده ولی مرسوله خوانده نشد؛ ممکن است بعداً ظاهر شود یا قالب پاسخ ناشناخته باشد.
+            // درخواست موفق بوده ولی مرسوله خوانده نشد یا custom_order_no برگردانده‌شده با این سبد هم‌خوان نیست.
             logger?.LogWarning(
-                "PostEx bulk create returned HTTP {StatusCode} for {CustomOrderNo} but parcel read returned NotFound. Summary: {ResponseSummary}",
+                "PostEx bulk create returned HTTP {StatusCode} for {CustomOrderNo} but parcel read returned NotFound and fallback was rejected. Summary: {ResponseSummary}",
                 (int)response.StatusCode,
-                request.Parcel.IdempotencyKey.Trim(),
+                expectedCustomOrderNo,
                 BuildSafeBulkSummary(body));
             return new ShipmentCreateResult(ShipmentCreateOutcome.Uncertain,
                 ErrorMessage: OrderErrors.ShipmentReferenceMissing);
@@ -576,9 +578,9 @@ public sealed class PostexShipmentClient(
             ActualCarrierCostCurrency: actualCarrierCostCurrency);
     }
 
-    private static ShipmentCreateResult? TryParseBulkCreatedParcel(string body)
+    private static ShipmentCreateResult? TryParseBulkCreatedParcel(string body, string expectedCustomOrderNo)
     {
-        if (string.IsNullOrWhiteSpace(body))
+        if (string.IsNullOrWhiteSpace(body) || string.IsNullOrWhiteSpace(expectedCustomOrderNo))
         {
             return null;
         }
@@ -606,16 +608,21 @@ public sealed class PostexShipmentClient(
                     continue;
                 }
 
-                var parsed = ParseParcelElement(data);
-                if (parsed is not null)
+                if (MatchesCustomOrderNo(data, expectedCustomOrderNo))
                 {
-                    return parsed;
+                    var parsed = ParseParcelElement(data);
+                    if (parsed is not null)
+                    {
+                        return parsed;
+                    }
                 }
 
                 if (TryGetPropertyIgnoreCase(data, "parcel", out var nestedParcel) &&
-                    nestedParcel.ValueKind == JsonValueKind.Object)
+                    nestedParcel.ValueKind == JsonValueKind.Object &&
+                    (MatchesCustomOrderNo(nestedParcel, expectedCustomOrderNo) ||
+                        MatchesCustomOrderNo(data, expectedCustomOrderNo)))
                 {
-                    parsed = ParseParcelElement(nestedParcel);
+                    var parsed = ParseParcelElement(nestedParcel);
                     if (parsed is not null)
                     {
                         return parsed;
@@ -629,6 +636,14 @@ public sealed class PostexShipmentClient(
         }
 
         return null;
+    }
+
+    private static bool MatchesCustomOrderNo(JsonElement element, string expectedCustomOrderNo)
+    {
+        var returned = ReadStringIgnoreCase(element, "custom_order_no")
+            ?? ReadStringIgnoreCase(element, "customOrderNo");
+        return !string.IsNullOrWhiteSpace(returned) &&
+            string.Equals(returned, expectedCustomOrderNo, StringComparison.Ordinal);
     }
 
     private static (decimal? AmountIrr, string? Currency) ReadActualCarrierCost(JsonElement root)
@@ -980,7 +995,11 @@ public sealed class PostexShipmentClient(
                         var parcelNoInfo = TryReadParcelNo(data, out var parsedParcelNo)
                             ? $"; parcelNo={parsedParcelNo}"
                             : string.Empty;
-                        dataInfo = $"; dataType=Object; dataKeys=[{dataKeys}]{parcelNoInfo}";
+                        var customOrderNoInfo = TryReadSafeId(data, "custom_order_no", out var returnedCustomOrderNo) ||
+                            TryReadSafeId(data, "customOrderNo", out returnedCustomOrderNo)
+                            ? $"; customOrderNo={returnedCustomOrderNo}"
+                            : string.Empty;
+                        dataInfo = $"; dataType=Object; dataKeys=[{dataKeys}]{parcelNoInfo}{customOrderNoInfo}";
                     }
                     else if (data.ValueKind == JsonValueKind.Array)
                     {
