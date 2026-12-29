@@ -5,6 +5,7 @@ using System.Text.Json;
 using ByeMoney.Application.Modules.Purchases.Delivery.Interfaces;
 using ByeMoney.Application.Resources;
 using ByeMoney.Domain.Modules.Purchases;
+using Microsoft.Extensions.Logging;
 
 namespace ByeMoney.Infrastructure.Modules.PostexIntegration.Clients;
 
@@ -15,7 +16,8 @@ namespace ByeMoney.Infrastructure.Modules.PostexIntegration.Clients;
 public sealed class PostexShipmentClient(
     HttpClient http,
     PostexOptions options,
-    IDeliveryCityCodeReader cityCodes) : IShipmentProviderClient
+    IDeliveryCityCodeReader cityCodes,
+    ILogger<PostexShipmentClient>? logger = null) : IShipmentProviderClient
 {
     public string Provider => PhysicalProductPurchase.PostexProvider;
 
@@ -195,7 +197,25 @@ public sealed class PostexShipmentClient(
                 return AsWritten(created.Parcel!);
             }
 
-            // درخواست موفق بوده ولی مرسوله خوانده نشد؛ ممکن است بعداً ظاهر شود.
+            // در برخی پاسخ‌های bulk، خواندن فوری با custom-order-no کد 404 می‌دهد درحالی‌که parcel_no در result[].data آمده است.
+            var fromBulk = TryParseBulkCreatedParcel(body);
+            if (fromBulk is not null)
+            {
+                logger?.LogInformation(
+                    "PostEx bulk create fallback parsed parcel {ParcelNo} from HTTP {StatusCode} body for {CustomOrderNo} after custom-order-no returned NotFound. Summary: {ResponseSummary}",
+                    fromBulk.ProviderParcelId,
+                    (int)response.StatusCode,
+                    request.Parcel.IdempotencyKey.Trim(),
+                    BuildSafeBulkSummary(body));
+                return AsWritten(fromBulk);
+            }
+
+            // درخواست موفق بوده ولی مرسوله خوانده نشد؛ ممکن است بعداً ظاهر شود یا قالب پاسخ ناشناخته باشد.
+            logger?.LogWarning(
+                "PostEx bulk create returned HTTP {StatusCode} for {CustomOrderNo} but parcel read returned NotFound. Summary: {ResponseSummary}",
+                (int)response.StatusCode,
+                request.Parcel.IdempotencyKey.Trim(),
+                BuildSafeBulkSummary(body));
             return new ShipmentCreateResult(ShipmentCreateOutcome.Uncertain,
                 ErrorMessage: OrderErrors.ShipmentReferenceMissing);
         }
@@ -524,7 +544,11 @@ public sealed class PostexShipmentClient(
     private static ShipmentCreateResult? ParseParcelDetails(string body)
     {
         using var document = JsonDocument.Parse(body);
-        var root = document.RootElement;
+        return ParseParcelElement(document.RootElement);
+    }
+
+    private static ShipmentCreateResult? ParseParcelElement(JsonElement root)
+    {
         if (!TryReadParcelNo(root, out var parcelNo))
         {
             return null;
@@ -550,6 +574,61 @@ public sealed class PostexShipmentClient(
             TrackingUrl: PostexStatusParser.ReadHttpsTrackingUrl(root),
             ActualCarrierCostIrr: actualCarrierCostIrr,
             ActualCarrierCostCurrency: actualCarrierCostCurrency);
+    }
+
+    private static ShipmentCreateResult? TryParseBulkCreatedParcel(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (!TryGetPropertyIgnoreCase(root, "result", out var result) ||
+                result.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            foreach (var item in result.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object || TryReadSuccessFlag(item) != true)
+                {
+                    continue;
+                }
+
+                if (!TryGetPropertyIgnoreCase(item, "data", out var data) ||
+                    data.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var parsed = ParseParcelElement(data);
+                if (parsed is not null)
+                {
+                    return parsed;
+                }
+
+                if (TryGetPropertyIgnoreCase(data, "parcel", out var nestedParcel) &&
+                    nestedParcel.ValueKind == JsonValueKind.Object)
+                {
+                    parsed = ParseParcelElement(nestedParcel);
+                    if (parsed is not null)
+                    {
+                        return parsed;
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return null;
     }
 
     private static (decimal? AmountIrr, string? Currency) ReadActualCarrierCost(JsonElement root)
@@ -626,7 +705,8 @@ public sealed class PostexShipmentClient(
             return false;
         }
 
-        if (root.TryGetProperty("parcel_no", out var property))
+        if (TryGetPropertyIgnoreCase(root, "parcel_no", out var property) ||
+            TryGetPropertyIgnoreCase(root, "parcelNo", out property))
         {
             if (property.ValueKind == JsonValueKind.Number)
             {
@@ -759,20 +839,38 @@ public sealed class PostexShipmentClient(
         try
         {
             using var document = JsonDocument.Parse(body);
-            if (!document.RootElement.TryGetProperty("result", out var result) ||
-                result.ValueKind != JsonValueKind.Array)
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
             {
                 return null;
             }
 
-            foreach (var item in result.EnumerateArray())
+            if (TryGetPropertyIgnoreCase(root, "result", out var result) &&
+                result.ValueKind == JsonValueKind.Array)
             {
-                var success = item.TryGetProperty("isSuccess", out var flag) &&
-                    flag.ValueKind == JsonValueKind.True;
-                if (!success)
+                foreach (var item in result.EnumerateArray())
                 {
-                    return ReadString(item, "message") ?? OrderErrors.ShipmentRejectedByCarrier;
+                    if (item.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    var success = TryReadSuccessFlag(item) == true;
+                    if (!success)
+                    {
+                        return ReadStringIgnoreCase(item, "message")
+                            ?? ReadStringIgnoreCase(item, "error")
+                            ?? ExtractErrorMessage(body)
+                            ?? OrderErrors.ShipmentRejectedByCarrier;
+                    }
                 }
+
+                return null;
+            }
+
+            if (TryReadSuccessFlag(root) == false)
+            {
+                return ExtractErrorMessage(body) ?? OrderErrors.ShipmentRejectedByCarrier;
             }
         }
         catch (JsonException)
@@ -782,6 +880,163 @@ public sealed class PostexShipmentClient(
 
         return null;
     }
+
+    private static bool? TryReadSuccessFlag(JsonElement element)
+    {
+        if (TryGetPropertyIgnoreCase(element, "isSuccess", out var camel) ||
+            TryGetPropertyIgnoreCase(element, "is_success", out camel))
+        {
+            if (camel.ValueKind == JsonValueKind.True)
+            {
+                return true;
+            }
+
+            if (camel.ValueKind == JsonValueKind.False)
+            {
+                return false;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            if (element.TryGetProperty(name, out value))
+            {
+                return true;
+            }
+
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = prop.Value;
+                    return true;
+                }
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static string? ReadStringIgnoreCase(JsonElement element, string name)
+    {
+        if (!TryGetPropertyIgnoreCase(element, name, out var prop) ||
+            prop.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var text = prop.GetString()?.Trim();
+        return string.IsNullOrWhiteSpace(text) ? null : text;
+    }
+
+    /// <summary>
+    /// خلاصهٔ امن پاسخ HTTP 200 بدون دادهٔ شخصی یا محرمانه برای تشخیص ساختار ناشناختهٔ پستکس.
+    /// </summary>
+    private static string BuildSafeBulkSummary(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return "empty";
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return $"root={root.ValueKind}";
+            }
+
+            var keys = root.EnumerateObject()
+                .Select(p => p.Name)
+                .Take(15)
+                .ToArray();
+            var orderNoInfo = TryReadSafeId(root, "order_no", out var orderNo)
+                ? $"; orderNo={orderNo}"
+                : string.Empty;
+
+            var resultInfo = string.Empty;
+            if (TryGetPropertyIgnoreCase(root, "result", out var result) &&
+                result.ValueKind == JsonValueKind.Array)
+            {
+                var firstItem = result.GetArrayLength() > 0 ? result[0] : default;
+                var firstItemKeys = firstItem.ValueKind == JsonValueKind.Object
+                    ? string.Join(',', firstItem.EnumerateObject().Select(p => p.Name).Take(10))
+                    : string.Empty;
+                var dataInfo = string.Empty;
+                if (firstItem.ValueKind == JsonValueKind.Object &&
+                    TryGetPropertyIgnoreCase(firstItem, "data", out var data))
+                {
+                    if (data.ValueKind == JsonValueKind.Object)
+                    {
+                        var dataKeys = string.Join(',', data.EnumerateObject().Select(p => p.Name).Take(15));
+                        var parcelNoInfo = TryReadParcelNo(data, out var parsedParcelNo)
+                            ? $"; parcelNo={parsedParcelNo}"
+                            : string.Empty;
+                        dataInfo = $"; dataType=Object; dataKeys=[{dataKeys}]{parcelNoInfo}";
+                    }
+                    else if (data.ValueKind == JsonValueKind.Array)
+                    {
+                        dataInfo = $"; dataType=Array; dataLen={data.GetArrayLength()}";
+                    }
+                    else
+                    {
+                        dataInfo = $"; dataType={data.ValueKind}";
+                    }
+                }
+
+                resultInfo = $"; resultCount={result.GetArrayLength()}; resultKeys=[{firstItemKeys}]{dataInfo}";
+            }
+
+            var message = ExtractErrorMessage(body);
+            var safeMessage = string.IsNullOrWhiteSpace(message)
+                ? string.Empty
+                : $"; msg={Truncate(message, 240)}";
+
+            return $"keys=[{string.Join(',', keys)}]{orderNoInfo}{resultInfo}{safeMessage}";
+        }
+        catch (JsonException)
+        {
+            return $"non-json(len={body.Length})";
+        }
+    }
+
+    private static bool TryReadSafeId(JsonElement element, string name, out string value)
+    {
+        value = string.Empty;
+        if (!TryGetPropertyIgnoreCase(element, name, out var prop))
+        {
+            return false;
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var number))
+        {
+            value = number.ToString(CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        if (prop.ValueKind == JsonValueKind.String)
+        {
+            var raw = prop.GetString()?.Trim();
+            if (!string.IsNullOrWhiteSpace(raw) && raw.Length <= 64 && raw.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            {
+                value = raw;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string Truncate(string value, int maxLength) =>
+        value.Length <= maxLength ? value : value[..maxLength] + "...";
 
     /// <summary>
     /// پیام خطای پستکس چند قالب دارد؛ علاوه بر پیام کلی، خطاهای فیلدی

@@ -3,6 +3,7 @@ using ByeMoney.Application.Modules.Purchases.Carts.Interfaces;
 using ByeMoney.Infrastructure.Modules.PostexIntegration.Clients;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ByeMoney.Infrastructure.Modules.PostexIntegration;
 
@@ -82,7 +83,8 @@ public static class AddPostexIntegrationModule
             return new PostexShipmentClient(
                 factory.CreateClient(HttpClientName),
                 sp.GetRequiredService<PostexOptions>(),
-                sp.GetRequiredService<IDeliveryCityCodeReader>());
+                sp.GetRequiredService<IDeliveryCityCodeReader>(),
+                sp.GetService<ILogger<PostexShipmentClient>>());
         });
         services.AddTransient<IPostexQuoteClient>(sp =>
         {

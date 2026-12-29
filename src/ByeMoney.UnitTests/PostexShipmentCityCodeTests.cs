@@ -7,6 +7,7 @@ using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Infrastructure.Modules.PostexIntegration;
 using ByeMoney.Infrastructure.Modules.PostexIntegration.Clients;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 
 namespace ByeMoney.UnitTests;
 
@@ -525,6 +526,168 @@ public sealed class PostexShipmentCityCodeTests
         result.ErrorMessage.Should().Be(OrderErrors.ShipmentOriginSampleProfile);
         result.ErrorMessage.Should().NotBe(OrderErrors.ShipmentOriginCoordinatesRequired);
         http.Paths.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("""{"result":[{"is_success":false,"message":"کد پستی نامعتبر است"}]}""", "کد پستی نامعتبر است")]
+    [InlineData("""{"Result":[{"IsSuccess":false,"Message":"اعتبار کافی نیست"}]}""", "اعتبار کافی نیست")]
+    [InlineData("""{"is_success":false,"message":"درخواست رد شد"}""", "درخواست رد شد")]
+    public async Task BulkHttp200FailureVariantsReturnFailedWithCarrierMessage(string bulkBody, string expectedMessage)
+    {
+        var http = new RecordingHandler
+        {
+            BulkStatus = HttpStatusCode.OK,
+            BulkBody = bulkBody
+        };
+        var client = Client(http, new FakeCityCodeReader { Result = new(DeliveryCityCodeStatus.Found, 259) });
+
+        var result = await client.CreateOrGetParcelAsync(Request("city-mashhad"), CancellationToken.None);
+
+        result.Outcome.Should().Be(ShipmentCreateOutcome.Failed);
+        result.ErrorMessage.Should().Contain(expectedMessage);
+    }
+
+    [Fact]
+    public async Task BulkHttp200WithUnknownShapeAndNotFoundLogsSafeSummary()
+    {
+        var http = new RecordingHandler
+        {
+            BulkStatus = HttpStatusCode.OK,
+            BulkBody = """{"data":[],"message":"وضعیت نامشخص","mobile_no":"09123456789"}"""
+        };
+        var logger = new CapturingLogger<PostexShipmentClient>();
+        var options = new PostexOptions
+        {
+            Enabled = true,
+            ApiKey = "test-key",
+            ReadyToAccept = false,
+            Origins = new Dictionary<string, PostexSenderOptions>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["ramsar"] = WarehouseSender(36.92, 50.65)
+            }
+        };
+        var client = new PostexShipmentClient(
+            new HttpClient(http) { BaseAddress = new Uri("https://postex.test/") },
+            options,
+            new FakeCityCodeReader { Result = new(DeliveryCityCodeStatus.Found, 259) },
+            logger);
+
+        var result = await client.CreateOrGetParcelAsync(Request("city-mashhad"), CancellationToken.None);
+
+        result.Outcome.Should().Be(ShipmentCreateOutcome.Uncertain);
+        result.ErrorMessage.Should().Be(OrderErrors.ShipmentReferenceMissing);
+        logger.Warnings.Should().ContainSingle();
+        logger.Warnings[0].Should().Contain("BM-1");
+        logger.Warnings[0].Should().Contain("keys=[data,message,mobile_no]");
+        logger.Warnings[0].Should().Contain("وضعیت نامشخص");
+        logger.Warnings[0].Should().NotContain("09123456789");
+    }
+
+    [Fact]
+    public async Task BulkHttp200ResultDataWithParcelNoRecoversWhenCustomOrderNoReturnsNotFound()
+    {
+        var http = new RecordingHandler
+        {
+            BulkStatus = HttpStatusCode.OK,
+            BulkBody = """{"order_no":55001,"pick_up_price":0,"shipping_price":120000,"total_price":120000,"result":[{"isSuccess":true,"data":{"parcel_no":9988776655,"status_code":10000,"tracking_number":"**********"}}]}"""
+        };
+        var logger = new CapturingLogger<PostexShipmentClient>();
+        var client = ClientWithLogger(http, logger);
+
+        var result = await client.CreateOrGetParcelAsync(Request("city-mashhad"), CancellationToken.None);
+
+        result.Outcome.Should().Be(ShipmentCreateOutcome.PendingPayment);
+        result.ProviderParcelId.Should().Be("9988776655");
+        result.TrackingCode.Should().BeNull();
+        logger.Infos.Should().ContainSingle();
+        logger.Infos[0].Should().Contain("9988776655");
+        logger.Infos[0].Should().Contain("orderNo=55001");
+        logger.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task BulkHttp200ResultDataWithNestedParcelRecoversWhenCustomOrderNoReturnsNotFound()
+    {
+        var http = new RecordingHandler
+        {
+            BulkStatus = HttpStatusCode.OK,
+            BulkBody = """{"order_no":55002,"result":[{"isSuccess":true,"data":{"parcel":{"parcelNo":"1122334455","tracking_number":"12345678901234567890"}}}]}"""
+        };
+        var logger = new CapturingLogger<PostexShipmentClient>();
+        var client = ClientWithLogger(http, logger);
+
+        var result = await client.CreateOrGetParcelAsync(Request("city-mashhad"), CancellationToken.None);
+
+        result.Outcome.Should().Be(ShipmentCreateOutcome.Created);
+        result.ProviderParcelId.Should().Be("1122334455");
+        result.TrackingCode.Should().Be("12345678901234567890");
+    }
+
+    [Fact]
+    public async Task BulkHttp200ResultDataWithoutParcelNoLogsSafeDataKeysAndReturnsUncertain()
+    {
+        var http = new RecordingHandler
+        {
+            BulkStatus = HttpStatusCode.OK,
+            BulkBody = """{"order_no":55003,"result":[{"isSuccess":true,"data":{"status":"pending","mobile_no":"09123456789"}}]}"""
+        };
+        var logger = new CapturingLogger<PostexShipmentClient>();
+        var client = ClientWithLogger(http, logger);
+
+        var result = await client.CreateOrGetParcelAsync(Request("city-mashhad"), CancellationToken.None);
+
+        result.Outcome.Should().Be(ShipmentCreateOutcome.Uncertain);
+        result.ErrorMessage.Should().Be(OrderErrors.ShipmentReferenceMissing);
+        logger.Warnings.Should().ContainSingle();
+        logger.Warnings[0].Should().Contain("orderNo=55003");
+        logger.Warnings[0].Should().Contain("dataType=Object");
+        logger.Warnings[0].Should().Contain("dataKeys=[status,mobile_no]");
+        logger.Warnings[0].Should().NotContain("09123456789");
+    }
+
+    private static PostexShipmentClient ClientWithLogger(
+        RecordingHandler http,
+        CapturingLogger<PostexShipmentClient> logger)
+    {
+        var options = new PostexOptions
+        {
+            Enabled = true,
+            ApiKey = "test-key",
+            ReadyToAccept = false,
+            Origins = new Dictionary<string, PostexSenderOptions>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["ramsar"] = WarehouseSender(36.92, 50.65)
+            }
+        };
+        return new PostexShipmentClient(
+            new HttpClient(http) { BaseAddress = new Uri("https://postex.test/") },
+            options,
+            new FakeCityCodeReader { Result = new(DeliveryCityCodeStatus.Found, 259) },
+            logger);
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<string> Warnings { get; } = [];
+        public List<string> Infos { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning)
+            {
+                Warnings.Add(formatter(state, exception));
+            }
+            else if (logLevel == LogLevel.Information)
+            {
+                Infos.Add(formatter(state, exception));
+            }
+        }
     }
 
     private static PostexShipmentClient Client(
