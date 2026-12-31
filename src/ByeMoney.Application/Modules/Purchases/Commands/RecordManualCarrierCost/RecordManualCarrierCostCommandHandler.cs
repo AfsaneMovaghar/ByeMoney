@@ -1,3 +1,4 @@
+using ByeMoney.Application.Common.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
 using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Resources;
@@ -9,7 +10,8 @@ namespace ByeMoney.Application.Modules.Purchases.Commands.RecordManualCarrierCos
 
 public sealed class RecordManualCarrierCostCommandHandler(
     IPhysicalDeliveryStore deliveryStore,
-    IShippingRegionAccessService? regionAccess = null)
+    IShippingRegionAccessService? regionAccess = null,
+    ICurrentUserService? currentUser = null)
     : IRequestHandler<RecordManualCarrierCostCommand>
 {
     private const decimal RialsPerToman = 10m;
@@ -41,8 +43,13 @@ public sealed class RecordManualCarrierCostCommandHandler(
                 throw new ConflictDomainException(OrderErrors.ManualCarrierCostNotAllowed);
             }
 
+            var now = DateTime.UtcNow;
             await deliveryStore.RecordActualCarrierCostAsync(
-                owner.CartId, request.ActualCarrierCostInToman * RialsPerToman, RialCurrency, DateTime.UtcNow, ct);
+                owner.CartId, request.ActualCarrierCostInToman * RialsPerToman, RialCurrency, now, ct);
+            if (currentUser?.UserId is Guid adminId)
+            {
+                await deliveryStore.RecordLastEditedByAdminAsync(owner.CartId, adminId, now, ct);
+            }
             return true;
         }, ct);
     }

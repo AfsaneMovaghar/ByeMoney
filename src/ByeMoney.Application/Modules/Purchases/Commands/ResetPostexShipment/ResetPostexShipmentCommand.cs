@@ -91,6 +91,7 @@ public sealed class ResetPostexShipmentCommandHandler(
                 request.Reason.Trim(), parcel.ActualCarrierCostIrr, parcel.ActualCarrierCostCurrency,
                 parcel.ActualCarrierCostIrr.HasValue ? DateTime.UtcNow : null, items,
                 CancellationRequestNumber: string.IsNullOrWhiteSpace(requestNumber) ? null : requestNumber));
+            cart.MarkLastEditedByAdmin(actor, DateTime.UtcNow);
             await unitOfWork.SaveChangesAsync(ct);
             return true;
         }, ct);
@@ -167,7 +168,9 @@ public sealed class ConfirmPostexCancellationCommandHandler(
 
             if (!cart.CancelledPostexShipment.IsCancellationConfirmed)
             {
-                cart.ConfirmPostexCancellation(actor, DateTime.UtcNow);
+                var now = DateTime.UtcNow;
+                cart.ConfirmPostexCancellation(actor, now);
+                cart.MarkLastEditedByAdmin(actor, now);
                 await unitOfWork.SaveChangesAsync(ct);
             }
             return true;
@@ -209,7 +212,9 @@ public sealed class ConfirmPostexRefundCommandHandler(
 
             if (cart.CancelledPostexShipment.RefundConfirmedAtUtc is null)
             {
-                cart.ConfirmCancelledPostexRefund(actor, request.Evidence.Trim(), DateTime.UtcNow);
+                var now = DateTime.UtcNow;
+                cart.ConfirmCancelledPostexRefund(actor, request.Evidence.Trim(), now);
+                cart.MarkLastEditedByAdmin(actor, now);
                 await unitOfWork.SaveChangesAsync(ct);
             }
             return true;

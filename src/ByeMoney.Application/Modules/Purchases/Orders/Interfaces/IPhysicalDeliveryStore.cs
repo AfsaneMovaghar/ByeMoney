@@ -81,6 +81,13 @@ public interface IPhysicalDeliveryStore
     Task RecordActualCarrierCostAsync(
         Guid cartId, decimal? actualCostIrr, string? currency, DateTime recordedAtUtc, CancellationToken ct) =>
         Task.CompletedTask;
+
+    /// <summary>
+    /// ثبت شناسهٔ ادمینی که آخرین تغییر را روی سفارش انجام داده است.
+    /// </summary>
+    Task RecordLastEditedByAdminAsync(
+        Guid cartId, Guid adminUserId, DateTime editedAtUtc, CancellationToken ct) =>
+        Task.CompletedTask;
 }
 
 /// <summary>قلم نامزد تغییر خودکار وضعیت تحویل؛ بدون ردیابی تا خواندن داخل قفل انجام شود.</summary>

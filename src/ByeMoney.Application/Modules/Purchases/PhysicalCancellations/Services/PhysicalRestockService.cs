@@ -47,14 +47,37 @@ public sealed class PhysicalRestockService(
     public async Task<Result<PhysicalRestockActionResponse>> ResolveManuallyAsync(
         Guid adminId, Guid operationId, CancellationToken ct)
     {
-        if (await store.MarkStockResolvedManuallyAsync(operationId, ct) == 0)
+        var rows = await store.GetOperationAsync(operationId, ct);
+        if (rows.Count == 0)
         {
             return RestockNotFound();
         }
 
-        logger.LogWarning(
-            "Physical restock operation {OperationId} was closed manually by admin {AdminId}.", operationId, adminId);
-        return Result<PhysicalRestockActionResponse>.Success(new PhysicalRestockActionResponse(operationId, false, null));
+        var cart = await store.FindCartAsync(rows[0].CartId, ct);
+        if (cart is null)
+        {
+            return RestockNotFound();
+        }
+
+        var result = await store.ExecuteAsync(cart.BuyerId.Value, cart.Id, async () =>
+        {
+            if (await store.MarkStockResolvedManuallyAsync(operationId, ct) == 0)
+            {
+                return RestockNotFound();
+            }
+
+            await store.RecordLastEditedByAdminAsync(cart.Id, adminId, DateTime.UtcNow, ct);
+            return Result<PhysicalRestockActionResponse>.Success(
+                new PhysicalRestockActionResponse(operationId, false, null));
+        }, ct);
+
+        if (result.IsSuccess)
+        {
+            logger.LogWarning(
+                "Physical restock operation {OperationId} was closed manually by admin {AdminId}.", operationId, adminId);
+        }
+
+        return result;
     }
 
     private static Result<PhysicalRestockActionResponse> RestockNotFound() =>

@@ -13,5 +13,8 @@ public interface IClosedParcelRefundStore
     Task<bool> IsOperationIdUsedElsewhereAsync(Guid operationId, CancellationToken ct);
     Task<bool> IsOrderSettledAsync(Guid cartId, Guid purchaseId, CancellationToken ct);
     void Add(ClosedParcelRefund refund);
+    Task RecordLastEditedByAdminAsync(
+        Guid cartId, Guid adminUserId, DateTime editedAtUtc, CancellationToken ct) =>
+        Task.CompletedTask;
     Task<Result<T>> ExecuteAsync<T>(Guid buyerId, Guid cartId, Func<Task<Result<T>>> work, CancellationToken ct);
 }

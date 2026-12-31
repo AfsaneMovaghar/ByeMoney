@@ -13,4 +13,6 @@ public sealed record AdminOrderDetails(
     ShippingOriginView? ShippingOrigin = null,
     decimal? ActualCarrierCostIrr = null,
     IReadOnlyList<AdminOrderGatewayTopUp>? GatewayTopUps = null,
-    AdminOrderPaymentBreakdown? PaymentBreakdown = null, ByeMoney.Domain.Modules.Purchases.CancelledPostexShipment? CancelledPostexShipment = null);
+    AdminOrderPaymentBreakdown? PaymentBreakdown = null,
+    ByeMoney.Domain.Modules.Purchases.CancelledPostexShipment? CancelledPostexShipment = null,
+    string? LastEditedByAdminExternalUserId = null);

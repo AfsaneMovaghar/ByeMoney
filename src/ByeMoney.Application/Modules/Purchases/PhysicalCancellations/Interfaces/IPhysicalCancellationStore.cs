@@ -57,6 +57,13 @@ public interface IPhysicalCancellationStore
     Task<IReadOnlyList<PendingRestockRow>> GetUnfinishedRestocksAsync(int limit, CancellationToken ct);
 
     /// <summary>
+    /// ثبت شناسهٔ ادمینی که آخرین تغییر را روی سفارش انجام داده است.
+    /// </summary>
+    Task RecordLastEditedByAdminAsync(
+        Guid cartId, Guid adminUserId, DateTime editedAtUtc, CancellationToken ct) =>
+        Task.CompletedTask;
+
+    /// <summary>
     /// اجرای کار در یک تراکنش محلی زیر قفل خریدار و سبد (همان قفل‌های پرداخت سبد). نتیجهٔ ناموفق یا تعارض
     /// پایدارسازی، کل تراکنش را برمی‌گرداند.
     /// </summary>

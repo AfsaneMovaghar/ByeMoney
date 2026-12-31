@@ -106,6 +106,7 @@ public sealed class ClosedParcelRefundService(
             purchase.RecordClosedParcelRefund(remaining, now);
             var row = ClosedParcelRefund.Create(operationId, purchase, remaining, admin, normalizedReason, now);
             store.Add(row);
+            await store.RecordLastEditedByAdminAsync(owner.CartId, admin.Value, now, ct);
 
             await CreditAsync(
                 purchase.BuyerId, purchase.ScopeId, remaining, operationId,

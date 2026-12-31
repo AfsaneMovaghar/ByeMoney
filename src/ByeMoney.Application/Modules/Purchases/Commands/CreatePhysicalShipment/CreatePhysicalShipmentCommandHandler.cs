@@ -27,7 +27,8 @@ public sealed class CreatePhysicalShipmentCommandHandler(
     IShippingOriginCityReader? originCities = null,
     IShippingCollectionReader? collectionTypes = null,
     IOrderNotificationPublisher? notificationPublisher = null,
-    IShippingRegionAccessService? regionAccess = null) :
+    IShippingRegionAccessService? regionAccess = null,
+    ICurrentUserService? currentUser = null) :
     IRequestHandler<CreatePhysicalShipmentCommand, CreatePhysicalShipmentResponse>
 {
     /// <summary>
@@ -341,6 +342,11 @@ public sealed class CreatePhysicalShipmentCommandHandler(
             await unitOfWork.SaveChangesAsync(ct);
             await deliveryStore.RecordActualCarrierCostAsync(
                 cartId, createResult.ActualCarrierCostIrr, createResult.ActualCarrierCostCurrency, now, ct);
+
+            if (currentUser?.UserId is Guid adminId)
+            {
+                await deliveryStore.RecordLastEditedByAdminAsync(cartId, adminId, now, ct);
+            }
 
             var representative = targets.FirstOrDefault(item => item.RemainingQuantity > 0) ?? targets[0];
             var warning = cancelledAny

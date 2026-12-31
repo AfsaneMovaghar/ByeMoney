@@ -440,6 +440,9 @@ namespace ByeMoney.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<Guid?>("LastEditedByAdminUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("LastSyncAttemptAtUtc")
                         .HasColumnType("timestamp with time zone");
 

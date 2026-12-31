@@ -14,7 +14,8 @@ public sealed class UpdatePhysicalDeliveryStatusCommandHandler(
     IPhysicalDeliveryStore deliveryStore,
     IUnitOfWork unitOfWork,
     IOrderNotificationPublisher? notificationPublisher = null,
-    IShippingRegionAccessService? regionAccess = null) :
+    IShippingRegionAccessService? regionAccess = null,
+    ICurrentUserService? currentUser = null) :
     IRequestHandler<UpdatePhysicalDeliveryStatusCommand, PhysicalDeliveryStatusResponse>
 {
     public async Task<PhysicalDeliveryStatusResponse> Handle(
@@ -77,6 +78,11 @@ public sealed class UpdatePhysicalDeliveryStatusCommandHandler(
 
             repository.Update(purchase);
             await unitOfWork.SaveChangesAsync(ct);
+
+            if (currentUser?.UserId is Guid adminId)
+            {
+                await deliveryStore.RecordLastEditedByAdminAsync(owner.CartId, adminId, DateTime.UtcNow, ct);
+            }
 
             if (!wasDelivered &&
                 purchase.DeliveryStatus == PhysicalDeliveryStatus.Delivered &&

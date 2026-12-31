@@ -368,11 +368,19 @@ public sealed class OrderTests
     public async Task AdminDetailsShowCancelledAttemptWithBuyerAndAdminListCountsAttempts()
     {
         var cart = QuotedCart();
+        var editorAdmin = User.CreateInitial("admin-editor");
+        cart.MarkLastEditedByAdmin(editorAdmin.Id.Value, DateTime.UtcNow);
         var topUp = TopUp();
         cart.AwaitTopUp(topUp.Id.Value);
         topUp.AttachToCart(cart.Id);
         topUp.Reject("پرداخت بانکی انجام نشده است.");
-        var snapshot = Snapshot([cart], [topUp], []);
+        var snapshot = new OrderSnapshot(
+            [cart], [topUp], [],
+            [
+                new OrderBuyer(_buyer.Id.Value, _buyer.ExternalUserId, null),
+                new OrderBuyer(editorAdmin.Id.Value, editorAdmin.ExternalUserId, "مدیر ویرایشگر"),
+            ],
+            [], []);
         var reader = new Mock<IOrderReader>();
         reader.Setup(item => item.ReadAsync(null, null, It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(snapshot);
         var user = new Mock<ICurrentUserService>();
@@ -383,6 +391,7 @@ public sealed class OrderTests
             .Handle(new GetAdminOrderQuery(orderId), default);
 
         details.BuyerExternalUserId.Should().Be(_buyer.ExternalUserId);
+        details.LastEditedByAdminExternalUserId.Should().Be(editorAdmin.ExternalUserId);
         details.Order.FinancialStatus.Should().Be("Failed");
         details.Order.TopUps.Should().ContainSingle().Which.Status.Should().Be("Rejected");
         details.Order.Items.Should().HaveCount(2);

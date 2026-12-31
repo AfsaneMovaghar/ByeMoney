@@ -149,6 +149,20 @@ public sealed class Cart
     public Guid? CreatedByAdminUserId { get; private set; }
 
     /// <summary>
+    /// شناسهٔ کاربر ادمینی که آخرین بار این سفارش را ویرایش کرده است.
+    /// </summary>
+    public Guid? LastEditedByAdminUserId { get; private set; }
+
+    /// <summary>
+    /// ثبت شناسهٔ ادمینی که آخرین تغییر را روی سفارش انجام داده است.
+    /// </summary>
+    public void MarkLastEditedByAdmin(Guid adminUserId, DateTime editedAtUtc)
+    {
+        LastEditedByAdminUserId = adminUserId;
+        UpdatedAtUtc = editedAtUtc;
+    }
+
+    /// <summary>
     /// علت ثبت رایگان ادمین. وقتی پر است، قیمت quote فقط نمایشی است و تخصیص همهٔ اقلام، ارسال و جمع سبد صفرند.
     /// </summary>
     public string? AdminFreeReason { get; private set; }

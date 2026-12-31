@@ -218,4 +218,17 @@ public sealed class PhysicalDeliveryStore(
 
         await db.SaveChangesAsync(ct);
     }
+
+    public async Task RecordLastEditedByAdminAsync(
+        Guid cartId, Guid adminUserId, DateTime editedAtUtc, CancellationToken ct)
+    {
+        var cart = await db.Set<Cart>().SingleOrDefaultAsync(x => x.Id == cartId, ct);
+        if (cart is null)
+        {
+            return;
+        }
+
+        cart.MarkLastEditedByAdmin(adminUserId, editedAtUtc);
+        await db.SaveChangesAsync(ct);
+    }
 }

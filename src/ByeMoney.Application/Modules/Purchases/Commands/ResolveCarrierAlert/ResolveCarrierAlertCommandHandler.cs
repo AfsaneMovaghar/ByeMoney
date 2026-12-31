@@ -43,6 +43,7 @@ public sealed class ResolveCarrierAlertCommandHandler(
 
             repository.Update(purchase);
             await unitOfWork.SaveChangesAsync(ct);
+            await deliveryStore.RecordLastEditedByAdminAsync(owner.CartId, adminId, DateTime.UtcNow, ct);
 
             return new CarrierAlertResolutionResponse(
                 purchase.Id.Value,

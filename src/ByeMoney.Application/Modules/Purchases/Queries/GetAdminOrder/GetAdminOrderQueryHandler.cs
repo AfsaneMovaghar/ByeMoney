@@ -40,6 +40,9 @@ public sealed class GetAdminOrderQueryHandler(
         var createdByAdmin = cart?.CreatedByAdminUserId is Guid adminUserId
             ? snapshot.Buyers.SingleOrDefault(item => item.Id == adminUserId)?.ExternalUserId
             : null;
+        var lastEditedByAdmin = cart?.LastEditedByAdminUserId is Guid lastEditedAdminId
+            ? snapshot.Buyers.SingleOrDefault(item => item.Id == lastEditedAdminId)?.ExternalUserId
+            : null;
 
         AdminOrderPaymentBreakdown? paymentBreakdown = null;
         var breakdownRefIds = OrderMapping.GetPaymentBreakdownReferenceIds(snapshot, row.BuyerId, row.Details);
@@ -63,7 +66,7 @@ public sealed class GetAdminOrderQueryHandler(
             row.GatewayTopUps?.Select(t => new AdminOrderGatewayTopUp(t.Id.Value, t.ClientReferenceCode,
                 t.BankReferenceNumber, t.Status.ToString(), t.AmountNoor, t.CreatedAtUtc,
                 t.ConfirmedAtUtc, t.GatewayResultKind, t.ReviewReasonCode, t.CheckoutBatchId.HasValue)).ToArray(),
-            paymentBreakdown, cart?.CancelledPostexShipment);
+            paymentBreakdown, cart?.CancelledPostexShipment, lastEditedByAdmin);
     }
 
     private static OrderShippingAddress? MapShippingAddress(Cart? cart)

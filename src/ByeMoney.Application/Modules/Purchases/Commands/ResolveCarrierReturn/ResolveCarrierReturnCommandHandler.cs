@@ -50,6 +50,7 @@ public sealed class ResolveCarrierReturnCommandHandler(
 
             repository.Update(purchase);
             await unitOfWork.SaveChangesAsync(ct);
+            await deliveryStore.RecordLastEditedByAdminAsync(owner.CartId, adminId, DateTime.UtcNow, ct);
 
             return new CarrierReturnResolutionResponse(
                 purchase.Id.Value,

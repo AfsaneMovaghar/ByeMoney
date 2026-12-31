@@ -26,6 +26,7 @@ public sealed class ResetPostexShipmentTests
         fixture.Purchase.DeliveryStatus.Should().Be(PhysicalDeliveryStatus.Shipped);
         fixture.Cart.ActualCarrierCostIrr.Should().Be(90000);
         fixture.Cart.CancelledPostexShipment.Should().BeNull();
+        fixture.Cart.LastEditedByAdminUserId.Should().BeNull();
         fixture.Unit.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -41,6 +42,7 @@ public sealed class ResetPostexShipmentTests
         var fixture = new Fixture(status, parent, correctOrder);
         await fixture.RunAsync("ticket-1").Should().ThrowAsync<ConflictDomainException>();
         fixture.Cart.CancelledPostexShipment.Should().BeNull();
+        fixture.Cart.LastEditedByAdminUserId.Should().BeNull();
         fixture.Unit.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -51,6 +53,7 @@ public sealed class ResetPostexShipmentTests
         await fixture.RunAsync(" ticket-1 ")();
         var history = fixture.Cart.CancelledPostexShipment!;
         history.StatusCode.Should().Be(11307);
+        fixture.Cart.LastEditedByAdminUserId.Should().Be(history.ResetBy);
         history.CancellationStatus.Should().Be("PendingCancellationConfirmation");
         history.CancellationRequestNumber.Should().Be("ticket-1");
         fixture.Purchase.MarkShipped("NEW", PhysicalProductPurchase.ManualProvider);
@@ -77,6 +80,7 @@ public sealed class ResetPostexShipmentTests
             Guid.NewGuid(), DateTime.UtcNow);
         await fixture.RunAsync("ticket").Should().ThrowAsync<ConflictDomainException>();
         fixture.Cart.CancelledPostexShipment.Should().BeNull();
+        fixture.Cart.LastEditedByAdminUserId.Should().BeNull();
     }
 
     [Fact]

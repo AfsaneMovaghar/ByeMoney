@@ -767,8 +767,10 @@ public sealed class PhysicalCancellationPostgresTests : IAsyncLifetime
         var operationId = Guid.NewGuid();
         await SendAsync(_buyer.Id.Value, new CancelMyPhysicalOrderCommand(cart.Id, operationId, Reason));
 
+        (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!.LastEditedByAdminUserId.Should().BeNull();
         var first = await SendAsync(_admin.Id.Value, new ResolvePhysicalRestockCommand(operationId));
         var second = await SendAsync(_admin.Id.Value, new ResolvePhysicalRestockCommand(operationId));
+        (await Store.FindAsync(cart.Id, _buyer.Id.Value, default))!.LastEditedByAdminUserId.Should().Be(_admin.Id.Value);
 
         first.IsSuccess.Should().BeTrue();
         (await PendingRestocksForAdminAsync()).Should().BeEmpty();

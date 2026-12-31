@@ -362,6 +362,12 @@ public sealed class PhysicalCancellationService(
         await CreditAsync(
             buyer, plan.Lines[0].Purchase.ScopeId, plan.ShippingRefund, operationId, plan.Lines[0].Purchase.CartId.ToString(), performedBy, reason, ct);
 
+        if (actor == PhysicalCancellationActor.Admin)
+        {
+            await store.RecordLastEditedByAdminAsync(
+                plan.Lines[0].Purchase.CartId, performedBy.Value, DateTime.UtcNow, ct);
+        }
+
         return Result<PhysicalCancellationResponse>.Success(
             Response(rows, plan.Lines.Select(x => x.Purchase).ToArray()));
     }
