@@ -328,6 +328,9 @@ public sealed class ShippingSnapshotTests
             .ReturnsAsync(snapshot);
         deliveryStore.Setup(x => x.GetCartRequestPostexPackagingAsync(cartId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        deliveryStore.Setup(x => x.IsProviderParcelAssignedToAnotherCartAsync(
+                PhysicalProductPurchase.PostexProvider, "P-100", cartId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
         deliveryStore.Setup(x => x.ExecuteLockedAsync(buyerId, cartId, It.IsAny<Func<Task<It.IsAnyType>>>(), It.IsAny<CancellationToken>()));
 
         var repository = new Mock<IRepository<PhysicalProductPurchase, PhysicalProductPurchaseId>>();
@@ -467,6 +470,8 @@ public sealed class ShippingSnapshotTests
             Task.FromResult<IReadOnlyList<PhysicalDeliveryCandidate>>([]);
         public Task<IReadOnlyList<PhysicalDeliveryCandidate>> GetPreparingWithCarrierReferenceAsync(IReadOnlyCollection<string> providers, int limit, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<PhysicalDeliveryCandidate>>([]);
+        public Task<bool> IsProviderParcelAssignedToAnotherCartAsync(string provider, string providerParcelId, Guid cartId, CancellationToken ct) =>
+            inner.IsProviderParcelAssignedToAnotherCartAsync(provider, providerParcelId, cartId, ct);
         public Task<T> ExecuteLockedAsync<T>(Guid buyerId, Guid cartId, Func<Task<T>> work, CancellationToken ct) => work();
         public Task RecordActualCarrierCostAsync(Guid cartId, decimal? actualCostIrr, string? currency, DateTime recordedAtUtc, CancellationToken ct) => Task.CompletedTask;
     }

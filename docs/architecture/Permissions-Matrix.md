@@ -23,9 +23,11 @@
 | ماژول / کنترلر | متد | مسیر (Route) | سطح دسترسی / پالیسی | پرمیژن مورد نیاز |
 | :--- | :--- | :--- | :--- | :--- |
 | AdminAssistedTopUp | `POST` | `/api/admin/topups/assisted` | نیازمند پالیسی `RequireTopUpReview` | `TopUp.Review` |
+| AdminCartOrders | `POST` | `/api/admin/carts/{cartId:guid}/shipments/confirm-postex-refund` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminCartOrders | `POST` | `/api/admin/carts/orders` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminCartOrders | `POST` | `/api/admin/carts/{cartId:guid}/shipments` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminCartOrders | `PUT` | `/api/admin/carts/{cartId:guid}/manual-carrier-cost` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
+| AdminCartOrders | `POST` | `/api/admin/carts/{cartId:guid}/shipments/reset-postex` | نیازمند پالیسی `RequireCoursesManage` | `Courses.Manage` |
 | AdminFinancialReports | `GET` | `/api/admin/reports/physical-order-margins` | نیازمند پالیسی `RequireFinancialReportsView` | `Reports.Financial.View` |
 | AdminFinancialReports | `GET` | `/api/admin/reports/product-sales-lines` | نیازمند پالیسی `RequireFinancialReportsView` | `Reports.Financial.View` |
 | AdminFinancialReports | `GET` | `/api/admin/reports/sales-profit-summary` | نیازمند پالیسی `RequireFinancialReportsView` | `Reports.Financial.View` |

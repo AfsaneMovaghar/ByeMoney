@@ -45,4 +45,6 @@ public sealed record OrderItem(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     decimal? ClosedParcelRefundAmountInNoor = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? ClosedParcelRefundReason = null);
+    string? ClosedParcelRefundReason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    int? CarrierParcelQuantity = null);

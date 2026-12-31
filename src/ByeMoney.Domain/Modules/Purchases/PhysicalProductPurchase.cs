@@ -91,6 +91,8 @@ public class PhysicalProductPurchase : BaseEntity<PhysicalProductPurchaseId>
     public const int DeliveryRetryStatusCode = 11311;
     public const int OthersParentCode = 10;
     public const int CanceledParentCode = 8;
+    public const int CancelledDispatchStatusCode = 11216;
+    public const int CancellationRequestedStatusCode = 11307;
 
     /// <summary>مرسوله برگشتی دارد و هنوز توسط ادمین تعیین‌تکلیف نشده است.</summary>
     public bool HasUnresolvedCarrierReturn => CarrierReturnedAtUtc != null && CarrierReturnResolution == null;
@@ -294,12 +296,20 @@ public class PhysicalProductPurchase : BaseEntity<PhysicalProductPurchaseId>
         var code = NormalizeTrackingCode(trackingCode);
         var provider = NormalizeTrackingProvider(trackingProvider);
 
+
         if (DeliveryStatus == PhysicalDeliveryStatus.Shipped)
         {
             // اصلاح کد فقط با بارکد واقعی؛ کد ستاره‌ای یا خالی کد ذخیره‌شده را عوض نمی‌کند.
             if (trackingCode is not null && !IsUsablePostalTrackingCode(code))
             {
                 throw new DomainException(DomainErrors.PhysicalProductPurchase_TrackingCodeRequired);
+            }
+
+            if (HasCarrierParcel && TrackingProvider == PostexProvider && provider is not null &&
+                (provider != PostexProvider ||
+                 !string.Equals(ProviderParcelId, providerParcelId, StringComparison.Ordinal)))
+            {
+                throw InvalidDeliveryTransition(PhysicalDeliveryStatus.Shipped);
             }
 
             // ارسال دوبارهٔ Shipped فقط کد و منبع را اصلاح می‌کند؛ زمان ارسال و بقیهٔ داده دست نمی‌خورد.
@@ -479,6 +489,29 @@ public class PhysicalProductPurchase : BaseEntity<PhysicalProductPurchaseId>
         CarrierParcelQuantity = null;
         CarrierPaymentPendingSinceUtc = null;
         UpdatedAt = DateTime.UtcNow;
+    }
+
+    public bool CanResetCancelledPostexShipment(string parcelId) =>
+        TrackingProvider == PostexProvider && ProviderParcelId == parcelId &&
+        DeliveryStatus == PhysicalDeliveryStatus.Shipped && DeliveredAtUtc is null &&
+        RemainingQuantity > 0 && CarrierReturnResolution is null &&
+        CarrierAlertCode is null && !HasClosedParcelRefund && ShipmentRequestStartedAtUtc is null;
+
+    public CancelledPostexItem ResetCancelledPostexShipment(string parcelId)
+    {
+        if (!CanResetCancelledPostexShipment(parcelId))
+        {
+            throw InvalidDeliveryTransition(PhysicalDeliveryStatus.Preparing);
+        }
+
+        var snapshot = new CancelledPostexItem(Id.Value, TrackingCode, TrackingUrl, ShippedAtUtc,
+            CarrierReturnedAtUtc, CarrierParcelQuantity);
+        DeliveryStatus = PhysicalDeliveryStatus.Preparing;
+        ShippedAtUtc = null;
+        TrackingCode = null;
+        CarrierReturnedAtUtc = null;
+        ClearCarrierParcelReference();
+        return snapshot;
     }
 
     /// <summary>

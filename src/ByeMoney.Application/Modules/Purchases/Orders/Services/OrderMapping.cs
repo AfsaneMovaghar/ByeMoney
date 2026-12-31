@@ -366,7 +366,8 @@ public static class OrderMapping
             closedParcelRefundStatus,
             closedParcelRefundedAtUtc,
             closedParcelRefundAmount,
-            closedParcelRefundReason);
+            closedParcelRefundReason,
+            includeAdminResolutionDetails ? physical.CarrierParcelQuantity : null);
     }
 
     private static string ResolveClosedParcelRefundStatus(
@@ -414,6 +415,7 @@ public static class OrderMapping
                 CarrierAlertResolvedAtUtc = null,
                 CarrierAlertResolvedByExternalUserId = null,
                 ProviderParcelId = null,
+                CarrierParcelQuantity = null,
                 ClosedParcelRefundStatus = item.ClosedParcelRefundedAtUtc.HasValue
                     ? ClosedParcelRefundStatuses.Refunded
                     : ClosedParcelRefundStatuses.None,

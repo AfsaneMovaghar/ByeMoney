@@ -18,6 +18,22 @@ namespace ByeMoney.UnitTests;
 public sealed class PhysicalDeliverySyncTests
 {
     [Fact]
+    public async Task DelayedPostexResultCannotDeliverNewManualShipment()
+    {
+        var purchase = CreateShipped(PhysicalProductPurchase.PostexProvider, "12345");
+        var candidate = CandidateFor(purchase);
+        purchase.ResetCancelledPostexShipment("12345");
+        purchase.MarkShipped("NEW", PhysicalProductPurchase.ManualProvider);
+        var store = new FakeStore(candidate);
+        var repository = new FakeRepository(purchase);
+        var client = new FakeTrackingClient(PhysicalProductPurchase.PostexProvider, TrackingOutcome.Delivered);
+
+        (await CreateService(store, repository, client).SyncExternalAsync(CancellationToken.None)).Should().Be(0);
+        purchase.DeliveryStatus.Should().Be(PhysicalDeliveryStatus.Shipped);
+        purchase.TrackingCode.Should().Be("NEW");
+    }
+
+    [Fact]
     public async Task DeliveredItemIsMarkedDeliveredThroughItsProviderClient()
     {
         var purchase = CreateShipped(PhysicalProductPurchase.PostexProvider, "12345");
@@ -423,9 +439,15 @@ public sealed class PhysicalDeliverySyncTests
         FakeStore store,
         FakeRepository repository,
         PhysicalDeliverySettings settings,
-        params ITrackingProviderClient[] clients) =>
-        new(store, repository, repository, clients, settings,
+        params ITrackingProviderClient[] clients)
+    {
+        if (store.Purchases.Count == 0)
+        {
+            store.Purchases = repository.Purchases;
+        }
+        return new(store, repository, repository, clients, settings,
             NullLogger<PhysicalDeliverySyncService>.Instance);
+    }
 
     private static PhysicalProductPurchase CreateShipped(string provider, string? reference)
     {
@@ -474,11 +496,11 @@ public sealed class PhysicalDeliverySyncTests
         public Task<PhysicalPurchaseOwner?> FindCartOwnerAsync(Guid cartId, CancellationToken ct) =>
             Task.FromResult<PhysicalPurchaseOwner?>(null);
 
-        public IReadOnlyList<PhysicalProductPurchase> Purchases { get; init; } = [];
+        public IReadOnlyList<PhysicalProductPurchase> Purchases { get; set; } = [];
 
         public Task<IReadOnlyList<PhysicalProductPurchase>> GetPurchasesAsync(
             Guid cartId, CancellationToken ct) =>
-            Task.FromResult(Purchases);
+            Task.FromResult<IReadOnlyList<PhysicalProductPurchase>>(Purchases.Where(p => p.CartId == cartId).ToArray());
 
         public Task<ShippingAddress?> GetCartShippingAddressAsync(Guid cartId, CancellationToken ct) =>
             Task.FromResult<ShippingAddress?>(null);
@@ -519,6 +541,7 @@ public sealed class PhysicalDeliverySyncTests
         private readonly Dictionary<Guid, PhysicalProductPurchase> items =
             purchases.ToDictionary(purchase => purchase.Id.Value);
 
+        public IReadOnlyList<PhysicalProductPurchase> Purchases => items.Values.ToArray();
         public int SavedCount { get; private set; }
 
         public Task<int> SaveChangesAsync(CancellationToken ct = default)

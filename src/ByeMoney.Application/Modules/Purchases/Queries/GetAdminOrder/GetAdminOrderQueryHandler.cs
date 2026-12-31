@@ -63,7 +63,7 @@ public sealed class GetAdminOrderQueryHandler(
             row.GatewayTopUps?.Select(t => new AdminOrderGatewayTopUp(t.Id.Value, t.ClientReferenceCode,
                 t.BankReferenceNumber, t.Status.ToString(), t.AmountNoor, t.CreatedAtUtc,
                 t.ConfirmedAtUtc, t.GatewayResultKind, t.ReviewReasonCode, t.CheckoutBatchId.HasValue)).ToArray(),
-            paymentBreakdown);
+            paymentBreakdown, cart?.CancelledPostexShipment);
     }
 
     private static OrderShippingAddress? MapShippingAddress(Cart? cart)

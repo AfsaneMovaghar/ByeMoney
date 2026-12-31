@@ -32,6 +32,7 @@
   <data name="ShipmentIdempotencyKeyRequired" xml:space="preserve"><value>کلید یکتای مرسوله خالی است.</value></data>
   <data name="ShipmentCreateHttpFailed" xml:space="preserve"><value>ثبت مرسوله ناموفق بود ({0}).</value></data>
   <data name="ShipmentReferenceMissing" xml:space="preserve"><value>مرسوله ثبت شد ولی شناسهٔ ارجاع از واسط خوانده نشد.</value></data>
+  <data name="ShipmentParcelAlreadyAssigned" xml:space="preserve"><value>شناسهٔ مرسولهٔ برگردانده‌شده از واسط پستی پیش‌تر به سفارش دیگری متصل شده است و برای جلوگیری از تداخل ثبت نشد.</value></data>
   <data name="ShipmentRejectedByCarrier" xml:space="preserve"><value>ثبت مرسوله توسط واسط رد شد.</value></data>
   <data name="ShipmentCityNotFound" xml:space="preserve"><value>شهر تحویل در جدول محل یافت نشد و مرسوله ساخته نشد.</value></data>
   <data name="ShipmentCityUnavailable" xml:space="preserve"><value>خواندن شهر تحویل ناموفق بود و مرسوله ساخته نشد.</value></data>
@@ -66,4 +67,7 @@
   <data name="ManualCarrierCostNotAllowed" xml:space="preserve">
     <value>ثبت هزینهٔ دستی فقط برای سفارش ارسال‌شده با روش دستی امکان‌پذیر است.</value>
   </data>
+  <data name="PostexShipmentResetNotAllowed" xml:space="preserve"><value>اصلاح ارسال پستکس برای وضعیت فعلی سفارش مجاز نیست.</value></data>
+  <data name="PostexShipmentCancellationUnconfirmed" xml:space="preserve"><value>لغو قطعی مرسولهٔ همین سفارش در پستکس تأیید نشد. پس از تأیید لغو دوباره تلاش کنید.</value></data>
+  <data name="PostexShipmentCancellationRequestRequired" xml:space="preserve"><value>لغو در انتظار تأیید پستکس است؛ شماره درخواست یا تیکت لغو را ثبت کنید.</value></data>
 </root>

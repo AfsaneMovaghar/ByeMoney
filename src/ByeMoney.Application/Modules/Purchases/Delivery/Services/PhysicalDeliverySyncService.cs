@@ -283,6 +283,7 @@ public sealed class PhysicalDeliverySyncService(
                     new PhysicalProductPurchaseId(candidate.PurchaseId), ct);
                 if (purchase is null ||
                     purchase.DeliveryStatus != PhysicalDeliveryStatus.Shipped ||
+                    purchase.ShippedAtUtc != candidate.ShippedAtUtc ||
                     purchase.CarrierReturnedAtUtc.HasValue ||
                     purchase.ExcludedFromAutomaticDeliveryByAlert ||
                     purchase.HasClosedParcelRefund)
@@ -524,10 +525,7 @@ public sealed class PhysicalDeliverySyncService(
                 .Where(purchase => string.Equals(
                     purchase.ProviderParcelId, sample.ProviderParcelId, StringComparison.Ordinal))
                 .ToList();
-            if (mates.Count > 0)
-            {
-                return mates;
-            }
+            return mates.Where(purchase => purchase.TrackingProvider == sample.TrackingProvider).ToList();
         }
 
         var loaded = new List<PhysicalProductPurchase>();
@@ -535,7 +533,11 @@ public sealed class PhysicalDeliverySyncService(
         {
             var purchase = await repository.GetByIdAsync(
                 new PhysicalProductPurchaseId(candidate.PurchaseId), ct);
-            if (purchase is not null)
+            if (purchase is not null &&
+                purchase.TrackingProvider == candidate.TrackingProvider &&
+                purchase.ProviderParcelId == candidate.ProviderParcelId &&
+                purchase.TrackingCode == candidate.TrackingCode &&
+                purchase.ShippedAtUtc == candidate.ShippedAtUtc)
             {
                 loaded.Add(purchase);
             }

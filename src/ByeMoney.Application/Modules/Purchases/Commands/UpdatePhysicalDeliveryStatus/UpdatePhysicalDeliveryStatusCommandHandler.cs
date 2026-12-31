@@ -46,7 +46,19 @@ public sealed class UpdatePhysicalDeliveryStatusCommandHandler(
 
             if (request.Status == nameof(PhysicalDeliveryStatus.Shipped))
             {
-                purchase.MarkShipped(request.TrackingCode, request.TrackingProvider, request.ProviderParcelId);
+                var provider = request.TrackingProvider;
+                if ((await deliveryStore.GetCartForUpdateAsync(owner.CartId, ct))?.CancelledPostexShipment is not null)
+                {
+                    if (!string.IsNullOrWhiteSpace(provider) &&
+                        !string.Equals(provider.Trim(), PhysicalProductPurchase.ManualProvider, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new ConflictDomainException(OrderErrors.PostexShipmentResetNotAllowed);
+                    }
+
+                    provider = PhysicalProductPurchase.ManualProvider;
+                }
+
+                purchase.MarkShipped(request.TrackingCode, provider, request.ProviderParcelId);
             }
             else
             {

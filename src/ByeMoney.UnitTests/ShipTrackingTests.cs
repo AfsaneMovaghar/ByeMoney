@@ -16,6 +16,47 @@ namespace ByeMoney.UnitTests;
 public sealed class ShipTrackingTests
 {
     [Fact]
+    public void CancelledPostexResetPreservesSnapshotAndAllowsNewManualDispatch()
+    {
+        var purchase = CreatePhysical();
+        purchase.MarkShipped("OLD", PhysicalProductPurchase.PostexProvider, "12345");
+        purchase.MarkCarrierReturned(DateTime.UtcNow);
+        var oldShippedAt = purchase.ShippedAtUtc;
+
+        var bypass = () => purchase.MarkShipped("NEW", PhysicalProductPurchase.ManualProvider);
+        bypass.Should().Throw<DomainException>();
+        var snapshot = purchase.ResetCancelledPostexShipment("12345");
+
+        snapshot.TrackingCode.Should().Be("OLD");
+        snapshot.ShippedAtUtc.Should().Be(oldShippedAt);
+        snapshot.CarrierReturnedAtUtc.Should().NotBeNull();
+        purchase.DeliveryStatus.Should().Be(PhysicalDeliveryStatus.Preparing);
+        purchase.ProviderParcelId.Should().BeNull();
+        purchase.TrackingCode.Should().BeNull();
+        purchase.CarrierReturnedAtUtc.Should().BeNull();
+        purchase.ShippedAtUtc.Should().BeNull();
+
+        purchase.MarkShipped("NEW", PhysicalProductPurchase.ManualProvider);
+        purchase.TrackingCode.Should().Be("NEW");
+        purchase.TrackingProvider.Should().Be(PhysicalProductPurchase.ManualProvider);
+        purchase.ShippedAtUtc.Should().NotBeNull();
+        purchase.CanResetCancelledPostexShipment("12345").Should().BeFalse();
+    }
+
+    [Fact]
+    public void DamagedOrDeliveredParcelCannotBeReset()
+    {
+        var purchase = CreatePhysical();
+        purchase.MarkShipped("OLD", PhysicalProductPurchase.PostexProvider, "12345");
+        purchase.MarkCarrierAlert(PhysicalProductPurchase.DamagedParcelStatusCode, DateTime.UtcNow);
+        purchase.CanResetCancelledPostexShipment("12345").Should().BeFalse();
+        var other = CreatePhysical();
+        other.MarkShipped("OLD", PhysicalProductPurchase.PostexProvider, "12345");
+        other.MarkDelivered();
+        other.CanResetCancelledPostexShipment("12345").Should().BeFalse();
+    }
+
+    [Fact]
     public void MarkShippedStoresTrackingCodeAndPostexParcel()
     {
         var purchase = CreatePhysical();

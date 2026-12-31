@@ -14,6 +14,35 @@ namespace ByeMoney.UnitTests;
 public sealed class CreatePhysicalShipmentTests
 {
     [Fact]
+    public async Task RejectsParcelAlreadyAssignedToAnotherCartWithoutMutatingNewCart()
+    {
+        var purchase = CreatePreparing();
+        var store = new FakeDeliveryStore(purchase, SampleAddress())
+        {
+            AssignedParcels = [(PhysicalProductPurchase.PostexProvider, "1022041433569", Guid.NewGuid())]
+        };
+        var repository = new FakeRepository(purchase);
+        var client = new FakeShipmentClient(PhysicalProductPurchase.PostexProvider)
+        {
+            Result = new ShipmentCreateResult(
+                ShipmentCreateOutcome.Created, "1022041433569", "210160528400173120576147")
+        };
+
+        var act = () => new CreatePhysicalShipmentCommandHandler(
+            repository, store, [client], repository)
+            .Handle(new CreatePhysicalShipmentCommand(purchase.CartId), CancellationToken.None);
+
+        await act.Should().ThrowAsync<ConflictDomainException>()
+            .WithMessage(OrderErrors.ShipmentParcelAlreadyAssigned);
+        purchase.DeliveryStatus.Should().Be(PhysicalDeliveryStatus.Preparing);
+        purchase.ProviderParcelId.Should().BeNull();
+        purchase.TrackingCode.Should().BeNull();
+        purchase.TrackingProvider.Should().BeNull();
+        purchase.ShippedAtUtc.Should().BeNull();
+        purchase.ShipmentRequestStartedAtUtc.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task CreatesParcelAndMarksShippedThroughProviderPort()
     {
         var purchase = CreatePreparing();
@@ -786,6 +815,15 @@ public sealed class CreatePhysicalShipmentTests
         public Task<IReadOnlyList<PhysicalDeliveryCandidate>> GetPreparingWithCarrierReferenceAsync(
             IReadOnlyCollection<string> providers, int limit, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<PhysicalDeliveryCandidate>>([]);
+
+        public IReadOnlyList<(string Provider, string ParcelId, Guid CartId)> AssignedParcels { get; init; } = [];
+
+        public Task<bool> IsProviderParcelAssignedToAnotherCartAsync(
+            string provider, string providerParcelId, Guid cartId, CancellationToken ct) =>
+            Task.FromResult(AssignedParcels.Any(x =>
+                x.CartId != cartId &&
+                string.Equals(x.Provider, provider, StringComparison.Ordinal) &&
+                string.Equals(x.ParcelId, providerParcelId, StringComparison.Ordinal)));
 
         private readonly SemaphoreSlim _gate = new(1, 1);
 

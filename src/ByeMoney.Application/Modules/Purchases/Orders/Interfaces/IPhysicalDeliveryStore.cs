@@ -14,6 +14,8 @@ public interface IPhysicalDeliveryStore
     /// <summary>مالک سبد؛ برای تأیید دریافت خریدار روی کل سفارش (سطح سبد) لازم است.</summary>
     Task<PhysicalPurchaseOwner?> FindCartOwnerAsync(Guid cartId, CancellationToken ct);
 
+    Task<Cart?> GetCartForUpdateAsync(Guid cartId, CancellationToken ct) => Task.FromResult<Cart?>(null);
+
     /// <summary>همهٔ اقلام کالای فیزیکی یک سبد، همراه برای تغییر وضعیت (tracked).</summary>
     Task<IReadOnlyList<PhysicalProductPurchase>> GetPurchasesAsync(Guid cartId, CancellationToken ct);
 
@@ -60,6 +62,16 @@ public interface IPhysicalDeliveryStore
     /// </summary>
     Task<IReadOnlyList<PhysicalDeliveryCandidate>> GetPreparingWithCarrierReferenceAsync(
         IReadOnlyCollection<string> providers, int limit, CancellationToken ct);
+
+    /// <summary>
+    /// بررسی می‌کند که شناسهٔ مرسولهٔ یک واسط پستی قبلاً به سبد دیگری متصل نشده باشد.
+    /// </summary>
+    Task<bool> IsProviderParcelAssignedToAnotherCartAsync(
+        string provider, string providerParcelId, Guid cartId, CancellationToken ct) =>
+        Task.FromResult(false);
+
+    Task<bool> HasSettledOrderAsync(Guid cartId, IReadOnlyCollection<Guid> purchaseIds, CancellationToken ct) =>
+        Task.FromResult(false);
 
     Task<T> ExecuteLockedAsync<T>(Guid buyerId, Guid cartId, Func<Task<T>> work, CancellationToken ct);
 

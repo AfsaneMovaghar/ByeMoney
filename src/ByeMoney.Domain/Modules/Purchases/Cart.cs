@@ -46,6 +46,60 @@ public sealed class Cart
     public decimal? ActualCarrierCostIrr { get; private set; }
     public string? ActualCarrierCostCurrency { get; private set; }
     public DateTime? ActualCarrierCostRecordedAtUtc { get; private set; }
+    public CancelledPostexShipment? CancelledPostexShipment { get; private set; }
+    public string? CancelledPostexParcelId { get; private set; }
+
+    public void ArchiveCancelledPostexShipment(CancelledPostexShipment shipment)
+    {
+        if (CancelledPostexShipment is not null || Status != CartStatus.Paid)
+        {
+            throw new InvalidOperationException("Invalid shipment reset state.");
+        }
+
+        CancelledPostexParcelId = shipment.ParcelId;
+        UpdatedAtUtc = shipment.ResetAtUtc;
+        CancelledPostexShipment = shipment with
+        {
+            CostIrr = ActualCarrierCostIrr ?? shipment.CostIrr,
+            Currency = ActualCarrierCostCurrency ?? shipment.Currency,
+            CostRecordedAtUtc = ActualCarrierCostRecordedAtUtc ?? shipment.CostRecordedAtUtc
+        };
+        ActualCarrierCostIrr = null;
+        ActualCarrierCostCurrency = null;
+        ActualCarrierCostRecordedAtUtc = null;
+    }
+
+    public void ConfirmPostexCancellation(Guid actor, DateTime now)
+    {
+        if (CancelledPostexShipment is not { IsCancellationConfirmed: false, StatusCode: PhysicalProductPurchase.CancellationRequestedStatusCode,
+                ParentCode: PhysicalProductPurchase.CanceledParentCode })
+        {
+            throw new InvalidOperationException("Invalid shipment cancellation state.");
+        }
+
+        UpdatedAtUtc = now;
+        CancelledPostexShipment = CancelledPostexShipment with
+        {
+            CancellationConfirmedAtUtc = now,
+            CancellationConfirmedBy = actor
+        };
+    }
+
+    public void ConfirmCancelledPostexRefund(Guid actor, string evidence, DateTime now)
+    {
+        if (CancelledPostexShipment is not { IsCancellationConfirmed: true } || CancelledPostexShipment.RefundConfirmedAtUtc.HasValue)
+        {
+            throw new InvalidOperationException("Invalid shipment refund state.");
+        }
+
+        UpdatedAtUtc = now;
+        CancelledPostexShipment = CancelledPostexShipment with
+        {
+            RefundConfirmedAtUtc = now,
+            RefundConfirmedBy = actor,
+            RefundEvidence = evidence
+        };
+    }
     public string? ShippingRuleLabel { get; private set; }
 
     /// <summary>

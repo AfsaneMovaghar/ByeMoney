@@ -133,7 +133,8 @@ public sealed class OrderSettlementStore(ApplicationDbContext db) : IOrderSettle
         await db.Set<PhysicalProductPurchase>().AnyAsync(x =>
             cartIds.Contains(x.CartId) &&
             x.CancelledQuantity < x.Quantity &&
-            (x.ClosedParcelRefundedAtUtc != null ||
+            (x.DeliveryStatus == PhysicalDeliveryStatus.Preparing ||
+             x.ClosedParcelRefundedAtUtc != null ||
              (x.CarrierReturnedAtUtc != null && x.CarrierReturnResolution != CarrierReturnResolution.DeliveryConfirmed) ||
              (x.CarrierAlertCode != null && x.CarrierAlertResolution != CarrierReturnResolution.DeliveryConfirmed)), ct);
 

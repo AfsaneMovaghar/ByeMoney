@@ -648,6 +648,9 @@ public sealed class PostexShipmentCityCodeTests
     [Theory]
     [InlineData("""{"order_no":55004,"result":[{"isSuccess":true,"data":{"parcel_no":1022041433569,"custom_order_no":"BM-OTHER"}}]}""", "customOrderNo=BM-OTHER")]
     [InlineData("""{"order_no":55005,"result":[{"isSuccess":true,"data":{"parcel_no":1022041433569}}]}""", "parcelNo=1022041433569")]
+    [InlineData("""{"order_no":55006,"result":[{"isSuccess":true,"data":{"parcel_no":1022041433569,"custom_order_no":null}}]}""", "customOrderNo=null")]
+    [InlineData("""{"order_no":55007,"result":[{"isSuccess":true,"data":{"parcel_no":1022041433569,"custom_order_no":"   "}}]}""", "customOrderNo=empty")]
+    [InlineData("""{"order_no":55008,"result":[{"isSuccess":true,"data":{"custom_order_no":"BM-OTHER","parcel":{"parcelNo":"1022041433569","custom_order_no":"BM-1"}}}]}""", "customOrderNo=BM-OTHER")]
     public async Task BulkHttp200ResultDataWithMismatchedOrMissingCustomOrderNoIsRejected(
         string bulkBody,
         string expectedLogToken)

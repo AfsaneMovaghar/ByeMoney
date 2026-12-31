@@ -219,6 +219,9 @@ public sealed class OrderNotificationPublisherTests
 
         item1.MarkShipped("1111111111", "postex", "parcel-1");
         item2.MarkShipped("2222222222", "postex", "parcel-2");
+        var oldShippedAt = DateTime.UtcNow.AddDays(-20);
+        typeof(PhysicalProductPurchase).GetProperty(nameof(PhysicalProductPurchase.ShippedAtUtc))!.SetValue(item1, oldShippedAt);
+        typeof(PhysicalProductPurchase).GetProperty(nameof(PhysicalProductPurchase.ShippedAtUtc))!.SetValue(item2, oldShippedAt);
 
         var owner = new PhysicalPurchaseOwner(buyerId.Value, cartId);
 
@@ -280,6 +283,9 @@ public sealed class OrderNotificationPublisherTests
             cartId, buyerId, "prod-2", "کتاب ۲", 1, 100m, 100m, FinancialScope.TarheElahi);
         item1.MarkShipped("1111111111", "postex", "parcel-1");
         item2.MarkShipped("2222222222", "postex", "parcel-2");
+        var oldShippedAt = DateTime.UtcNow.AddDays(-20);
+        typeof(PhysicalProductPurchase).GetProperty(nameof(PhysicalProductPurchase.ShippedAtUtc))!.SetValue(item1, oldShippedAt);
+        typeof(PhysicalProductPurchase).GetProperty(nameof(PhysicalProductPurchase.ShippedAtUtc))!.SetValue(item2, oldShippedAt);
 
         var repo = new Mock<IRepository<PhysicalProductPurchase, PhysicalProductPurchaseId>>();
         repo.Setup(x => x.GetByIdAsync(item1.Id, It.IsAny<CancellationToken>())).ReturnsAsync(item1);
@@ -289,8 +295,8 @@ public sealed class OrderNotificationPublisherTests
         store.Setup(x => x.GetShippedAsync(
                 It.IsAny<DateTime>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<int>(), true, It.IsAny<CancellationToken>()))
             .ReturnsAsync([
-                new PhysicalDeliveryCandidate(item1.Id.Value, buyerId.Value, cartId, "1111111111", "postex", "parcel-1", DateTime.UtcNow.AddDays(-20)),
-                new PhysicalDeliveryCandidate(item2.Id.Value, buyerId.Value, cartId, "2222222222", "postex", "parcel-2", DateTime.UtcNow.AddDays(-20)),
+                new PhysicalDeliveryCandidate(item1.Id.Value, buyerId.Value, cartId, "1111111111", "postex", "parcel-1", oldShippedAt),
+                new PhysicalDeliveryCandidate(item2.Id.Value, buyerId.Value, cartId, "2222222222", "postex", "parcel-2", oldShippedAt),
             ]);
         store.Setup(x => x.GetPurchasesAsync(cartId, It.IsAny<CancellationToken>()))
             .ReturnsAsync([item1, item2]);

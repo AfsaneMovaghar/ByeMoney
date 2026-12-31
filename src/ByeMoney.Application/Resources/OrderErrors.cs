@@ -39,6 +39,7 @@ public static class OrderErrors
     public static string ShipmentIdempotencyKeyRequired => Get(nameof(ShipmentIdempotencyKeyRequired));
     public static string ShipmentCreateHttpFailed => Get(nameof(ShipmentCreateHttpFailed));
     public static string ShipmentReferenceMissing => Get(nameof(ShipmentReferenceMissing));
+    public static string ShipmentParcelAlreadyAssigned => Get(nameof(ShipmentParcelAlreadyAssigned));
     public static string ShipmentRejectedByCarrier => Get(nameof(ShipmentRejectedByCarrier));
     public static string ShipmentCityNotFound => Get(nameof(ShipmentCityNotFound));
     public static string ShipmentCityUnavailable => Get(nameof(ShipmentCityUnavailable));
@@ -68,6 +69,9 @@ public static class OrderErrors
     public static string CarrierAlert_NotAlerted => Get(nameof(CarrierAlert_NotAlerted));
     public static string CarrierAlert_ResolutionConflict => Get(nameof(CarrierAlert_ResolutionConflict));
 
+    public static string PostexShipmentResetNotAllowed => Get(nameof(PostexShipmentResetNotAllowed));
+    public static string PostexShipmentCancellationUnconfirmed => Get(nameof(PostexShipmentCancellationUnconfirmed));
+    public static string PostexShipmentCancellationRequestRequired => Get(nameof(PostexShipmentCancellationRequestRequired));
     private static string Get(string name) => Resources.GetString(name)
         ?? throw new MissingManifestResourceException(name);
 }

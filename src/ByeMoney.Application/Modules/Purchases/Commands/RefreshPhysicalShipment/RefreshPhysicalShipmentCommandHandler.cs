@@ -49,6 +49,8 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
         }
 
         // کلید ساخت، شناسهٔ سبد است؛ خواندن واسط بدون تراکنش و قفل.
+        var expectedParcelId = purchase.ProviderParcelId;
+        var expectedProvider = purchase.TrackingProvider;
         var result = await client.GetParcelAsync(IdempotencyKey(purchase), ct);
 
         var scopeId = string.Empty;
@@ -56,7 +58,9 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
         {
             var locked = await LoadAsync(request.PurchaseId, ct);
             scopeId = locked.ScopeId;
-            if (locked.DeliveryStatus != PhysicalDeliveryStatus.Preparing || !locked.HasCarrierParcel)
+            if (locked.DeliveryStatus != PhysicalDeliveryStatus.Preparing || !locked.HasCarrierParcel ||
+                locked.ProviderParcelId != expectedParcelId || locked.TrackingProvider != expectedProvider ||
+                (await deliveryStore.GetCartForUpdateAsync(owner.CartId, ct))?.CancelledPostexShipment is not null)
             {
                 throw new DomainException(OrderErrors.ShipmentRefreshNotAllowed);
             }

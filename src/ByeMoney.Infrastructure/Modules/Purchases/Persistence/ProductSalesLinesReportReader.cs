@@ -96,6 +96,7 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
                 x.c.PackagingAmountInNoor,
                 x.c.EstimatedCarrierCostIrr,
                 x.c.ActualCarrierCostIrr,
+                x.c.CancelledPostexShipment,
                 x.c.ActualCarrierCostCurrency,
                 FinancialStatus = x.pp.LedgerTransactionId.HasValue ? "Paid" : "Pending",
                 DeliveryStatus = x.pp.DeliveryStatus.ToString(),
@@ -162,7 +163,9 @@ public sealed class ProductSalesLinesReportReader(ApplicationDbContext db) : IPr
                 profit.MissingComponents,
                 profit.NetItemDiscountInNoor,
                 profit.ProductProfitInNoor,
-                x.ExternalParentId);
+                x.ExternalParentId,
+                x.CancelledPostexShipment?.CostIrr,
+                x.CancelledPostexShipment is null ? null : x.CancelledPostexShipment.RefundConfirmedAtUtc.HasValue);
         }).ToList();
 
         return new PurchasePage<ProductSalesLineReportItem>(items, page, pageSize, totalCount);

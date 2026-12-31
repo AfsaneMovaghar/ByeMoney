@@ -186,6 +186,11 @@ public sealed class CreatePhysicalShipmentCommandHandler(
         await deliveryStore.ExecuteLockedAsync(owner.BuyerId, cartId, async () =>
         {
             var active = ActiveItems(await deliveryStore.GetPurchasesAsync(cartId, ct));
+            var cart = await deliveryStore.GetCartForUpdateAsync(cartId, ct);
+            if (cart?.CancelledPostexShipment is not null)
+            {
+                throw new ConflictDomainException(OrderErrors.PostexShipmentResetNotAllowed);
+            }
             EnsureShippable(active);
             var parcel = CartShipmentParcel.Build(cartId, active, boxTypeId);
 
@@ -255,10 +260,22 @@ public sealed class CreatePhysicalShipmentCommandHandler(
         CancellationToken ct) =>
         await deliveryStore.ExecuteLockedAsync(owner.BuyerId, cartId, async () =>
         {
-            var parcelId = createResult.ProviderParcelId;
+            var cart = await deliveryStore.GetCartForUpdateAsync(cartId, ct);
+            if (cart?.CancelledPostexShipment is not null)
+            {
+                throw new ConflictDomainException(OrderErrors.PostexShipmentResetNotAllowed);
+            }
+
+            var parcelId = createResult.ProviderParcelId?.Trim();
             if (string.IsNullOrWhiteSpace(parcelId))
             {
                 throw new DomainException(OrderErrors.ShipmentOutcomeUnknown);
+            }
+
+            if (await deliveryStore.IsProviderParcelAssignedToAnotherCartAsync(
+                    client.Provider, parcelId, cartId, ct))
+            {
+                throw new ConflictDomainException(OrderErrors.ShipmentParcelAlreadyAssigned);
             }
 
             var purchases = await deliveryStore.GetPurchasesAsync(cartId, ct);

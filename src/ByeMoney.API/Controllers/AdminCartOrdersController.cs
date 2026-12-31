@@ -4,6 +4,7 @@ using ByeMoney.Application.Modules.Purchases.Carts.DTOs;
 using ByeMoney.Application.Modules.Purchases.Commands.AdminCartOrder;
 using ByeMoney.Application.Modules.Purchases.Commands.CreatePhysicalShipment;
 using ByeMoney.Application.Modules.Purchases.Commands.RecordManualCarrierCost;
+using ByeMoney.Application.Modules.Purchases.Commands.ResetPostexShipment;
 using ByeMoney.Domain.Modules.Identity.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -58,6 +59,33 @@ public sealed class AdminCartOrdersController(ISender sender) : ControllerBase
         return Ok(await sender.Send(
             new CreatePhysicalShipmentCommand(
                 cartId, request?.Provider, request?.BoxTypeId), ct));
+    }
+
+    public sealed record ResetPostexShipmentRequest(string ParcelId, string Reason, bool NeverHandedOver,
+        string? CancellationRequestNumber = null);
+    public sealed record ConfirmPostexCancellationRequest(string ParcelId);
+    public sealed record ConfirmPostexRefundRequest(string Evidence);
+
+    [HttpPost("{cartId:guid}/shipments/reset-postex")]
+    public async Task<IActionResult> ResetPostexShipment(Guid cartId, ResetPostexShipmentRequest request, CancellationToken ct)
+    {
+        await sender.Send(new ResetPostexShipmentCommand(cartId, request.ParcelId, request.Reason,
+            request.NeverHandedOver, request.CancellationRequestNumber), ct);
+        return NoContent();
+    }
+
+    [HttpPost("{cartId:guid}/shipments/confirm-postex-cancellation")]
+    public async Task<IActionResult> ConfirmPostexCancellation(Guid cartId, ConfirmPostexCancellationRequest request, CancellationToken ct)
+    {
+        await sender.Send(new ConfirmPostexCancellationCommand(cartId, request.ParcelId), ct);
+        return NoContent();
+    }
+
+    [HttpPost("{cartId:guid}/shipments/confirm-postex-refund")]
+    public async Task<IActionResult> ConfirmPostexRefund(Guid cartId, ConfirmPostexRefundRequest request, CancellationToken ct)
+    {
+        await sender.Send(new ConfirmPostexRefundCommand(cartId, request.Evidence), ct);
+        return NoContent();
     }
 
     /// <summary>ثبت یا اصلاح هزینهٔ واقعی ارسال دستی در سطح سبد.</summary>

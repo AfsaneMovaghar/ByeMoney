@@ -575,7 +575,7 @@ public sealed class PostexShipmentClient(
             ErrorMessage: unpaid ? OrderErrors.ShipmentPaymentPending : null,
             TrackingUrl: PostexStatusParser.ReadHttpsTrackingUrl(root),
             ActualCarrierCostIrr: actualCarrierCostIrr,
-            ActualCarrierCostCurrency: actualCarrierCostCurrency);
+            ActualCarrierCostCurrency: actualCarrierCostCurrency, CustomOrderNo: ReadCustomOrderNo(root));
     }
 
     private static ShipmentCreateResult? TryParseBulkCreatedParcel(string body, string expectedCustomOrderNo)
@@ -619,8 +619,7 @@ public sealed class PostexShipmentClient(
 
                 if (TryGetPropertyIgnoreCase(data, "parcel", out var nestedParcel) &&
                     nestedParcel.ValueKind == JsonValueKind.Object &&
-                    (MatchesCustomOrderNo(nestedParcel, expectedCustomOrderNo) ||
-                        MatchesCustomOrderNo(data, expectedCustomOrderNo)))
+                    CanAcceptNestedParcel(data, nestedParcel, expectedCustomOrderNo))
                 {
                     var parsed = ParseParcelElement(nestedParcel);
                     if (parsed is not null)
@@ -640,11 +639,35 @@ public sealed class PostexShipmentClient(
 
     private static bool MatchesCustomOrderNo(JsonElement element, string expectedCustomOrderNo)
     {
-        var returned = ReadStringIgnoreCase(element, "custom_order_no")
-            ?? ReadStringIgnoreCase(element, "customOrderNo");
+        var returned = ReadCustomOrderNo(element);
         return !string.IsNullOrWhiteSpace(returned) &&
             string.Equals(returned, expectedCustomOrderNo, StringComparison.Ordinal);
     }
+
+    private static bool CanAcceptNestedParcel(
+        JsonElement data, JsonElement nestedParcel, string expectedCustomOrderNo)
+    {
+        var dataCustomOrderNo = ReadCustomOrderNo(data);
+        var nestedCustomOrderNo = ReadCustomOrderNo(nestedParcel);
+
+        if (dataCustomOrderNo is not null &&
+            !string.Equals(dataCustomOrderNo, expectedCustomOrderNo, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (nestedCustomOrderNo is not null &&
+            !string.Equals(nestedCustomOrderNo, expectedCustomOrderNo, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return dataCustomOrderNo is not null || nestedCustomOrderNo is not null;
+    }
+
+    private static string? ReadCustomOrderNo(JsonElement element) =>
+        ReadStringIgnoreCase(element, "custom_order_no")
+            ?? ReadStringIgnoreCase(element, "customOrderNo");
 
     private static (decimal? AmountIrr, string? Currency) ReadActualCarrierCost(JsonElement root)
     {
@@ -995,10 +1018,7 @@ public sealed class PostexShipmentClient(
                         var parcelNoInfo = TryReadParcelNo(data, out var parsedParcelNo)
                             ? $"; parcelNo={parsedParcelNo}"
                             : string.Empty;
-                        var customOrderNoInfo = TryReadSafeId(data, "custom_order_no", out var returnedCustomOrderNo) ||
-                            TryReadSafeId(data, "customOrderNo", out returnedCustomOrderNo)
-                            ? $"; customOrderNo={returnedCustomOrderNo}"
-                            : string.Empty;
+                        var customOrderNoInfo = FormatSafeCustomOrderNo(data);
                         dataInfo = $"; dataType=Object; dataKeys=[{dataKeys}]{parcelNoInfo}{customOrderNoInfo}";
                     }
                     else if (data.ValueKind == JsonValueKind.Array)
@@ -1027,6 +1047,40 @@ public sealed class PostexShipmentClient(
         }
     }
 
+    private static string FormatSafeCustomOrderNo(JsonElement element)
+    {
+        if (!TryGetPropertyIgnoreCase(element, "custom_order_no", out var prop) &&
+            !TryGetPropertyIgnoreCase(element, "customOrderNo", out prop))
+        {
+            return string.Empty;
+        }
+
+        if (prop.ValueKind == JsonValueKind.Null)
+        {
+            return "; customOrderNo=null";
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var number))
+        {
+            return $"; customOrderNo={number.ToString(CultureInfo.InvariantCulture)}";
+        }
+
+        if (prop.ValueKind == JsonValueKind.String)
+        {
+            var raw = prop.GetString()?.Trim();
+            if (string.IsNullOrEmpty(raw))
+            {
+                return "; customOrderNo=empty";
+            }
+
+            return IsSafeId(raw)
+                ? $"; customOrderNo={raw}"
+                : $"; customOrderNo=unprintable(len={raw.Length})";
+        }
+
+        return $"; customOrderNo=type:{prop.ValueKind}";
+    }
+
     private static bool TryReadSafeId(JsonElement element, string name, out string value)
     {
         value = string.Empty;
@@ -1044,7 +1098,7 @@ public sealed class PostexShipmentClient(
         if (prop.ValueKind == JsonValueKind.String)
         {
             var raw = prop.GetString()?.Trim();
-            if (!string.IsNullOrWhiteSpace(raw) && raw.Length <= 64 && raw.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            if (!string.IsNullOrWhiteSpace(raw) && IsSafeId(raw))
             {
                 value = raw;
                 return true;
@@ -1053,6 +1107,9 @@ public sealed class PostexShipmentClient(
 
         return false;
     }
+
+    private static bool IsSafeId(string raw) =>
+        raw.Length <= 64 && raw.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
     private static string Truncate(string value, int maxLength) =>
         value.Length <= maxLength ? value : value[..maxLength] + "...";

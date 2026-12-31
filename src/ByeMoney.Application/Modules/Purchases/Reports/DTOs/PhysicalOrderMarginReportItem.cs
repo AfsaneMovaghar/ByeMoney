@@ -30,7 +30,7 @@ public sealed record PhysicalOrderMarginReportItem(
     string ProfitCompletenessStatus,
     IReadOnlyList<string> MissingComponents,
     decimal? ItemsProfitInNoor,
-    IReadOnlyList<decimal> ReferenceRialPerNoorRates);
+    IReadOnlyList<decimal> ReferenceRialPerNoorRates, decimal? CancelledPostexCostIrr = null, bool? CancelledPostexRefundConfirmed = null);
 
 /// <summary>
 /// شمار سفارش‌های فیزیکی فیلترشده که مبلغ ارسالِ ثبت‌شده روی سبد صفر است.

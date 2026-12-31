@@ -48,6 +48,7 @@ public sealed class PhysicalOrderMarginsReportReader(ApplicationDbContext db) : 
             cart.ShippingAmountInNoor,
             cart.PackagingAmountInNoor,
             cart.ActualCarrierCostIrr,
+            cart.CancelledPostexShipment,
             cart.AdminFreeReason,
             cart.CouponCode
         });
@@ -152,7 +153,9 @@ public sealed class PhysicalOrderMarginsReportReader(ApplicationDbContext db) : 
                 figures.ProfitCompletenessStatus,
                 figures.MissingComponents,
                 figures.ItemsProfitInNoor,
-                figures.ReferenceRialPerNoorRates));
+                figures.ReferenceRialPerNoorRates,
+                header.CancelledPostexShipment?.CostIrr,
+                header.CancelledPostexShipment is null ? null : header.CancelledPostexShipment.RefundConfirmedAtUtc.HasValue));
         }
 
         return new PhysicalOrderMarginsReport(

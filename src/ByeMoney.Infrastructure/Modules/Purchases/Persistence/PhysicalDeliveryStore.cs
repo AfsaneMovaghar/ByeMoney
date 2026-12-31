@@ -1,4 +1,6 @@
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
+using ByeMoney.Application.Modules.Purchases.Orders.Constants;
+using ByeMoney.Application.Modules.Purchases.Orders.Services;
 using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.Interfaces;
 using ByeMoney.Domain.Modules.Purchases;
 using ByeMoney.Infrastructure.Persistence;
@@ -31,6 +33,16 @@ public sealed class PhysicalDeliveryStore(
             .Where(x => x.CartId == cartId)
             .OrderBy(x => x.Id)
             .ToListAsync(ct);
+
+    public Task<Cart?> GetCartForUpdateAsync(Guid cartId, CancellationToken ct) =>
+        db.Set<Cart>().SingleOrDefaultAsync(x => x.Id == cartId, ct);
+
+    public Task<bool> HasSettledOrderAsync(Guid cartId, IReadOnlyCollection<Guid> purchaseIds, CancellationToken ct)
+    {
+        var orderIds = purchaseIds.Select(id => OrderIdFormat.For(OrderSourceType.Purchase, id))
+            .Append(OrderIdFormat.For(OrderSourceType.Cart, cartId)).ToArray();
+        return db.Set<OrderSettlementItem>().AnyAsync(x => orderIds.Contains(x.OrderId), ct);
+    }
 
     public async Task<ShippingAddress?> GetCartShippingAddressAsync(Guid cartId, CancellationToken ct)
     {
@@ -133,12 +145,40 @@ public sealed class PhysicalDeliveryStore(
             .ToListAsync(ct);
     }
 
+    public async Task<bool> IsProviderParcelAssignedToAnotherCartAsync(
+        string provider, string providerParcelId, Guid cartId, CancellationToken ct)
+    {
+        var active = db.Set<PhysicalProductPurchase>().AsNoTracking()
+            .Where(x => x.CartId != cartId && x.TrackingProvider == provider &&
+                x.ProviderParcelId == providerParcelId);
+        if (provider != PhysicalProductPurchase.PostexProvider)
+        {
+            return await active.AnyAsync(ct);
+        }
+
+        return await db.Set<Cart>().AsNoTracking().AnyAsync(x => x.Id != cartId &&
+            (x.CancelledPostexParcelId == providerParcelId || active.Any(p => p.CartId == x.Id)), ct);
+    }
+
     public async Task<T> ExecuteLockedAsync<T>(Guid buyerId, Guid cartId, Func<Task<T>> work, CancellationToken ct)
     {
         // ترتیب قفل‌ها (خریدار، سپس سبد) همان ترتیب لغو است؛ استثنای کار بدون commit تراکنش را برمی‌گرداند.
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await PurchaseAdvisoryLocks.LockBuyerAsync(db, buyerId, ct);
         await PurchaseAdvisoryLocks.LockCartAsync(db, cartId, ct);
+
+        // داده‌ای که قبل از قفل (یا دور قبلی همگام‌سازی) خوانده شده ممکن است بعد از اصلاح مرسوله قدیمی باشد.
+        foreach (var entry in db.ChangeTracker.Entries<PhysicalProductPurchase>()
+                     .Where(x => x.State == EntityState.Unchanged && x.Entity.CartId == cartId).ToArray())
+        {
+            await entry.ReloadAsync(ct);
+        }
+
+        foreach (var entry in db.ChangeTracker.Entries<Cart>()
+                     .Where(x => x.State == EntityState.Unchanged && x.Entity.Id == cartId).ToArray())
+        {
+            await entry.ReloadAsync(ct);
+        }
 
         var result = await work();
         await tx.CommitAsync(ct);

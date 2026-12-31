@@ -9,6 +9,9 @@ using ByeMoney.API.Controllers;
 using ByeMoney.API.Middleware;
 using ByeMoney.Application;
 using ByeMoney.Application.Common.Interfaces;
+using ByeMoney.Application.Modules.Purchases.Commands.ResetPostexShipment;
+using ByeMoney.Application.Modules.Purchases.Delivery.Interfaces;
+using ByeMoney.Application.Modules.Purchases.ShippingOrigins.Interfaces;
 using ByeMoney.Application.Modules.Purchases.Carts.DTOs;
 using ByeMoney.Application.Modules.Purchases.Carts.Interfaces;
 using ByeMoney.Application.Modules.Purchases.PhysicalCancellations.DTOs;
@@ -132,6 +135,164 @@ public sealed class PhysicalDeliveryHttpPostgresTests : IAsyncLifetime
         // حذف فقط schema اختصاصی و تصادفی همین آزمون را هدف می‌گیرد.
         await using var command = new NpgsqlCommand($"DROP SCHEMA \"{_schema}\" CASCADE", connection);
         await command.ExecuteNonQueryAsync();
+    }
+
+    [CartPostgresFact]
+    public Task CancelledPostexResetIsAtomicAndLateTrackedPurchaseIsReloaded() =>
+        VerifyPostexResetAsync(false);
+
+    [CartPostgresFact]
+    public Task PendingPostexResetIsAtomicAndFinalConfirmationDoesNotTouchManualShipment() =>
+        VerifyPostexResetAsync(true);
+
+    [CartPostgresFact]
+    public Task PendingPostexResetCannotChangePreviouslySettledOrder() =>
+        VerifyPostexResetAsync(true, alreadySettled: true);
+
+    private async Task VerifyPostexResetAsync(bool pending, bool alreadySettled = false)
+    {
+        var seed = await SeedAsync();
+        const string parcel = "reset-parcel";
+        OrderSettlementPeriod Period() => OrderSettlementPeriod.Close(new UserId(seed.BuyerId), null, null,
+            [OrderSettlementItem.Create($"cart:{seed.CartId:D}", "Cart", seed.Buyer, DateTime.UtcNow,
+                new PaymentShares(30m, 10m))], FinancialScope.TarheElahi);
+        await using (var setup = new ApplicationDbContext(_options))
+        {
+            var cart = await setup.Set<Cart>().SingleAsync(x => x.Id == seed.CartId);
+            cart.RecordActualCarrierCost(90000, "IRR", DateTime.UtcNow);
+            foreach (var purchase in await setup.Set<PhysicalProductPurchase>().Where(x => x.CartId == seed.CartId).ToListAsync())
+            {
+                purchase.MarkShipped("OLD", PhysicalProductPurchase.PostexProvider, parcel);
+                purchase.MarkCarrierReturned(DateTime.UtcNow);
+            }
+            if (alreadySettled)
+            {
+                setup.Add(Period());
+            }
+            await setup.SaveChangesAsync();
+        }
+
+        await using var stale = new ApplicationDbContext(_options);
+        var stalePurchase = await stale.Set<PhysicalProductPurchase>().FirstAsync(x => x.CartId == seed.CartId);
+        stalePurchase.ProviderParcelId.Should().Be(parcel);
+
+        var shipment = new Mock<IShipmentProviderClient>();
+        shipment.SetupGet(c => c.Provider).Returns(PhysicalProductPurchase.PostexProvider);
+        shipment.SetupGet(c => c.IsConfigured).Returns(true);
+        shipment.Setup(c => c.GetParcelAsync($"BM-{seed.CartId:N}", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ShipmentCreateResult(ShipmentCreateOutcome.Created, parcel, CustomOrderNo: $"BM-{seed.CartId:N}"));
+        var tracking = new Mock<ITrackingProviderClient>();
+        tracking.SetupGet(c => c.Provider).Returns(PhysicalProductPurchase.PostexProvider);
+        tracking.SetupGet(c => c.IsConfigured).Returns(true);
+        var status = pending ? 11307 : 11216;
+        tracking.Setup(c => c.GetTrackingAsync(It.IsAny<TrackingLookup>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new TrackingResult(TrackingOutcome.Returned, StatusCode: status, ParentCode: 8));
+        var actor = new Mock<ICurrentUserService>();
+        actor.SetupGet(x => x.UserId).Returns(seed.BuyerId);
+        var regionAccess = Mock.Of<IShippingRegionAccessService>();
+
+        async Task ResetAsync(string? ticket)
+        {
+            await using var db = new ApplicationDbContext(_options);
+            var store = new PhysicalDeliveryStore(db);
+            var handler = new ResetPostexShipmentCommandHandler(store, [shipment.Object], [tracking.Object],
+                actor.Object, regionAccess, db);
+            await handler.Handle(new ResetPostexShipmentCommand(seed.CartId, parcel, "اشتباه", true, ticket), default);
+        }
+        if (alreadySettled)
+        {
+            Func<Task> attempt = () => ResetAsync("ticket-PG");
+            await attempt.Should().ThrowAsync<ByeMoney.Domain.Common.Exceptions.ConflictDomainException>();
+            await using var db = new ApplicationDbContext(_options);
+            (await db.Set<Cart>().SingleAsync(x => x.Id == seed.CartId)).CancelledPostexShipment.Should().BeNull();
+            await VerifyMoneyUntouchedAsync(seed);
+            return;
+        }
+        if (pending)
+        {
+            Func<Task> withoutTicket = () => ResetAsync(null);
+            await withoutTicket.Should().ThrowAsync<ByeMoney.Domain.Common.Exceptions.ConflictDomainException>();
+        }
+        status = 11310;
+        Func<Task> realReturn = () => ResetAsync("ticket-PG");
+        await realReturn.Should().ThrowAsync<ByeMoney.Domain.Common.Exceptions.ConflictDomainException>();
+        await using (var db = new ApplicationDbContext(_options))
+        {
+            var unchanged = await db.Set<Cart>().SingleAsync(x => x.Id == seed.CartId);
+            unchanged.CancelledPostexShipment.Should().BeNull();
+            unchanged.ActualCarrierCostIrr.Should().Be(90000);
+            (await db.Set<PhysicalProductPurchase>().Where(x => x.CartId == seed.CartId).ToListAsync())
+                .Should().OnlyContain(p => p.DeliveryStatus == PhysicalDeliveryStatus.Shipped);
+        }
+        status = pending ? 11307 : 11216;
+        await Task.WhenAll(ResetAsync(pending ? "ticket-PG" : null), ResetAsync(pending ? "ticket-PG" : null));
+        // نامزد تسویه‌ای که پیش از بازنشانی خوانده شده، زیر همان قفل نباید ثبت شود.
+        await using (var settlementDb = new ApplicationDbContext(_options))
+        {
+            (await new OrderSettlementStore(settlementDb).TryAddAsync(Period(), default)).Should().BeFalse();
+        }
+
+        await using (var db = new ApplicationDbContext(_options))
+        {
+            var cart = await db.Set<Cart>().SingleAsync(x => x.Id == seed.CartId);
+            cart.Status.Should().Be(CartStatus.Paid);
+            cart.CancelledPostexParcelId.Should().Be(parcel);
+            cart.CancelledPostexShipment!.Items.Should().HaveCount(2);
+            cart.CancelledPostexShipment.IsCancellationConfirmed.Should().Be(!pending);
+            cart.CancelledPostexShipment.CancellationRequestNumber.Should().Be(pending ? "ticket-PG" : null);
+            cart.CancelledPostexShipment.CostIrr.Should().Be(90000);
+            cart.ActualCarrierCostIrr.Should().BeNull();
+            foreach (var purchase in await db.Set<PhysicalProductPurchase>().Where(x => x.CartId == seed.CartId).ToListAsync())
+            {
+                purchase.DeliveryStatus.Should().Be(PhysicalDeliveryStatus.Preparing);
+                purchase.CarrierReturnedAtUtc.Should().BeNull();
+                purchase.MarkShipped("NEW", PhysicalProductPurchase.ManualProvider);
+            }
+            cart.RecordActualCarrierCost(50000, "IRR", DateTime.UtcNow);
+            await db.SaveChangesAsync();
+            (await new PhysicalDeliveryStore(db).IsProviderParcelAssignedToAnotherCartAsync(
+                PhysicalProductPurchase.PostexProvider, parcel, Guid.NewGuid(), default)).Should().BeTrue();
+        }
+
+        async Task ConfirmAsync()
+        {
+            await using var db = new ApplicationDbContext(_options);
+            await new ConfirmPostexCancellationCommandHandler(new PhysicalDeliveryStore(db), [shipment.Object],
+                [tracking.Object], actor.Object, regionAccess, db)
+                .Handle(new ConfirmPostexCancellationCommand(seed.CartId, parcel), default);
+        }
+
+        async Task RefundAsync()
+        {
+            await using var db = new ApplicationDbContext(_options);
+            await new ConfirmPostexRefundCommandHandler(new PhysicalDeliveryStore(db), actor.Object, regionAccess, db)
+                .Handle(new ConfirmPostexRefundCommand(seed.CartId, "confirmed"), default);
+        }
+
+        if (pending)
+        {
+            await ((Func<Task>)ConfirmAsync).Should().ThrowAsync<ByeMoney.Domain.Common.Exceptions.ConflictDomainException>();
+            await ((Func<Task>)RefundAsync).Should().ThrowAsync<ByeMoney.Domain.Common.Exceptions.ConflictDomainException>();
+            status = 11216;
+            await Task.WhenAll(ConfirmAsync(), ConfirmAsync());
+        }
+        await RefundAsync();
+        await using (var db = new ApplicationDbContext(_options))
+        {
+            var cart = await db.Set<Cart>().SingleAsync(x => x.Id == seed.CartId);
+            cart.ActualCarrierCostIrr.Should().Be(50000);
+            cart.CancelledPostexShipment!.StatusCode.Should().Be(pending ? 11307 : 11216);
+            cart.CancelledPostexShipment.IsCancellationConfirmed.Should().BeTrue();
+            cart.CancelledPostexShipment.RefundConfirmedAtUtc.Should().NotBeNull();
+        }
+
+        await new PhysicalDeliveryStore(stale).ExecuteLockedAsync(seed.BuyerId, seed.CartId, () =>
+        {
+            stalePurchase.TrackingCode.Should().Be("NEW");
+            stalePurchase.ProviderParcelId.Should().BeNull();
+            return Task.FromResult(true);
+        }, default);
+        await VerifyMoneyUntouchedAsync(seed);
     }
 
     [CartPostgresFact]

@@ -54,4 +54,4 @@ public sealed record ProductSalesLineReportItem(
     IReadOnlyList<string> MissingComponents,
     decimal? NetItemDiscountInNoor,
     decimal? ProductProfitInNoor,
-    string? ExternalParentId = null);
+    string? ExternalParentId = null, decimal? CartCancelledPostexCostIrr = null, bool? CartCancelledPostexRefundConfirmed = null);
