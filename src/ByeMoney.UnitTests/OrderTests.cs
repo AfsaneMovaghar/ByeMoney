@@ -427,6 +427,32 @@ public sealed class OrderTests
     }
 
     [Fact]
+    public async Task AdminDetailsExposeParcelSelectionWithoutInternalAttemptId()
+    {
+        var cart = Cart.Create(Guid.NewGuid(), _buyer.Id.Value, _buyer.ExternalUserId,
+            [new CartItemInput("book", ProductItemType.Product, 1)], null, FinancialScope.TarheElahi);
+        cart.SetQuote([new CartQuoteItem("book", "Book", 50m, 0m, 0m, 50m, ProductItemType.Product, null, 1)]);
+        var selection = new ShipmentParcelSelection(new string('A', 64), 5, 750, 6, 1200,
+            PhysicalProductPurchase.PostexProvider, ShipmentParcelSelection.SubmittedState, Guid.NewGuid());
+        cart.SetShipmentParcelSelection(selection);
+        var reader = new Mock<IOrderReader>();
+        reader.Setup(item => item.ReadAsync(null, null, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Snapshot([cart], [], []));
+        var user = new Mock<ICurrentUserService>();
+        user.SetupGet(item => item.UserId).Returns(Guid.NewGuid());
+
+        var details = await new GetAdminOrderQueryHandler(reader.Object, user.Object)
+            .Handle(new GetAdminOrderQuery(OrderIdFormat.For(OrderSourceType.Cart, cart.Id)), default);
+
+        details.ShipmentParcelSelection.Should().Be(new AdminShipmentParcelSelection(
+            selection.ItemsVersion, 5, 750, 6, 1200, selection.Provider, selection.State));
+        using var document = System.Text.Json.JsonDocument.Parse(
+            System.Text.Json.JsonSerializer.Serialize(details.ShipmentParcelSelection,
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+        document.RootElement.TryGetProperty("attemptId", out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task AdminDetailsRejectsMissingIdentityUnknownOrderAndMalformedId()
     {
         var reader = new Mock<IOrderReader>();

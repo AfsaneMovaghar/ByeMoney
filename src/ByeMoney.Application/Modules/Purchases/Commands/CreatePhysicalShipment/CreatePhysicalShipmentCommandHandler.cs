@@ -194,14 +194,18 @@ public sealed class CreatePhysicalShipmentCommandHandler(
             var version = CartShipmentParcel.ItemsVersion(active);
             if ((request.ItemsVersion is not null && request.ItemsVersion != version) ||
                 (request.TotalWeightGrams.HasValue && request.ItemsVersion is null))
+            {
                 throw new ConflictDomainException(OrderErrors.ShipmentParcelChanged);
+            }
 
             var prior = cart?.ShipmentParcelSelection;
-            if (prior is not null && (prior.State != "Pending" || prior.ItemsVersion != version ||
+            if (prior is not null && (prior.State != ShipmentParcelSelection.PendingState || prior.ItemsVersion != version ||
                 !string.Equals(prior.Provider, provider, StringComparison.OrdinalIgnoreCase) ||
                 (request.BoxTypeId.HasValue && request.BoxTypeId != prior.BoxTypeId) ||
                 (request.TotalWeightGrams.HasValue && request.TotalWeightGrams != prior.TotalWeightGrams)))
+            {
                 throw new ConflictDomainException(OrderErrors.ShipmentParcelChanged);
+            }
 
             var recommended = CartShipmentParcel.Build(cartId, active, null);
             var parcel = CartShipmentParcel.Build(cartId, active,
@@ -231,8 +235,10 @@ public sealed class CreatePhysicalShipmentCommandHandler(
 
             var attemptId = Guid.NewGuid();
             if (cart is not null)
+            {
                 cart.SetShipmentParcelSelection((prior ?? new ShipmentParcelSelection(version, recommended.BoxTypeId,
                     recommended.TotalWeightGrams, parcel.BoxTypeId, parcel.TotalWeightGrams, provider)) with { AttemptId = attemptId });
+            }
             await unitOfWork.SaveChangesAsync(ct);
             return new ShipmentClaim(
                 started.Select(item => new ClaimedLine(item.Id.Value, item.RemainingQuantity)).ToList(),
@@ -251,8 +257,13 @@ public sealed class CreatePhysicalShipmentCommandHandler(
         {
             var cart = await deliveryStore.GetCartForUpdateAsync(cartId, ct);
             if (cart?.ShipmentParcelSelection is { } selection && selection.AttemptId != attemptId)
+            {
                 return false;
-            if (!isRetry) cart?.SetShipmentParcelSelection(null);
+            }
+            if (!isRetry)
+            {
+                cart?.SetShipmentParcelSelection(null);
+            }
             var purchases = await deliveryStore.GetPurchasesAsync(cartId, ct);
             foreach (var line in claimed)
             {
@@ -291,7 +302,9 @@ public sealed class CreatePhysicalShipmentCommandHandler(
             }
 
             if (cart?.ShipmentParcelSelection is { } current && current.AttemptId != attemptId)
+            {
                 throw new ConflictDomainException(OrderErrors.ShipmentRequestInProgress);
+            }
 
             var parcelId = createResult.ProviderParcelId?.Trim();
             if (string.IsNullOrWhiteSpace(parcelId))
@@ -366,11 +379,13 @@ public sealed class CreatePhysicalShipmentCommandHandler(
             }
 
             if (cart?.ShipmentParcelSelection is { } selection)
+            {
                 cart.SetShipmentParcelSelection(selection with
                 {
                     State = createResult.ExistingBeforeWrite || createResult.Outcome == ShipmentCreateOutcome.AlreadyExists
-                        ? "Unverified" : "Submitted"
+                        ? ShipmentParcelSelection.UnverifiedState : ShipmentParcelSelection.SubmittedState
                 });
+            }
 
             await unitOfWork.SaveChangesAsync(ct);
             await deliveryStore.RecordActualCarrierCostAsync(

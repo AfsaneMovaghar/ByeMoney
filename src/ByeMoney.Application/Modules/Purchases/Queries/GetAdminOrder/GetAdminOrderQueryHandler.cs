@@ -68,21 +68,35 @@ public sealed class GetAdminOrderQueryHandler(
                 t.BankReferenceNumber, t.Status.ToString(), t.AmountNoor, t.CreatedAtUtc,
                 t.ConfirmedAtUtc, t.GatewayResultKind, t.ReviewReasonCode, t.CheckoutBatchId.HasValue)).ToArray(),
             paymentBreakdown, cart?.CancelledPostexShipment, lastEditedByAdmin,
-            MapParcelSuggestion(cart, snapshot), cart?.ShipmentParcelSelection);
+            MapParcelSuggestion(cart, snapshot), MapParcelSelection(cart?.ShipmentParcelSelection));
     }
+
+    private static AdminShipmentParcelSelection? MapParcelSelection(ShipmentParcelSelection? selection) =>
+        selection is null ? null : new(selection.ItemsVersion, selection.RecommendedBoxTypeId,
+            selection.RecommendedWeightGrams, selection.BoxTypeId, selection.TotalWeightGrams,
+            selection.Provider, selection.State);
 
     private static AdminShipmentParcelSuggestion? MapParcelSuggestion(Cart? cart, OrderSnapshot snapshot)
     {
-        if (cart is null) return null;
+        if (cart is null)
+        {
+            return null;
+        }
         var active = snapshot.PhysicalPurchases.Where(item => item.CartId == cart.Id && item.RemainingQuantity > 0).ToArray();
-        if (active.Length == 0 || active.Any(item => !item.HasParcelFacts)) return null;
+        if (active.Length == 0 || active.Any(item => !item.HasParcelFacts))
+        {
+            return null;
+        }
         try
         {
             var parcel = CartShipmentParcel.Build(cart.Id, active, null);
             return new(parcel.BoxTypeId, parcel.TotalWeightGrams, parcel.LengthCm, parcel.WidthCm,
                 parcel.HeightCm, CartShipmentParcel.ItemsVersion(active));
         }
-        catch (DomainException) { return null; }
+        catch (DomainException)
+        {
+            return null;
+        }
     }
 
     private static OrderShippingAddress? MapShippingAddress(Cart? cart)

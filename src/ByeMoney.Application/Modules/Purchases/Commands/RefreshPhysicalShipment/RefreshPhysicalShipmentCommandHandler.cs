@@ -71,7 +71,9 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
             {
                 case ShipmentCreateOutcome.NotFound:
                     if (cart?.ShipmentParcelSelection is { } selection)
-                        cart.SetShipmentParcelSelection(selection with { State = "Pending" });
+                    {
+                        cart.SetShipmentParcelSelection(selection with { State = ShipmentParcelSelection.PendingState });
+                    }
                     foreach (var mate in mates)
                     {
                         mate.ClearCarrierParcelReference();

@@ -17,7 +17,11 @@ public sealed record AdminOrderDetails(
     ByeMoney.Domain.Modules.Purchases.CancelledPostexShipment? CancelledPostexShipment = null,
     string? LastEditedByAdminExternalUserId = null,
     AdminShipmentParcelSuggestion? ShipmentParcelSuggestion = null,
-    ByeMoney.Domain.Modules.Purchases.ShipmentParcelSelection? ShipmentParcelSelection = null);
+    AdminShipmentParcelSelection? ShipmentParcelSelection = null);
+
+public sealed record AdminShipmentParcelSelection(
+    string ItemsVersion, int RecommendedBoxTypeId, int RecommendedWeightGrams,
+    int BoxTypeId, int TotalWeightGrams, string Provider, string State);
 
 public sealed record AdminShipmentParcelSuggestion(
     int BoxTypeId, int TotalWeightGrams, int LengthCm, int WidthCm, int HeightCm, string ItemsVersion);
