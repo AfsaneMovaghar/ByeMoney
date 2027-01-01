@@ -43,6 +43,11 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
         b.Property(x => x.ActualCarrierCostCurrency).HasMaxLength(10);
         b.Property(x => x.ActualCarrierCostRecordedAtUtc);
         b.Property(x => x.CancelledPostexParcelId).HasMaxLength(PhysicalProductPurchase.ProviderParcelIdMaxLength);
+        b.Property(x => x.ShipmentParcelSelection)
+            .HasConversion(
+                value => JsonSerializer.Serialize(value, ShippingSnapshotJsonOptions),
+                value => JsonSerializer.Deserialize<ShipmentParcelSelection>(value, ShippingSnapshotJsonOptions))
+            .HasColumnType("jsonb");
         b.Property(x => x.CancelledPostexShipment)
             .HasConversion(
                 value => JsonSerializer.Serialize(value, ShippingSnapshotJsonOptions),

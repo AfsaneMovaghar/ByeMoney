@@ -47,6 +47,10 @@ public sealed class Cart
     public string? ActualCarrierCostCurrency { get; private set; }
     public DateTime? ActualCarrierCostRecordedAtUtc { get; private set; }
     public CancelledPostexShipment? CancelledPostexShipment { get; private set; }
+    public ShipmentParcelSelection? ShipmentParcelSelection { get; private set; }
+    public void SetShipmentParcelSelection(ShipmentParcelSelection? selection) =>
+        ShipmentParcelSelection = selection;
+
     public string? CancelledPostexParcelId { get; private set; }
 
     public void ArchiveCancelledPostexShipment(CancelledPostexShipment shipment)

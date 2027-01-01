@@ -14,6 +14,54 @@ namespace ByeMoney.UnitTests;
 public sealed class CreatePhysicalShipmentTests
 {
     [Fact]
+    public async Task OverrideUpdatesParcelWithoutChangingItemWeightAndSavesSelection()
+    {
+        var purchase = CreatePreparing();
+        var cart = Cart.Create(purchase.CartId, purchase.BuyerId.Value, "buyer", Array.Empty<CartItemInput>(), null, FinancialScope.TarheElahi);
+        var store = new FakeDeliveryStore(purchase, SampleAddress()) { Cart = cart };
+        var repository = new FakeRepository(purchase);
+        var client = new FakeShipmentClient(PhysicalProductPurchase.PostexProvider)
+        {
+            Result = new(ShipmentCreateOutcome.Created, "parcel-1", "210160528400173120576147")
+        };
+        var version = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{purchase.Id.Value:N}:1")));
+        await new CreatePhysicalShipmentCommandHandler(repository, store, [client], repository)
+            .Handle(new(purchase.CartId, BoxTypeId: 8, TotalWeightGrams: 1200, ItemsVersion: version), CancellationToken.None);
+        client.LastRequest!.Parcel.TotalWeightGrams.Should().Be(1200);
+        client.LastRequest.Parcel.Items.Single().WeightGrams.Should().Be(750);
+        client.LastRequest.Parcel.BoxTypeId.Should().Be(8);
+        client.LastRequest.Parcel.LengthCm.Should().Be(25);
+        cart.ShipmentParcelSelection!.RecommendedWeightGrams.Should().Be(750);
+        cart.ShipmentParcelSelection.State.Should().Be("Submitted");
+    }
+
+    [Fact]
+    public async Task RejectsChangedSelectionAfterUncertainOutcome()
+    {
+        var purchase = CreatePreparing();
+        var cart = Cart.Create(purchase.CartId, purchase.BuyerId.Value, "buyer", Array.Empty<CartItemInput>(), null, FinancialScope.TarheElahi);
+        var store = new FakeDeliveryStore(purchase, SampleAddress()) { Cart = cart };
+        var repository = new FakeRepository(purchase);
+        var client = new FakeShipmentClient(PhysicalProductPurchase.PostexProvider)
+        {
+            Result = new(ShipmentCreateOutcome.Uncertain, ErrorMessage: OrderErrors.ShipmentOutcomeUnknown)
+        };
+        var handler = new CreatePhysicalShipmentCommandHandler(repository, store, [client], repository);
+        var version = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{purchase.Id.Value:N}:1")));
+        var original = new CreatePhysicalShipmentCommand(purchase.CartId, BoxTypeId: 8, TotalWeightGrams: 1200, ItemsVersion: version);
+        Func<Task> first = () => handler.Handle(original, CancellationToken.None);
+        await first.Should().ThrowAsync<DomainException>();
+        purchase.AbandonShipmentRequest();
+        Func<Task> second = () => handler.Handle(original with { TotalWeightGrams = 1300 }, CancellationToken.None);
+        await second
+            .Should().ThrowAsync<ConflictDomainException>();
+        client.Calls.Should().Be(1);
+        cart.ShipmentParcelSelection!.TotalWeightGrams.Should().Be(1200);
+    }
+
+    [Fact]
     public async Task RejectsParcelAlreadyAssignedToAnotherCartWithoutMutatingNewCart()
     {
         var purchase = CreatePreparing();
@@ -744,6 +792,8 @@ public sealed class CreatePhysicalShipmentTests
 
     private sealed class FakeDeliveryStore : IPhysicalDeliveryStore
     {
+        public Cart? Cart { get; init; }
+        public Task<Cart?> GetCartForUpdateAsync(Guid cartId, CancellationToken ct) => Task.FromResult(Cart);
         private readonly IReadOnlyList<PhysicalProductPurchase> _purchases;
         private readonly ShippingAddress? _address;
         private readonly string? _originId;

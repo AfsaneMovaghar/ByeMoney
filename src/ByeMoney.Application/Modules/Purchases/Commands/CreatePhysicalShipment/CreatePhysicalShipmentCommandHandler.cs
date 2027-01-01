@@ -49,9 +49,6 @@ public sealed class CreatePhysicalShipmentCommandHandler(
             await regionAccess.EnsureCanAccessRegionAsync(regionId, ct);
         }
 
-        var active = ActiveItems(await deliveryStore.GetPurchasesAsync(request.CartId, ct));
-        EnsureShippable(active);
-
         var client = ShipmentClientSelector.Resolve(shipmentClients, request.Provider);
         if (client is null || !client.IsConfigured)
         {
@@ -115,7 +112,7 @@ public sealed class CreatePhysicalShipmentCommandHandler(
         }
 
         var requestPackaging = await deliveryStore.GetCartRequestPostexPackagingAsync(request.CartId, ct);
-        var claimed = await ClaimAsync(request.CartId, request.BoxTypeId, owner, ct);
+        var claimed = await ClaimAsync(request, client.Provider, owner, ct);
 
         var createResult = await client.CreateOrGetParcelAsync(
             BuildRequest(
@@ -139,14 +136,14 @@ public sealed class CreatePhysicalShipmentCommandHandler(
 
         if (createResult.Outcome is ShipmentCreateOutcome.Failed or ShipmentCreateOutcome.NotConfigured)
         {
-            await ReleaseReservationAsync(request.CartId, claimed.Lines, owner, ct);
+            await ReleaseReservationAsync(request.CartId, claimed.Lines, owner, claimed.IsRetry, claimed.AttemptId, ct);
             throw new DomainException(
                 string.IsNullOrWhiteSpace(createResult.ErrorMessage)
                     ? OrderErrors.ShipmentCreateFailed
                     : createResult.ErrorMessage);
         }
 
-        var commit = await CommitResultAsync(request.CartId, claimed.Lines, client, createResult, owner, ct);
+        var commit = await CommitResultAsync(request.CartId, claimed.Lines, client, createResult, owner, claimed.AttemptId, ct);
         if (commit.Response.DeliveryStatus == nameof(PhysicalDeliveryStatus.Shipped) && notificationPublisher is not null)
         {
             await notificationPublisher.NotifyOrderShippedAsync(
@@ -183,9 +180,10 @@ public sealed class CreatePhysicalShipmentCommandHandler(
 
     /// <summary>اعتبارسنجی دوباره، ساخت بدنهٔ مرسوله و رزرو همهٔ اقلام فعال؛ هیچ فراخوانی واسط اینجا نیست.</summary>
     private async Task<ShipmentClaim> ClaimAsync(
-        Guid cartId, int? boxTypeId, PhysicalPurchaseOwner owner, CancellationToken ct) =>
-        await deliveryStore.ExecuteLockedAsync(owner.BuyerId, cartId, async () =>
+        CreatePhysicalShipmentCommand request, string provider, PhysicalPurchaseOwner owner, CancellationToken ct) =>
+        await deliveryStore.ExecuteLockedAsync(owner.BuyerId, request.CartId, async () =>
         {
+            var cartId = request.CartId;
             var active = ActiveItems(await deliveryStore.GetPurchasesAsync(cartId, ct));
             var cart = await deliveryStore.GetCartForUpdateAsync(cartId, ct);
             if (cart?.CancelledPostexShipment is not null)
@@ -193,7 +191,21 @@ public sealed class CreatePhysicalShipmentCommandHandler(
                 throw new ConflictDomainException(OrderErrors.PostexShipmentResetNotAllowed);
             }
             EnsureShippable(active);
-            var parcel = CartShipmentParcel.Build(cartId, active, boxTypeId);
+            var version = CartShipmentParcel.ItemsVersion(active);
+            if ((request.ItemsVersion is not null && request.ItemsVersion != version) ||
+                (request.TotalWeightGrams.HasValue && request.ItemsVersion is null))
+                throw new ConflictDomainException(OrderErrors.ShipmentParcelChanged);
+
+            var prior = cart?.ShipmentParcelSelection;
+            if (prior is not null && (prior.State != "Pending" || prior.ItemsVersion != version ||
+                !string.Equals(prior.Provider, provider, StringComparison.OrdinalIgnoreCase) ||
+                (request.BoxTypeId.HasValue && request.BoxTypeId != prior.BoxTypeId) ||
+                (request.TotalWeightGrams.HasValue && request.TotalWeightGrams != prior.TotalWeightGrams)))
+                throw new ConflictDomainException(OrderErrors.ShipmentParcelChanged);
+
+            var recommended = CartShipmentParcel.Build(cartId, active, null);
+            var parcel = CartShipmentParcel.Build(cartId, active,
+                prior?.BoxTypeId ?? request.BoxTypeId, prior?.TotalWeightGrams ?? request.TotalWeightGrams);
 
             var now = DateTime.UtcNow;
             var started = new List<PhysicalProductPurchase>();
@@ -217,10 +229,14 @@ public sealed class CreatePhysicalShipmentCommandHandler(
                 repository.Update(item);
             }
 
+            var attemptId = Guid.NewGuid();
+            if (cart is not null)
+                cart.SetShipmentParcelSelection((prior ?? new ShipmentParcelSelection(version, recommended.BoxTypeId,
+                    recommended.TotalWeightGrams, parcel.BoxTypeId, parcel.TotalWeightGrams, provider)) with { AttemptId = attemptId });
             await unitOfWork.SaveChangesAsync(ct);
             return new ShipmentClaim(
                 started.Select(item => new ClaimedLine(item.Id.Value, item.RemainingQuantity)).ToList(),
-                parcel);
+                parcel, prior is not null, attemptId);
         }, ct);
 
     /// <summary>آزادکردن رزرو پس از رد صریح واسط؛ یک تراکنش تا پاک‌شدن رزرو حتماً commit شود.</summary>
@@ -228,9 +244,15 @@ public sealed class CreatePhysicalShipmentCommandHandler(
         Guid cartId,
         IReadOnlyList<ClaimedLine> claimed,
         PhysicalPurchaseOwner owner,
+        bool isRetry,
+        Guid attemptId,
         CancellationToken ct) =>
         await deliveryStore.ExecuteLockedAsync(owner.BuyerId, cartId, async () =>
         {
+            var cart = await deliveryStore.GetCartForUpdateAsync(cartId, ct);
+            if (cart?.ShipmentParcelSelection is { } selection && selection.AttemptId != attemptId)
+                return false;
+            if (!isRetry) cart?.SetShipmentParcelSelection(null);
             var purchases = await deliveryStore.GetPurchasesAsync(cartId, ct);
             foreach (var line in claimed)
             {
@@ -258,6 +280,7 @@ public sealed class CreatePhysicalShipmentCommandHandler(
         IShipmentProviderClient client,
         ShipmentCreateResult createResult,
         PhysicalPurchaseOwner owner,
+        Guid attemptId,
         CancellationToken ct) =>
         await deliveryStore.ExecuteLockedAsync(owner.BuyerId, cartId, async () =>
         {
@@ -266,6 +289,9 @@ public sealed class CreatePhysicalShipmentCommandHandler(
             {
                 throw new ConflictDomainException(OrderErrors.PostexShipmentResetNotAllowed);
             }
+
+            if (cart?.ShipmentParcelSelection is { } current && current.AttemptId != attemptId)
+                throw new ConflictDomainException(OrderErrors.ShipmentRequestInProgress);
 
             var parcelId = createResult.ProviderParcelId?.Trim();
             if (string.IsNullOrWhiteSpace(parcelId))
@@ -338,6 +364,13 @@ public sealed class CreatePhysicalShipmentCommandHandler(
 
                 repository.Update(item);
             }
+
+            if (cart?.ShipmentParcelSelection is { } selection)
+                cart.SetShipmentParcelSelection(selection with
+                {
+                    State = createResult.ExistingBeforeWrite || createResult.Outcome == ShipmentCreateOutcome.AlreadyExists
+                        ? "Unverified" : "Submitted"
+                });
 
             await unitOfWork.SaveChangesAsync(ct);
             await deliveryStore.RecordActualCarrierCostAsync(
@@ -453,7 +486,7 @@ public sealed class CreatePhysicalShipmentCommandHandler(
 
     private sealed record ClaimedLine(Guid PurchaseId, int Quantity);
 
-    private sealed record ShipmentClaim(IReadOnlyList<ClaimedLine> Lines, ShipmentParcelDetails Parcel);
+    private sealed record ShipmentClaim(IReadOnlyList<ClaimedLine> Lines, ShipmentParcelDetails Parcel, bool IsRetry, Guid AttemptId);
 
     private sealed record CommitOutcome(CreatePhysicalShipmentResponse Response, string ScopeId);
 }

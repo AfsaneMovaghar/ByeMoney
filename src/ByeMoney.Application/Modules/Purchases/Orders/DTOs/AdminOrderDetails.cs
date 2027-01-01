@@ -15,4 +15,9 @@ public sealed record AdminOrderDetails(
     IReadOnlyList<AdminOrderGatewayTopUp>? GatewayTopUps = null,
     AdminOrderPaymentBreakdown? PaymentBreakdown = null,
     ByeMoney.Domain.Modules.Purchases.CancelledPostexShipment? CancelledPostexShipment = null,
-    string? LastEditedByAdminExternalUserId = null);
+    string? LastEditedByAdminExternalUserId = null,
+    AdminShipmentParcelSuggestion? ShipmentParcelSuggestion = null,
+    ByeMoney.Domain.Modules.Purchases.ShipmentParcelSelection? ShipmentParcelSelection = null);
+
+public sealed record AdminShipmentParcelSuggestion(
+    int BoxTypeId, int TotalWeightGrams, int LengthCm, int WidthCm, int HeightCm, string ItemsVersion);

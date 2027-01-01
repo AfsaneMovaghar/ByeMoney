@@ -58,9 +58,10 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
         {
             var locked = await LoadAsync(request.PurchaseId, ct);
             scopeId = locked.ScopeId;
+            var cart = await deliveryStore.GetCartForUpdateAsync(owner.CartId, ct);
             if (locked.DeliveryStatus != PhysicalDeliveryStatus.Preparing || !locked.HasCarrierParcel ||
                 locked.ProviderParcelId != expectedParcelId || locked.TrackingProvider != expectedProvider ||
-                (await deliveryStore.GetCartForUpdateAsync(owner.CartId, ct))?.CancelledPostexShipment is not null)
+                cart?.CancelledPostexShipment is not null)
             {
                 throw new DomainException(OrderErrors.ShipmentRefreshNotAllowed);
             }
@@ -69,6 +70,8 @@ public sealed class RefreshPhysicalShipmentCommandHandler(
             switch (result.Outcome)
             {
                 case ShipmentCreateOutcome.NotFound:
+                    if (cart?.ShipmentParcelSelection is { } selection)
+                        cart.SetShipmentParcelSelection(selection with { State = "Pending" });
                     foreach (var mate in mates)
                     {
                         mate.ClearCarrierParcelReference();

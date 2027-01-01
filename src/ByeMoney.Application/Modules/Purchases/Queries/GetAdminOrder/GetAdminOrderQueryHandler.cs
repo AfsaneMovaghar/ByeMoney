@@ -1,4 +1,5 @@
 using ByeMoney.Application.Common.Interfaces;
+using ByeMoney.Application.Modules.Purchases.Commands.CreatePhysicalShipment;
 using ByeMoney.Application.Modules.Purchases.Orders.Constants;
 using ByeMoney.Application.Modules.Purchases.Orders.DTOs;
 using ByeMoney.Application.Modules.Purchases.Orders.Interfaces;
@@ -66,7 +67,22 @@ public sealed class GetAdminOrderQueryHandler(
             row.GatewayTopUps?.Select(t => new AdminOrderGatewayTopUp(t.Id.Value, t.ClientReferenceCode,
                 t.BankReferenceNumber, t.Status.ToString(), t.AmountNoor, t.CreatedAtUtc,
                 t.ConfirmedAtUtc, t.GatewayResultKind, t.ReviewReasonCode, t.CheckoutBatchId.HasValue)).ToArray(),
-            paymentBreakdown, cart?.CancelledPostexShipment, lastEditedByAdmin);
+            paymentBreakdown, cart?.CancelledPostexShipment, lastEditedByAdmin,
+            MapParcelSuggestion(cart, snapshot), cart?.ShipmentParcelSelection);
+    }
+
+    private static AdminShipmentParcelSuggestion? MapParcelSuggestion(Cart? cart, OrderSnapshot snapshot)
+    {
+        if (cart is null) return null;
+        var active = snapshot.PhysicalPurchases.Where(item => item.CartId == cart.Id && item.RemainingQuantity > 0).ToArray();
+        if (active.Length == 0 || active.Any(item => !item.HasParcelFacts)) return null;
+        try
+        {
+            var parcel = CartShipmentParcel.Build(cart.Id, active, null);
+            return new(parcel.BoxTypeId, parcel.TotalWeightGrams, parcel.LengthCm, parcel.WidthCm,
+                parcel.HeightCm, CartShipmentParcel.ItemsVersion(active));
+        }
+        catch (DomainException) { return null; }
     }
 
     private static OrderShippingAddress? MapShippingAddress(Cart? cart)

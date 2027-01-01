@@ -494,8 +494,8 @@ public sealed class PostexShipmentClient(
 
     private static ShipmentCreateResult AsExisting(ShipmentCreateResult parcel) =>
         parcel.Outcome == ShipmentCreateOutcome.PendingPayment
-            ? parcel with { ErrorMessage = OrderErrors.ShipmentPaymentPending }
-            : parcel with { Outcome = ShipmentCreateOutcome.AlreadyExists };
+            ? parcel with { ErrorMessage = OrderErrors.ShipmentPaymentPending, ExistingBeforeWrite = true }
+            : parcel with { Outcome = ShipmentCreateOutcome.AlreadyExists, ExistingBeforeWrite = true };
 
     private static ShipmentCreateResult AsWritten(ShipmentCreateResult parcel) =>
         parcel.Outcome == ShipmentCreateOutcome.PendingPayment

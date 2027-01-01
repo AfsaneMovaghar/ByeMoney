@@ -12,7 +12,7 @@ namespace ByeMoney.Application.Modules.Purchases.Commands.CreatePhysicalShipment
 public sealed record CreatePhysicalShipmentCommand(
     Guid CartId,
     string? Provider = null,
-    int? BoxTypeId = null) :
+    int? BoxTypeId = null, int? TotalWeightGrams = null, string? ItemsVersion = null) :
     IRequest<CreatePhysicalShipmentResponse>;
 
 public sealed record CreatePhysicalShipmentResponse(

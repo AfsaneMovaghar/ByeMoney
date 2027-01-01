@@ -58,7 +58,7 @@ public sealed class AdminCartOrdersController(ISender sender) : ControllerBase
     {
         return Ok(await sender.Send(
             new CreatePhysicalShipmentCommand(
-                cartId, request?.Provider, request?.BoxTypeId), ct));
+                cartId, request?.Provider, request?.BoxTypeId, request?.TotalWeightGrams, request?.ItemsVersion), ct));
     }
 
     public sealed record ResetPostexShipmentRequest(string ParcelId, string Reason, bool NeverHandedOver,

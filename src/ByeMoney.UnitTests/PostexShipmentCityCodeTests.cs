@@ -341,7 +341,7 @@ public sealed class PostexShipmentCityCodeTests
                 LengthCm: 20,
                 WidthCm: 15,
                 HeightCm: 20,
-                TotalWeightGrams: 750,
+                TotalWeightGrams: 1250,
                 TotalValueIrr: 50_000_000,
                 IsFragile: true)
         };
@@ -356,7 +356,7 @@ public sealed class PostexShipmentCityCodeTests
         properties.GetProperty("length").GetInt32().Should().Be(20);
         properties.GetProperty("width").GetInt32().Should().Be(15);
         properties.GetProperty("height").GetInt32().Should().Be(20);
-        properties.GetProperty("total_weight").GetInt32().Should().Be(750);
+        properties.GetProperty("total_weight").GetInt32().Should().Be(1250);
         properties.GetProperty("total_value").GetInt64().Should().Be(50_000_000);
         properties.GetProperty("is_fragile").GetBoolean().Should().BeTrue();
 

@@ -33,6 +33,7 @@ public static class OrderErrors
     public static string ShipmentNoActiveItems => Get(nameof(ShipmentNoActiveItems));
     public static string ShipmentAlreadyDispatched => Get(nameof(ShipmentAlreadyDispatched));
     public static string InvalidBoxTypeId => Get(nameof(InvalidBoxTypeId));
+    public static string ShipmentParcelChanged => Get(nameof(ShipmentParcelChanged));
     public static string ShipmentScaledParcelInvalid => Get(nameof(ShipmentScaledParcelInvalid));
     public static string ShipmentCreateFailed => Get(nameof(ShipmentCreateFailed));
     public static string ShipmentNotConfigured => Get(nameof(ShipmentNotConfigured));

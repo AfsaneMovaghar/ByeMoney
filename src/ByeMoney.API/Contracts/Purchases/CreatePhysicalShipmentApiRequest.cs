@@ -7,4 +7,4 @@ namespace ByeMoney.API.Contracts.Purchases;
 /// </summary>
 public sealed record CreatePhysicalShipmentApiRequest(
     string? Provider = null,
-    int? BoxTypeId = null);
+    int? BoxTypeId = null, int? TotalWeightGrams = null, string? ItemsVersion = null);

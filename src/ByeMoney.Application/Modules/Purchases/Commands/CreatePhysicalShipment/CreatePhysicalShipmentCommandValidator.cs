@@ -19,6 +19,14 @@ public sealed class CreatePhysicalShipmentCommandValidator : AbstractValidator<C
             .Must(IsAllowedBoxType)
             .WithMessage(OrderErrors.InvalidBoxTypeId);
 
+        RuleFor(command => command.TotalWeightGrams)
+            .GreaterThan(0).WithMessage(OrderErrors.ShipmentScaledParcelInvalid);
+        RuleFor(command => command.ItemsVersion)
+            .NotEmpty().When(command => command.TotalWeightGrams.HasValue)
+            .WithMessage(OrderErrors.ShipmentParcelChanged);
+        RuleFor(command => command.ItemsVersion)
+            .Matches("^[A-F0-9]{64}$").When(command => command.ItemsVersion is not null)
+            .WithMessage(OrderErrors.ShipmentParcelChanged);
         RuleFor(command => command.Provider)
             .Must(IsAllowedProvider)
             .WithMessage(OrderErrors.InvalidTrackingProvider);

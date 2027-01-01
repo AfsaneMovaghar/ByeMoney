@@ -406,6 +406,9 @@ namespace ByeMoney.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<string>("ShipmentParcelSelection")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("CancelledPostexShipment")
                         .HasColumnType("jsonb");
 

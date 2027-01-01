@@ -106,7 +106,7 @@ public sealed record ShipmentCreateResult(
     string? ErrorMessage = null,
     string? TrackingUrl = null,
     decimal? ActualCarrierCostIrr = null,
-    string? ActualCarrierCostCurrency = null, string? CustomOrderNo = null);
+    string? ActualCarrierCostCurrency = null, string? CustomOrderNo = null, bool ExistingBeforeWrite = false);
 
 /// <summary>
 /// ساخت مرسوله نزد یک واسط پستی. هر پیاده‌سازی کلید منبع خودش را اعلام می‌کند؛

@@ -26,6 +26,7 @@
   <data name="ShipmentNoActiveItems" xml:space="preserve"><value>این سبد قلم فیزیکیِ قابل ارسال ندارد.</value></data>
   <data name="ShipmentAlreadyDispatched" xml:space="preserve"><value>یکی از اقلام فعال این سبد قبلاً ارسال یا تحویل شده است؛ ساخت مرسولهٔ تازه مجاز نیست.</value></data>
   <data name="InvalidBoxTypeId" xml:space="preserve"><value>شناسهٔ جعبه باید بین ۱ و ۱۲ باشد.</value></data>
+  <data name="ShipmentParcelChanged" xml:space="preserve"><value>اطلاعات مرسوله تغییر کرده یا ثبت قبلی هنوز تعیین تکلیف نشده است. جزئیات سفارش را دوباره بررسی کنید.</value></data>
   <data name="ShipmentScaledParcelInvalid" xml:space="preserve"><value>وزن یا ارزش یکی از اقلام پس از مقیاس با تعداد باقی‌مانده برای مرسوله معتبر نیست.</value></data>
   <data name="ShipmentCreateFailed" xml:space="preserve"><value>ساخت مرسوله نزد واسط پستی ناموفق بود.</value></data>
   <data name="ShipmentNotConfigured" xml:space="preserve"><value>واسط پستی پیکربندی نشده است.</value></data>

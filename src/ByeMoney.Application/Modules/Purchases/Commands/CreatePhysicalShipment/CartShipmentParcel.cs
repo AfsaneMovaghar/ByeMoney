@@ -11,10 +11,17 @@ namespace ByeMoney.Application.Modules.Purchases.Commands.CreatePhysicalShipment
 /// </summary>
 internal static class CartShipmentParcel
 {
+    public static string ItemsVersion(IEnumerable<PhysicalProductPurchase> items)
+    {
+        var input = string.Join(";", items.OrderBy(item => item.Id.Value)
+            .Select(item => FormattableString.Invariant($"{item.Id.Value:N}:{item.RemainingQuantity}")));
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input)));
+    }
+
     public static ShipmentParcelDetails Build(
         Guid cartId,
         IReadOnlyList<PhysicalProductPurchase> activeItems,
-        int? boxTypeId)
+        int? boxTypeId, int? totalWeightGrams = null)
     {
         var baseBox = activeItems.Max(item => item.Parcel!.BoxTypeId);
         var unitCount = activeItems.Sum(item => item.RemainingQuantity);
@@ -50,7 +57,7 @@ internal static class CartShipmentParcel
             items[0] = items[0] with { ValueIrr = totalValue };
         }
 
-        if (totalWeight > int.MaxValue)
+        if (totalWeight > int.MaxValue || totalWeightGrams is <= 0)
         {
             throw new DomainException(OrderErrors.ShipmentScaledParcelInvalid);
         }
@@ -62,7 +69,7 @@ internal static class CartShipmentParcel
             size.LengthCm,
             size.WidthCm,
             size.HeightCm,
-            (int)totalWeight,
+            totalWeightGrams ?? (int)totalWeight,
             totalValue,
             fragile);
     }
